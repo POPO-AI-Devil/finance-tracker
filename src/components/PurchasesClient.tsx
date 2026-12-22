@@ -25,6 +25,7 @@ import {
   createPurchaseFilterCoordinator,
   EMPTY_PURCHASE_FILTERS,
   parsePurchasesUrlFilters,
+  validatePurchaseFilterInputs,
   type NormalizedPurchaseFilterState,
   type PurchaseFilterCoordinator,
   type PurchaseFilterState,
@@ -47,26 +48,7 @@ interface PurchasesApiResponse extends PurchasePageResult {
   page: number;
   pageSize: number;
   totalPages: number;
-}
-
-function validateFilterInputs(f: PurchaseFilterState): string | null {
-  const minRaw = f.minAmount?.trim() ?? "";
-  const maxRaw = f.maxAmount?.trim() ?? "";
-  const minCents = minRaw ? parseYuanToCents(minRaw) : null;
-  const maxCents = maxRaw ? parseYuanToCents(maxRaw) : null;
-  if (minRaw && minCents === null) {
-    return "最小金额格式无效（最多两位小数）";
-  }
-  if (maxRaw && maxCents === null) {
-    return "最大金额格式无效（最多两位小数）";
-  }
-  if (minCents !== null && maxCents !== null && minCents > maxCents) {
-    return "最小金额不能大于最大金额";
-  }
-  if (f.startDate && f.endDate && f.startDate > f.endDate) {
-    return "开始日期不能晚于结束日期";
-  }
-  return null;
+  latestPurchase?: PurchaseItem | null;
 }
 
 export function PurchasesClient({
@@ -99,7 +81,9 @@ export function PurchasesClient({
   const [loadingList, setLoadingList] = useState<boolean>(false);
   const [listError, setListError] = useState<string | null>(null);
   const [listNotice, setListNotice] = useState<string | null>(null);
-  const [filterValidationError, setFilterValidationError] = useState<string | null>(null);
+  const [filterValidationError, setFilterValidationError] = useState<string | null>(() =>
+    validatePurchaseFilterInputs(initialFilters),
+  );
 
   const defaultCategoryId = categories[0]?.id ?? 1;
   const createEmptyForm = useCallback(
@@ -128,13 +112,15 @@ export function PurchasesClient({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef<boolean>(false);
+  const deletingRef = useRef<boolean>(false);
   const coordinatorRef = useRef<PurchaseFilterCoordinator | null>(null);
   const lastSyncedQsRef = useRef<string>(
     buildPurchasesQueryString(initialFilters, { includePagination: true }),
   );
 
-  function syncUrl(nextFilters: PurchaseFilterState, mode: "push" | "replace") {
-    const qs = buildPurchasesQueryString(nextFilters, { includePagination: true });
+  function syncUrlString(qs: string, mode: "push" | "replace") {
+    if (qs === lastSyncedQsRef.current) return;
     lastSyncedQsRef.current = qs;
     const nextUrl = `/purchases${qs ? `?${qs}` : ""}`;
     if (mode === "push") {
@@ -144,18 +130,20 @@ export function PurchasesClient({
     }
   }
 
+  function syncUrl(nextFilters: PurchaseFilterState, mode: "push" | "replace") {
+    syncUrlString(buildPurchasesQueryString(nextFilters, { includePagination: true }), mode);
+  }
+
   function getCoordinator(): PurchaseFilterCoordinator {
     if (!coordinatorRef.current) {
       coordinatorRef.current = createPurchaseFilterCoordinator<PurchaseItem, PurchasesApiResponse>({
         initialFilters,
         debounceMs: 180,
-        onCommit: (committed, shouldSyncUrl) => {
-          if (shouldSyncUrl) {
-            const nextQs = buildPurchasesQueryString(committed, { includePagination: true });
-            if (nextQs !== lastSyncedQsRef.current) {
-              syncUrl(committed, "push");
-            }
-          }
+        onUrlSync: (qs, mode) => {
+          syncUrlString(qs, mode);
+        },
+        onValidationError: (msg) => {
+          setFilterValidationError(msg);
         },
         fetchPurchases: async (nextFilters, signal) => {
           const res = await fetch(buildPurchasesApiQuery(nextFilters), {
@@ -177,6 +165,7 @@ export function PurchasesClient({
             page: payload.page,
             pageSize: payload.pageSize,
             totalPages: payload.totalPages,
+            latestPurchase: payload.latestPurchase,
           };
         },
         onSuccess: (data, committed) => {
@@ -188,6 +177,9 @@ export function PurchasesClient({
             pageSize: data.pageSize,
             totalPages: data.totalPages,
           });
+          if ("latestPurchase" in data) {
+            setLatestPurchase(data.latestPurchase ?? null);
+          }
           if (data.page !== (committed.page ?? 1)) {
             setFilters((prev) => {
               const patched = { ...prev, page: data.page };
@@ -206,9 +198,12 @@ export function PurchasesClient({
   const batch = useBatchActions({
     endpointBase: "/api/purchases/batch",
     defaultCategoryId,
-    onSuccess: async (message) => {
+    onSuccess: async (message, meta) => {
       setListNotice(message);
-      await getCoordinator().fetchNow(filters, { syncUrl: false });
+      if (meta?.action === "delete" && latestPurchase && meta.ids.includes(latestPurchase.id)) {
+        setLatestPurchase(null);
+      }
+      await getCoordinator().fetchNow(filters);
     },
   });
 
@@ -255,9 +250,13 @@ export function PurchasesClient({
       if (incomingQs === lastSyncedQsRef.current) return;
       lastSyncedQsRef.current = incomingQs;
       setFilters(next);
-      setFilterValidationError(null);
+      setFilterValidationError(validatePurchaseFilterInputs(next));
       batch.clearSelection();
-      void getCoordinator().fetchNow(next, { syncUrl: false });
+      if (!validatePurchaseFilterInputs(next)) {
+        void getCoordinator().fetchNow(next);
+      } else {
+        getCoordinator().cancelPending();
+      }
     }
 
     const handlePopState = () => {
@@ -271,14 +270,23 @@ export function PurchasesClient({
   useEffect(() => {
     const incoming = parsePurchasesUrlFilters(searchParams);
     const incomingQs = buildPurchasesQueryString(incoming, { includePagination: true });
-    if (incomingQs === lastSyncedQsRef.current) return;
+    const windowQs = buildPurchasesQueryString(
+      parsePurchasesUrlFilters(new URLSearchParams(window.location.search)),
+      { includePagination: true },
+    );
+    if (incomingQs !== windowQs || incomingQs === lastSyncedQsRef.current) return;
     const timer = setTimeout(() => {
       if (searchParams.get("new") === "1") openAddModal();
       lastSyncedQsRef.current = incomingQs;
       setFilters(incoming);
-      setFilterValidationError(null);
+      const validationMsg = validatePurchaseFilterInputs(incoming);
+      setFilterValidationError(validationMsg);
       batch.clearSelection();
-      void getCoordinator().fetchNow(incoming, { syncUrl: false });
+      if (!validationMsg) {
+        void getCoordinator().fetchNow(incoming);
+      } else {
+        getCoordinator().cancelPending();
+      }
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,18 +319,7 @@ export function PurchasesClient({
     setListNotice(null);
     batch.clearSelection();
 
-    const validationMsg = validateFilterInputs(next);
-    setFilterValidationError(validationMsg);
-    if (validationMsg) {
-      getCoordinator().cancelPending();
-      return;
-    }
-
-    if (mode === "immediate") {
-      void getCoordinator().fetchNow(next);
-    } else {
-      getCoordinator().schedule(next);
-    }
+    getCoordinator().applyChange(next, mode === "immediate" ? "push" : "replace");
   }
 
   function openEditModal(item: PurchaseItem) {
@@ -361,6 +358,7 @@ export function PurchasesClient({
   }
 
   async function handleSubmit(saveAndContinue: boolean) {
+    if (submittingRef.current || submitting) return;
     setFormError(null);
     setFormNotice(null);
 
@@ -371,6 +369,7 @@ export function PurchasesClient({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const endpoint = editingId === null ? "/api/purchases" : `/api/purchases/${editingId}`;
@@ -411,7 +410,7 @@ export function PurchasesClient({
         );
       }
 
-      await getCoordinator().fetchNow(filters, { syncUrl: false });
+      await getCoordinator().fetchNow(filters);
 
       if (saveAndContinue && editingId === null) {
         const savedName = form.name.trim();
@@ -425,25 +424,32 @@ export function PurchasesClient({
       setFormError(err instanceof Error ? err.message : "保存失败");
       requestAnimationFrame(() => formErrorRef.current?.scrollIntoView({ block: "nearest" }));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deletingRef.current || deleting) return;
+    deletingRef.current = true;
     setDeleting(true);
+    const deletedId = deleteTarget.id;
     try {
-      const res = await fetch(`/api/purchases/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/purchases/${deletedId}`, { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "删除失败");
       }
+      if (latestPurchase?.id === deletedId) {
+        setLatestPurchase(null);
+      }
       setDeleteTarget(null);
-      await getCoordinator().fetchNow(filters, { syncUrl: false });
+      await getCoordinator().fetchNow(filters);
     } catch (err) {
       setListError(err instanceof Error ? err.message : "删除失败");
       setDeleteTarget(null);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   }
@@ -492,14 +498,26 @@ export function PurchasesClient({
         </div>
 
         <div className="flex items-center gap-3">
-          <a
-            href={exportUrl}
-            download
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>导出 CSV</span>
-          </a>
+          {filterValidationError ? (
+            <button
+              type="button"
+              disabled
+              title={filterValidationError}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed"
+            >
+              <Download className="w-4 h-4" />
+              <span>导出 CSV</span>
+            </button>
+          ) : (
+            <a
+              href={exportUrl}
+              download
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+            >
+              <Download className="w-4 h-4 text-slate-500" />
+              <span>导出 CSV</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={openAddModal}

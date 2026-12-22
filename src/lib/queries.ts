@@ -1,5 +1,19 @@
 import { syncCharges } from "@/db/charges";
-import { getTableColumns, between, and, asc, desc, eq, inArray, like, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  between,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  like,
+  lte,
+  ne,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { getDb, type FinanceDatabase } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { budgets, categories, purchases, subscriptions, charges, type BudgetRow } from "@/db/schema";
@@ -13,13 +27,17 @@ import {
   getRecentYearMonths,
   getTodayDateString,
   isSubscriptionDueSoon,
+  isValidDateString,
   isValidYearMonth,
-  matchesSubscriptionFilter,
   resolveEffectiveNextBillingDate,
   type MonthlyTrendPoint,
   type SubscriptionStatusFilter,
   type SubscriptionSummaryInput,
 } from "./finance";
+import {
+  matchesExtendedSubscriptionFilter,
+  type ExtendedSubscriptionStatusFilter,
+} from "./subscription-filters";
 import {
   assembleAnnualSummary,
   assembleRangeDashboardSummary,
@@ -34,7 +52,13 @@ import {
   type RangeDashboardSummary,
   type TrendGranularity,
 } from "./stats";
-import type { BudgetBatchItem } from "./validation";
+import {
+  DEFAULT_PURCHASE_PAGE_SIZE,
+  MAX_PURCHASE_PAGE_SIZE,
+  type BudgetBatchItem,
+  type PurchaseFilterParams,
+  type SubscriptionFilterParams,
+} from "./validation";
 
 export interface CategoryWithUsage {
   id: number;
@@ -66,6 +90,44 @@ export function listProviders() {
   return db.select({ provider: purchases.provider }).from(purchases)
     .union(db.select({ provider: subscriptions.provider }).from(subscriptions))
     .all().map(row => row.provider).filter(Boolean);
+}
+
+export function listPaymentMethods(): string[] {
+  const db = getDb();
+  return db
+    .select({ paymentMethod: purchases.paymentMethod })
+    .from(purchases)
+    .union(db.select({ paymentMethod: subscriptions.paymentMethod }).from(subscriptions))
+    .all()
+    .map((row) => row.paymentMethod)
+    .filter(Boolean);
+}
+
+export function listPurchaseMonths(): string[] {
+  const db = getDb();
+  return db
+    .selectDistinct({ month: sql<string>`substr(${purchases.purchaseDate}, 1, 7)` })
+    .from(purchases)
+    .orderBy(desc(sql`substr(${purchases.purchaseDate}, 1, 7)`))
+    .all()
+    .map((row) => row.month)
+    .filter(Boolean);
+}
+
+export function getLatestPurchase(): PurchaseItem | null {
+  const db = getDb();
+  const row = db
+    .select({
+      ...getTableColumns(purchases),
+      categoryName: categories.name,
+      categoryColor: categories.color,
+    })
+    .from(purchases)
+    .innerJoin(categories, eq(purchases.categoryId, categories.id))
+    .orderBy(desc(purchases.id))
+    .limit(1)
+    .get();
+  return row ?? null;
 }
 
 export function listCategoriesWithUsage(): CategoryWithUsage[] {
@@ -145,25 +207,127 @@ export function enrichSubscriptionRow(
   };
 }
 
-export function listPurchases(filters?: {
-  provider?: string;
-  month?: string;
-  categoryId?: number;
-  search?: string;
-}): PurchaseItem[] {
-  const db = getDb();
-  const conditions = [];
-  if (filters?.provider) conditions.push(eq(purchases.provider, filters.provider));
+function buildPurchaseWhereClause(filters?: PurchaseFilterParams): SQL | undefined {
+  if (!filters) return undefined;
+  const conditions: SQL[] = [];
 
-  if (filters?.month && isValidYearMonth(filters.month)) {
-    conditions.push(like(purchases.purchaseDate, `${filters.month}-%`));
+  if (filters.provider) {
+    conditions.push(eq(purchases.provider, filters.provider));
   }
-  if (filters?.categoryId && Number.isInteger(filters.categoryId) && filters.categoryId > 0) {
+  if (filters.paymentMethod) {
+    conditions.push(eq(purchases.paymentMethod, filters.paymentMethod));
+  }
+  if (filters.month && isValidYearMonth(filters.month)) {
+    conditions.push(between(purchases.purchaseDate, `${filters.month}-01`, `${filters.month}-31`));
+  }
+  if (filters.startDate && isValidDateString(filters.startDate)) {
+    conditions.push(gte(purchases.purchaseDate, filters.startDate));
+  }
+  if (filters.endDate && isValidDateString(filters.endDate)) {
+    conditions.push(lte(purchases.purchaseDate, filters.endDate));
+  }
+  if (filters.categoryId && Number.isInteger(filters.categoryId) && filters.categoryId > 0) {
     conditions.push(eq(purchases.categoryId, filters.categoryId));
   }
-  if (filters?.search && filters.search.trim()) {
+  if (
+    filters.minAmountCents !== undefined &&
+    Number.isSafeInteger(filters.minAmountCents) &&
+    filters.minAmountCents >= 0
+  ) {
+    conditions.push(gte(purchases.amountCents, filters.minAmountCents));
+  }
+  if (
+    filters.maxAmountCents !== undefined &&
+    Number.isSafeInteger(filters.maxAmountCents) &&
+    filters.maxAmountCents >= 0
+  ) {
+    conditions.push(lte(purchases.amountCents, filters.maxAmountCents));
+  }
+  if (filters.search && filters.search.trim()) {
     const escaped = escapeLikePattern(filters.search.trim());
     conditions.push(sql`${purchases.name} like ${`%${escaped}%`} escape '\\'`);
+  }
+  if (filters.note && filters.note.trim()) {
+    const escaped = escapeLikePattern(filters.note.trim());
+    conditions.push(sql`${purchases.note} like ${`%${escaped}%`} escape '\\'`);
+  }
+
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+export function listPurchases(filters?: PurchaseFilterParams): PurchaseItem[] {
+  const db = getDb();
+  const whereClause = buildPurchaseWhereClause(filters);
+
+  const baseQuery = db
+    .select({
+      ...getTableColumns(purchases),
+      categoryName: categories.name,
+      categoryColor: categories.color,
+    })
+    .from(purchases)
+    .innerJoin(categories, eq(purchases.categoryId, categories.id));
+
+  return whereClause
+    ? baseQuery
+        .where(whereClause)
+        .orderBy(desc(purchases.purchaseDate), desc(purchases.id))
+        .all()
+    : baseQuery.orderBy(desc(purchases.purchaseDate), desc(purchases.id)).all();
+}
+
+export interface PurchasePageResult {
+  items: PurchaseItem[];
+  totalCount: number;
+  totalCents: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export function listPurchasesPage(
+  filters?: PurchaseFilterParams,
+  pagination?: { page?: number; pageSize?: number },
+): PurchasePageResult {
+  const db = getDb();
+  const whereClause = buildPurchaseWhereClause(filters);
+
+  const requestedPageSize =
+    pagination?.pageSize &&
+    Number.isInteger(pagination.pageSize) &&
+    pagination.pageSize >= 1 &&
+    pagination.pageSize <= MAX_PURCHASE_PAGE_SIZE
+      ? pagination.pageSize
+      : DEFAULT_PURCHASE_PAGE_SIZE;
+
+  const requestedPage =
+    pagination?.page && Number.isInteger(pagination.page) && pagination.page >= 1
+      ? pagination.page
+      : 1;
+
+  const aggQuery = db
+    .select({
+      totalCount: sql<number>`count(*)`,
+      totalCents: sql<number>`coalesce(sum(${purchases.amountCents}), 0)`,
+    })
+    .from(purchases);
+
+  const aggRow = whereClause ? aggQuery.where(whereClause).get() : aggQuery.get();
+  const totalCount = Number(aggRow?.totalCount ?? 0);
+  const totalCents = Number(aggRow?.totalCents ?? 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / requestedPageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * requestedPageSize;
+
+  if (totalCount === 0) {
+    return {
+      items: [],
+      totalCount: 0,
+      totalCents: 0,
+      page: 1,
+      pageSize: requestedPageSize,
+      totalPages: 1,
+    };
   }
 
   const baseQuery = db
@@ -175,20 +339,32 @@ export function listPurchases(filters?: {
     .from(purchases)
     .innerJoin(categories, eq(purchases.categoryId, categories.id));
 
-  const rows =
-    conditions.length > 0
-      ? baseQuery
-          .where(and(...conditions))
-          .orderBy(desc(purchases.purchaseDate), desc(purchases.id))
-          .all()
-      : baseQuery.orderBy(desc(purchases.purchaseDate), desc(purchases.id)).all();
+  const items = (whereClause ? baseQuery.where(whereClause) : baseQuery)
+    .orderBy(desc(purchases.purchaseDate), desc(purchases.id))
+    .limit(requestedPageSize)
+    .offset(offset)
+    .all();
 
-  return rows;
+  return {
+    items,
+    totalCount,
+    totalCents,
+    page,
+    pageSize: requestedPageSize,
+    totalPages,
+  };
 }
 
-export interface SubscriptionFilterOptions {
-  provider?: string;
-  status?: SubscriptionStatusFilter;
+export interface SubscriptionFilterOptions extends SubscriptionFilterParams {
+  status?: ExtendedSubscriptionStatusFilter;
+}
+
+export interface SubscriptionStatusCounts {
+  all: number;
+  active: number;
+  expired: number;
+  dueSoon: number;
+  cancelled: number;
 }
 
 export function listSubscriptions(
@@ -200,22 +376,42 @@ export function listSubscriptions(
   activeMonthlyTotalCents: number;
   activeCount: number;
   dueSoonCount: number;
+  expiredCount: number;
+  cancelledCount: number;
+  counts: SubscriptionStatusCounts;
 } {
-  const provider = typeof filter === "string" ? filter : filter?.provider;
-  const status = typeof filter === "string" ? undefined : filter?.status;
+  const normalizedFilter: SubscriptionFilterOptions =
+    typeof filter === "string" ? { provider: filter || undefined } : filter ?? {};
+  const { provider, categoryId, search, status } = normalizedFilter;
 
   const db = getDb();
   if (sync) syncCharges(db, referenceDate);
-  const rows = db
+
+  const conditions: SQL[] = [];
+  if (provider) {
+    conditions.push(eq(subscriptions.provider, provider));
+  }
+  if (categoryId && Number.isInteger(categoryId) && categoryId > 0) {
+    conditions.push(eq(subscriptions.categoryId, categoryId));
+  }
+  if (search && search.trim()) {
+    const escaped = escapeLikePattern(search.trim());
+    conditions.push(sql`${subscriptions.name} like ${`%${escaped}%`} escape '\\'`);
+  }
+
+  const baseQuery = db
     .select({
       ...getTableColumns(subscriptions),
       categoryName: categories.name,
       categoryColor: categories.color,
     })
     .from(subscriptions)
-    .innerJoin(categories, eq(subscriptions.categoryId, categories.id))
-    .where(provider ? eq(subscriptions.provider, provider) : undefined)
-    .all();
+    .innerJoin(categories, eq(subscriptions.categoryId, categories.id));
+
+  const rows =
+    conditions.length > 0
+      ? baseQuery.where(and(...conditions)).all()
+      : baseQuery.all();
 
   const allItems: SubscriptionItem[] = rows.map((row) => enrichSubscriptionRow(row, referenceDate));
 
@@ -230,18 +426,40 @@ export function listSubscriptions(
   });
 
   const activeItems = allItems.filter((i) => i.status === "active" && !i.expired);
-  const activeMonthlyTotalCents = activeItems.reduce((sum, item) => sum + item.monthlyEquivalentCents, 0);
-  const dueSoonCount = allItems.filter((i) => i.dueSoon).length;
+  const expiredItems = allItems.filter((i) => i.status === "active" && i.expired);
+  const cancelledItems = allItems.filter((i) => i.status === "cancelled");
+  const dueSoonItems = allItems.filter((i) => i.dueSoon);
+
+  const activeMonthlyTotalCents = activeItems.reduce(
+    (sum, item) => sum + item.monthlyEquivalentCents,
+    0,
+  );
+  const activeCount = activeItems.length;
+  const expiredCount = expiredItems.length;
+  const cancelledCount = cancelledItems.length;
+  const dueSoonCount = dueSoonItems.length;
+
+  const counts: SubscriptionStatusCounts = {
+    all: allItems.length,
+    active: activeCount,
+    expired: expiredCount,
+    dueSoon: dueSoonCount,
+    cancelled: cancelledCount,
+  };
+
   const items =
     status && status !== "all"
-      ? allItems.filter((item) => matchesSubscriptionFilter(item, { status }))
+      ? allItems.filter((item) => matchesExtendedSubscriptionFilter(item, { status }))
       : allItems;
 
   return {
     items,
     activeMonthlyTotalCents,
-    activeCount: activeItems.length,
+    activeCount,
     dueSoonCount,
+    expiredCount,
+    cancelledCount,
+    counts,
   };
 }
 

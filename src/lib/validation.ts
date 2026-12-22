@@ -5,11 +5,13 @@ import {
   isValidDateString,
   isValidYearMonth,
   parseYuanToCents,
-  SUBSCRIPTION_STATUS_FILTERS,
   type BillingCycle,
   type SubscriptionStatus,
-  type SubscriptionStatusFilter,
 } from "./finance";
+import {
+  EXTENDED_SUBSCRIPTION_STATUS_FILTERS,
+  type ExtendedSubscriptionStatusFilter,
+} from "./subscription-filters";
 
 /** Maximum allowed single transaction / subscription amount: 100,000,000.00 CNY (1 亿元) */
 export const MAX_AMOUNT_CENTS = 10_000_000_000;
@@ -311,11 +313,77 @@ export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: 
   };
 }
 
+export const DEFAULT_PURCHASE_PAGE_SIZE = 50;
+export const MAX_PURCHASE_PAGE_SIZE = 200;
+export const PURCHASE_PAGE_SIZE_OPTIONS = [20, 50, 100, 200] as const;
+export const MAX_BATCH_IDS = 500;
+
 export interface PurchaseFilterParams {
   month?: string;
   categoryId?: number;
   provider?: string;
+  paymentMethod?: string;
   search?: string;
+  note?: string;
+  minAmountCents?: number;
+  maxAmountCents?: number;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface PurchasePaginationParams {
+  page: number;
+  pageSize: number;
+}
+
+function parseOptionalCategoryIdParam(
+  searchParams: URLSearchParams,
+): ValidationResult<number | undefined> {
+  const rawCategoryId = searchParams.get("categoryId");
+  if (rawCategoryId === null || rawCategoryId === "") {
+    return { ok: true, data: undefined };
+  }
+  const trimmed = rawCategoryId.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    return { ok: false, error: "分类 ID 参数无效" };
+  }
+  const parsedId = Number(trimmed);
+  if (!Number.isSafeInteger(parsedId) || parsedId <= 0) {
+    return { ok: false, error: "分类 ID 参数无效" };
+  }
+  return { ok: true, data: parsedId };
+}
+
+function parseOptionalDateParam(
+  searchParams: URLSearchParams,
+  paramName: string,
+  label: string,
+): ValidationResult<string | undefined> {
+  const raw = searchParams.get(paramName);
+  if (raw === null || raw.trim() === "") {
+    return { ok: true, data: undefined };
+  }
+  const trimmed = raw.trim();
+  if (!isValidDateString(trimmed)) {
+    return { ok: false, error: `${label}格式无效，应为 YYYY-MM-DD` };
+  }
+  return { ok: true, data: trimmed };
+}
+
+function parseOptionalAmountParam(
+  searchParams: URLSearchParams,
+  paramName: string,
+  label: string,
+): ValidationResult<number | undefined> {
+  const raw = searchParams.get(paramName);
+  if (raw === null || raw.trim() === "") {
+    return { ok: true, data: undefined };
+  }
+  const cents = parseYuanToCents(raw.trim());
+  if (cents === null || cents < 0 || cents > MAX_AMOUNT_CENTS) {
+    return { ok: false, error: `${label}无效，请输入 0 至 100,000,000.00 的金额（最多两位小数）` };
+  }
+  return { ok: true, data: cents };
 }
 
 export function parseMonthQueryParam(
@@ -340,18 +408,129 @@ export function parsePurchaseFilterParams(
     return monthResult;
   }
 
-  const rawCategoryId = searchParams.get("categoryId");
-  let categoryId: number | undefined;
-  if (rawCategoryId !== null && rawCategoryId !== "") {
-    const trimmed = rawCategoryId.trim();
+  const categoryResult = parseOptionalCategoryIdParam(searchParams);
+  if (!categoryResult.ok) {
+    return categoryResult;
+  }
+
+  const minAmountResult = parseOptionalAmountParam(searchParams, "minAmount", "最小金额");
+  if (!minAmountResult.ok) {
+    return minAmountResult;
+  }
+  const maxAmountResult = parseOptionalAmountParam(searchParams, "maxAmount", "最大金额");
+  if (!maxAmountResult.ok) {
+    return maxAmountResult;
+  }
+  if (
+    minAmountResult.data !== undefined &&
+    maxAmountResult.data !== undefined &&
+    minAmountResult.data > maxAmountResult.data
+  ) {
+    return { ok: false, error: "最小金额不能大于最大金额" };
+  }
+
+  const startDateResult = parseOptionalDateParam(searchParams, "startDate", "开始日期");
+  if (!startDateResult.ok) {
+    return startDateResult;
+  }
+  const endDateResult = parseOptionalDateParam(searchParams, "endDate", "结束日期");
+  if (!endDateResult.ok) {
+    return endDateResult;
+  }
+  if (
+    startDateResult.data !== undefined &&
+    endDateResult.data !== undefined &&
+    startDateResult.data > endDateResult.data
+  ) {
+    return { ok: false, error: "开始日期不能晚于结束日期" };
+  }
+
+  const rawSearch = searchParams.get("search");
+  const search = rawSearch && rawSearch.trim() ? rawSearch.trim() : undefined;
+  const rawNote = searchParams.get("note");
+  const note = rawNote && rawNote.trim() ? rawNote.trim() : undefined;
+
+  return {
+    ok: true,
+    data: {
+      month: monthResult.data.month,
+      categoryId: categoryResult.data,
+      provider: searchParams.get("provider")?.trim() || undefined,
+      paymentMethod: searchParams.get("paymentMethod")?.trim() || undefined,
+      search,
+      note,
+      minAmountCents: minAmountResult.data,
+      maxAmountCents: maxAmountResult.data,
+      startDate: startDateResult.data,
+      endDate: endDateResult.data,
+    },
+  };
+}
+
+export function parsePurchasePaginationParams(
+  searchParams: URLSearchParams,
+): ValidationResult<PurchasePaginationParams> {
+  const rawPage = searchParams.get("page");
+  let page = 1;
+  if (rawPage !== null && rawPage.trim() !== "") {
+    const trimmed = rawPage.trim();
     if (!/^[1-9]\d*$/.test(trimmed)) {
-      return { ok: false, error: "分类 ID 参数无效" };
+      return { ok: false, error: "页码参数无效" };
     }
-    const parsedId = Number(trimmed);
-    if (!Number.isSafeInteger(parsedId) || parsedId <= 0) {
-      return { ok: false, error: "分类 ID 参数无效" };
+    const parsedPage = Number(trimmed);
+    if (!Number.isSafeInteger(parsedPage) || parsedPage < 1) {
+      return { ok: false, error: "页码参数无效" };
     }
-    categoryId = parsedId;
+    page = parsedPage;
+  }
+
+  const rawPageSize = searchParams.get("pageSize");
+  let pageSize = DEFAULT_PURCHASE_PAGE_SIZE;
+  if (rawPageSize !== null && rawPageSize.trim() !== "") {
+    const trimmed = rawPageSize.trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) {
+      return { ok: false, error: "每页条数参数无效" };
+    }
+    const parsedSize = Number(trimmed);
+    if (
+      !Number.isSafeInteger(parsedSize) ||
+      parsedSize < 1 ||
+      parsedSize > MAX_PURCHASE_PAGE_SIZE
+    ) {
+      return {
+        ok: false,
+        error: `每页条数须为 1 至 ${MAX_PURCHASE_PAGE_SIZE} 之间的整数`,
+      };
+    }
+    pageSize = parsedSize;
+  }
+
+  return { ok: true, data: { page, pageSize } };
+}
+
+export interface SubscriptionFilterParams {
+  provider?: string;
+  categoryId?: number;
+  search?: string;
+  status?: ExtendedSubscriptionStatusFilter;
+}
+
+export function parseSubscriptionFilterParams(
+  searchParams: URLSearchParams,
+): ValidationResult<SubscriptionFilterParams> {
+  const rawStatus = searchParams.get("status");
+  let status: ExtendedSubscriptionStatusFilter | undefined;
+  if (rawStatus !== null && rawStatus !== "") {
+    const trimmed = rawStatus.trim();
+    if (!EXTENDED_SUBSCRIPTION_STATUS_FILTERS.includes(trimmed as ExtendedSubscriptionStatusFilter)) {
+      return { ok: false, error: "订阅状态筛选参数无效" };
+    }
+    status = trimmed as ExtendedSubscriptionStatusFilter;
+  }
+
+  const categoryResult = parseOptionalCategoryIdParam(searchParams);
+  if (!categoryResult.ok) {
+    return categoryResult;
   }
 
   const rawSearch = searchParams.get("search");
@@ -360,37 +539,73 @@ export function parsePurchaseFilterParams(
   return {
     ok: true,
     data: {
-      month: monthResult.data.month,
-      categoryId,
       provider: searchParams.get("provider")?.trim() || undefined,
+      categoryId: categoryResult.data,
       search,
+      status,
     },
   };
 }
 
-export interface SubscriptionFilterParams {
-  provider?: string;
-  status?: SubscriptionStatusFilter;
-}
+export type BatchPayload =
+  | { action: "updateCategory"; ids: number[]; categoryId: number }
+  | { action: "delete"; ids: number[]; confirm: boolean };
 
-export function parseSubscriptionFilterParams(
-  searchParams: URLSearchParams,
-): ValidationResult<SubscriptionFilterParams> {
-  const rawStatus = searchParams.get("status");
-  let status: SubscriptionStatusFilter | undefined;
-  if (rawStatus !== null && rawStatus !== "") {
-    const trimmed = rawStatus.trim();
-    if (!SUBSCRIPTION_STATUS_FILTERS.includes(trimmed as SubscriptionStatusFilter)) {
-      return { ok: false, error: "订阅状态筛选参数无效" };
+export function validateBatchPayload(raw: unknown): ValidationResult<BatchPayload> {
+  if (!isPlainRecord(raw)) {
+    return { ok: false, error: "请求体格式无效" };
+  }
+
+  const { action, ids } = raw;
+  if (action !== "updateCategory" && action !== "delete") {
+    return { ok: false, error: "不支持的批量操作类型" };
+  }
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return { ok: false, error: "请至少选择一条记录" };
+  }
+
+  const seen = new Set<number>();
+  const uniqueIds: number[] = [];
+  for (const item of ids) {
+    if (typeof item !== "number" || !Number.isSafeInteger(item) || item <= 0) {
+      return { ok: false, error: "选中记录 ID 列表包含无效值" };
     }
-    status = trimmed as SubscriptionStatusFilter;
+    if (!seen.has(item)) {
+      seen.add(item);
+      uniqueIds.push(item);
+    }
+  }
+
+  if (uniqueIds.length > MAX_BATCH_IDS) {
+    return { ok: false, error: `单次批量操作最多支持 ${MAX_BATCH_IDS} 条记录` };
+  }
+
+  if (action === "updateCategory") {
+    const { categoryId } = raw;
+    if (
+      typeof categoryId !== "number" ||
+      !Number.isSafeInteger(categoryId) ||
+      categoryId <= 0
+    ) {
+      return { ok: false, error: "请选择有效的目标分类" };
+    }
+    return {
+      ok: true,
+      data: { action: "updateCategory", ids: uniqueIds, categoryId },
+    };
+  }
+
+  if (raw.confirm !== undefined && typeof raw.confirm !== "boolean") {
+    return { ok: false, error: "confirm 参数须为布尔值" };
   }
 
   return {
     ok: true,
     data: {
-      provider: searchParams.get("provider")?.trim() || undefined,
-      status,
+      action: "delete",
+      ids: uniqueIds,
+      confirm: raw.confirm === true,
     },
   };
 }
@@ -614,4 +829,18 @@ export function validateBudgetBatchPayload(raw: unknown): ValidationResult<Budge
       items,
     },
   };
+}
+
+export function searchParamsRecordToUrlSearchParams(
+  record: Record<string, string | string[] | undefined>,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === "string") {
+      params.set(key, value);
+    } else if (Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
+      params.set(key, value[0]);
+    }
+  }
+  return params;
 }

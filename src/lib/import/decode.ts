@@ -9,7 +9,7 @@ export interface DecodedCsvResult {
 }
 
 const BASE64_DATA_URL_PREFIX_RE = /^data:[^;,]+(?:;[^;,]+)*;base64,/i;
-const STRICT_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const INVALID_BASE64_BODY_CHAR_RE = /[^A-Za-z0-9+/]/;
 
 function hasUtf8Bom(buffer: Buffer): boolean {
   return buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf;
@@ -25,9 +25,22 @@ function tryDecodeStrictUtf8(buffer: Buffer): string | null {
 
 export function decodeBase64Csv(rawBase64: string): Buffer {
   const stripped = rawBase64.trim().replace(BASE64_DATA_URL_PREFIX_RE, "").replace(/\s+/g, "");
-  if (!stripped || !STRICT_BASE64_RE.test(stripped)) {
+  if (!stripped || stripped.length % 4 !== 0) {
     throw new Error("CSV 文件 Base64 编码格式无效");
   }
+
+  let padLen = 0;
+  if (stripped.endsWith("==")) {
+    padLen = 2;
+  } else if (stripped.endsWith("=")) {
+    padLen = 1;
+  }
+
+  const body = padLen > 0 ? stripped.slice(0, stripped.length - padLen) : stripped;
+  if (!body || INVALID_BASE64_BODY_CHAR_RE.test(body)) {
+    throw new Error("CSV 文件 Base64 编码格式无效");
+  }
+
   return Buffer.from(stripped, "base64");
 }
 

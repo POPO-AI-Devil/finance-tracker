@@ -1,5 +1,5 @@
 import { BackupLockBusyError, isValidSnapshotFilename, MAX_SMALL_BODY_BYTES,
-  readJsonBodyWithLimit, restoreSnapshot, toPublicSnapshotInfo } from "@/lib/backup";
+  readJsonBodyWithLimit, restoreSnapshot, SnapshotNotFoundError, toPublicSnapshotInfo } from "@/lib/backup";
 import { guardWriteRequest } from "@/lib/request-guard";
 
 export async function POST(request: Request, context: { params: Promise<{ filename: string }> }) {
@@ -16,7 +16,9 @@ export async function POST(request: Request, context: { params: Promise<{ filena
     const result = await restoreSnapshot(filename, body.data.confirm);
     return Response.json({ imported: result.imported, preRestoreSnapshot: toPublicSnapshotInfo(result.preRestoreSnapshot) });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "恢复失败" },
-      { status: error instanceof BackupLockBusyError ? 409 : 500 });
+    const status =
+      error instanceof BackupLockBusyError ? 409 :
+      error instanceof SnapshotNotFoundError ? 404 : 500;
+    return Response.json({ error: error instanceof Error ? error.message : "恢复失败" }, { status });
   }
 }

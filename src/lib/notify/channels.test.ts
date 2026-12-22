@@ -193,8 +193,9 @@ describe("notify channels and API security hardening", () => {
       expect(tgOutcome.error).not.toContain("my-tg-secret");
     }
 
+    const passB64 = Buffer.from("smtp-pass-secret", "utf8").toString("base64");
     const sendMail = vi.fn().mockRejectedValue(
-      Object.assign(new Error("Invalid login for smtp-pass-secret on 10.0.0.9:25"), {
+      Object.assign(new Error(`Invalid login for smtp-pass-secret (${passB64}) on 10.0.0.9:25`), {
         code: "EAUTH",
         responseCode: 535,
       }),
@@ -216,8 +217,38 @@ describe("notify channels and API security hardening", () => {
     expect(smtpTestRes.ok).toBe(false);
     const serialized = JSON.stringify([smtpTestRes, listNotificationLogs()]);
     expect(serialized).not.toContain("smtp-pass-secret");
+    expect(serialized).not.toContain(passB64);
     expect(serialized).not.toContain("10.0.0.9");
     expect(serialized).not.toContain(":25");
+
+    // End-to-end stalled response body timeout test through sendNtfyNotification + readResponseTextWithLimit
+    const sockets = new Set<net.Socket>();
+    const stalledServer = http.createServer((_req, res) => {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+      res.write("partial-body-never-ends");
+    });
+    stalledServer.on("connection", (socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+    });
+    await new Promise<void>((resolve) => stalledServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const addr = stalledServer.address();
+      if (!addr || typeof addr === "string") throw new Error("Unexpected address");
+
+      const stalledOutcome = await sendNtfyNotification(
+        { enabled: true, serverUrl: `http://127.0.0.1:${addr.port}`, topic: "t", token: "" },
+        { title: "t", text: "b" },
+        { timeoutMs: 150 },
+      );
+      expect(stalledOutcome.ok).toBe(false);
+      if (!stalledOutcome.ok) {
+        expect(stalledOutcome.error).toContain("超时");
+      }
+    } finally {
+      for (const s of sockets) s.destroy();
+      await new Promise<void>((resolve) => stalledServer.close(() => resolve()));
+    }
   });
 
   it("blocks SSRF via real pinnedFetch and pinned SMTP getSocket against local mock servers", async () => {

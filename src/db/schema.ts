@@ -1,0 +1,64 @@
+import { integer, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
+
+export const categories = sqliteTable("categories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("#64748b"),
+  isPreset: integer("is_preset", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+export const purchases = sqliteTable(
+  "purchases",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => categories.id),
+    purchaseDate: text("purchase_date").notNull(), // YYYY-MM-DD
+    channel: text("channel").notNull().default(""),
+    note: text("note").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_purchases_date").on(table.purchaseDate),
+    index("idx_purchases_category").on(table.categoryId),
+  ],
+);
+
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    billingCycle: text("billing_cycle", { enum: ["monthly", "yearly"] }).notNull(),
+    startDate: text("start_date").notNull(), // YYYY-MM-DD
+    nextBillingDate: text("next_billing_date").notNull(), // YYYY-MM-DD
+    status: text("status", { enum: ["active", "cancelled"] })
+      .notNull()
+      .default("active"),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => categories.id),
+    note: text("note").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_subscriptions_status").on(table.status),
+    index("idx_subscriptions_next_billing").on(table.nextBillingDate),
+    index("idx_subscriptions_category").on(table.categoryId),
+  ],
+);
+
+export type CategoryRow = typeof categories.$inferSelect;
+export type NewCategoryRow = typeof categories.$inferInsert;
+export type PurchaseRow = typeof purchases.$inferSelect;
+export type NewPurchaseRow = typeof purchases.$inferInsert;
+export type SubscriptionRow = typeof subscriptions.$inferSelect;
+export type NewSubscriptionRow = typeof subscriptions.$inferInsert;

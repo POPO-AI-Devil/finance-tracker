@@ -36,6 +36,8 @@ export const purchases = sqliteTable(
   (table) => [
     index("idx_purchases_date").on(table.purchaseDate),
     index("idx_purchases_category").on(table.categoryId),
+    index("idx_purchases_date_category").on(table.purchaseDate, table.categoryId),
+    index("idx_purchases_date_amount").on(table.purchaseDate, table.amountCents),
   ],
 );
 
@@ -93,6 +95,7 @@ export const charges = sqliteTable("subscription_charges", {
 }, table => [
   uniqueIndex("subscription_due").on(table.subscriptionId, table.dueDate),
   index("idx_charges_date").on(table.dueDate),
+  index("idx_charges_date_status").on(table.dueDate, table.status),
 ]);
 
 export type Charge = typeof charges.$inferSelect;
@@ -129,3 +132,23 @@ export type SettingRow = typeof settings.$inferSelect;
 export type NewSettingRow = typeof settings.$inferInsert;
 export type NotificationLogRow = typeof notificationLog.$inferSelect;
 export type NewNotificationLogRow = typeof notificationLog.$inferInsert;
+
+export const budgets = sqliteTable(
+  "budgets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    budgetKey: text("budget_key").notNull().unique(),
+    categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    month: text("month"), // NULL = 每月沿用默认, YYYY-MM = 指定月份覆盖
+    amountCents: integer("amount_cents").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_budgets_month").on(table.month),
+    index("idx_budgets_category").on(table.categoryId),
+  ],
+);
+
+export type BudgetRow = typeof budgets.$inferSelect;
+export type NewBudgetRow = typeof budgets.$inferInsert;

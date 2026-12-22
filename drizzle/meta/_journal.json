@@ -36,6 +36,13 @@
       "when": 1797930380732,
       "tag": "0004_notify_settings_and_log",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797932746242,
+      "tag": "0005_budgets_and_indexes",
+      "breakpoints": true
     }
   ]
 }

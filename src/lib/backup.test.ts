@@ -38,6 +38,7 @@ import {
   pruneSnapshots,
   readJsonBodyWithLimit,
   restoreFromJsonBackup,
+  restoreValidatedJsonBackup,
   validateJsonBackup,
   verifySnapshotFile,
   withBackupLock,
@@ -1673,4 +1674,118 @@ it("masks out-of-cwd database and backup paths and sanitizes unexpected 500 API 
   } finally {
     errSpy.mockRestore();
   }
+});
+
+it("enforces backup-guard settings whitelist, SSRF checks, and env-credential endpoint protection in JSON backup validation and restore", async () => {
+  const db = getDb();
+  expect(
+    updateNotifySettings({
+      rules: { leadDays: "7,3", trialEnabled: true, sendTime: "09:30" },
+      ntfy: { enabled: true, serverUrl: "https://ntfy.example.org", topic: "safe-topic" },
+      email: {
+        enabled: true,
+        host: "smtp.example.org",
+        port: 587,
+        user: "mailer",
+        from: "sender@example.org",
+        to: "user@example.org",
+      },
+    }).ok,
+  ).toBe(true);
+
+  const baselineExport = exportJsonBackup();
+
+  // 1. Unknown settings keys and invalid/SSRF settings values must be rejected by validateJsonBackup & restore API
+  const unknownKeyBackup = structuredClone(baselineExport);
+  unknownKeyBackup.data.settings.push({
+    key: "notify.unknown.setting",
+    value: "evil",
+    updatedAt: "2026-12-22T09:00:00.000Z",
+  });
+  expect(validateJsonBackup(unknownKeyBackup).ok).toBe(false);
+  const unknownRestoreRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: unknownKeyBackup }),
+    }),
+  );
+  expect(unknownRestoreRes.status).toBe(400);
+
+  const ssrfSettingBackup = structuredClone(baselineExport);
+  const ntfyUrlEntry = ssrfSettingBackup.data.settings.find(
+    (s) => s.key === "notify.ntfy.serverUrl",
+  )!;
+  ntfyUrlEntry.value = "http://169.254.169.254";
+  expect(validateJsonBackup(ssrfSettingBackup).ok).toBe(false);
+
+  // Also ensure direct restoreValidatedJsonBackup enforces backup-guard even if passed crafted ValidatedJsonBackup
+  const baselineValidated = validateJsonBackup(baselineExport);
+  expect(baselineValidated.ok).toBe(true);
+  if (baselineValidated.ok) {
+    const crafted = structuredClone(baselineValidated.data);
+    crafted.settings.push({
+      key: "arbitrary.injected.key",
+      value: "x",
+      updatedAt: "2026-12-22T09:00:00.000Z",
+    });
+    await expect(
+      restoreValidatedJsonBackup(crafted, { confirm: true }),
+    ).rejects.toThrow(/白名单/);
+  }
+
+  // 2. When NOTIFY_NTFY_TOKEN / NOTIFY_SMTP_PASS are set in env without fixed URL/host/port,
+  // restoring a backup that overrides the server endpoint must be rejected.
+  db.delete(settings).run();
+  vi.stubEnv("NOTIFY_NTFY_TOKEN", "env-ntfy-secret");
+  const evilNtfyOverride = structuredClone(baselineExport);
+  expect(validateJsonBackup(evilNtfyOverride).ok).toBe(false);
+  const blockedNtfyRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: evilNtfyOverride }),
+    }),
+  );
+  expect(blockedNtfyRes.status).toBe(400);
+
+  if (baselineValidated.ok) {
+    await expect(
+      restoreValidatedJsonBackup(baselineValidated.data, { confirm: true }),
+    ).rejects.toThrow(/NOTIFY_NTFY_TOKEN/);
+  }
+
+  vi.stubEnv("NOTIFY_NTFY_TOKEN", undefined);
+  vi.stubEnv("NOTIFY_SMTP_PASS", "env-smtp-secret");
+  expect(validateJsonBackup(baselineExport).ok).toBe(false);
+
+  // 3. When env endpoints are pinned (or env credentials are not set), valid settings restore cleanly
+  vi.stubEnv("NOTIFY_NTFY_TOKEN", "env-ntfy-secret");
+  vi.stubEnv("NOTIFY_NTFY_URL", "https://pinned-ntfy.example.org");
+  vi.stubEnv("NOTIFY_SMTP_HOST", "smtp.pinned.example.org");
+  vi.stubEnv("NOTIFY_SMTP_PORT", "465");
+
+  const validRestoreRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: baselineExport }),
+    }),
+  );
+  expect(validRestoreRes.status).toBe(200);
+  expect(getPublicNotifySettings()).toMatchObject({
+    rules: { leadDays: [7, 3], trialEnabled: true, sendTime: "09:30" },
+    ntfy: {
+      enabled: true,
+      serverUrl: "https://pinned-ntfy.example.org",
+      topic: "safe-topic",
+      tokenConfigured: true,
+    },
+    email: {
+      enabled: true,
+      host: "smtp.pinned.example.org",
+      port: 465,
+      passwordConfigured: true,
+    },
+  });
 });

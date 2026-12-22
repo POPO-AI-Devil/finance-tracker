@@ -462,3 +462,75 @@ describe("Drizzle migration 0005 upgrade and fresh database initialization", () 
     expect(upgradedDb.select().from(purchases).all()).toHaveLength(1);
   });
 });
+
+describe("month-end 31st billing anchor preservation across February", () => {
+  it("returns to the 31st in March after clamping to Feb 28 even when billingAnchor is null", async () => {
+    vi.setSystemTime(new Date(2026, 1, 15, 12, 0, 0)); // 2026-02-15
+    const db = getDb();
+    const [cat] = db.select().from(categories).all();
+    const now = "2026-02-15T00:00:00.000Z";
+
+    db.insert(subscriptions)
+      .values({
+        name: "月末扣费订阅",
+        provider: "Test",
+        paymentMethod: "信用卡",
+        currency: "CNY",
+        originalAmountCents: 10000,
+        amountCents: 10000,
+        autoRenew: true,
+        billingCycle: "monthly",
+        intervalMonths: 1,
+        billingAnchor: null,
+        generatedThrough: null,
+        startDate: "2025-12-15",
+        nextBillingDate: "2026-01-31",
+        status: "active",
+        categoryId: cat.id,
+        note: "",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    // Exact day 2026-03-31 must receive the estimated charge, NOT 2026-03-28
+    const mar31Res = await getDashboard(
+      new Request("http://localhost/api/dashboard?preset=custom&from=2026-03-31&to=2026-03-31"),
+    );
+    expect(mar31Res.status).toBe(200);
+    expect((await mar31Res.json()).summary.subscriptionTotals).toEqual({
+      paid: 0,
+      pending: 0,
+      estimated: 10000,
+    });
+
+    const mar28Res = await getDashboard(
+      new Request("http://localhost/api/dashboard?preset=custom&from=2026-03-28&to=2026-03-28"),
+    );
+    expect(mar28Res.status).toBe(200);
+    expect((await mar28Res.json()).summary.subscriptionTotals).toEqual({
+      paid: 0,
+      pending: 0,
+      estimated: 0,
+    });
+
+    // Feb clamps to 28th while March returns to 31st across both dashboard and annual endpoints
+    const feb28Res = await getDashboard(
+      new Request("http://localhost/api/dashboard?preset=custom&from=2026-02-28&to=2026-02-28"),
+    );
+    expect((await feb28Res.json()).summary.subscriptionTotals).toEqual({
+      paid: 0,
+      pending: 0,
+      estimated: 10000,
+    });
+
+    const annualRes = await getAnnual(new Request("http://localhost/api/annual?year=2026"));
+    const annualJson = await annualRes.json();
+    // 2026-01 has 1 pending (Jan 31 synced on Feb 15); Feb 28 + Mar 31..Dec 31 = 11 estimated
+    expect(annualJson.summary.subscriptionTotals).toEqual({
+      paid: 0,
+      pending: 10000,
+      estimated: 110000,
+    });
+  });
+});

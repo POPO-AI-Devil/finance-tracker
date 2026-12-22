@@ -397,4 +397,34 @@ describe("date-range aggregation with budgets, comparisons, and annual summary",
     expect(annual.categoryRanking[0].rank).toBe(1);
     expect(annual.providerRanking[0].rank).toBe(1);
   });
+
+  it("restores 31st billing day in March after February clamping when billingAnchor is null", () => {
+    const monthEndSub = {
+      id: 10,
+      provider: "Cloud",
+      amountCents: 10000,
+      billingCycle: "monthly" as const,
+      billingAnchor: null,
+      autoRenew: true,
+      startDate: "2025-12-15",
+      nextBillingDate: "2026-01-31",
+      status: "active" as const,
+      categoryId: 2,
+    };
+
+    const summary = calculateDateRangeSummary({
+      preset: "custom",
+      from: "2026-03-01",
+      to: "2026-03-31",
+      purchases: [],
+      charges: [],
+      subscriptions: [monthEndSub],
+      categories,
+      referenceDate: "2026-02-15",
+    });
+
+    expect(summary.subscriptionTotals).toEqual({ paid: 0, pending: 0, estimated: 10000 });
+    expect(summary.trend.find((d) => d.key === "2026-03-31")?.subscriptionCents).toBe(10000);
+    expect(summary.trend.find((d) => d.key === "2026-03-28")?.subscriptionCents).toBe(0);
+  });
 });

@@ -24,6 +24,8 @@ export const MAIN_BACKUP_TABLES = ["categories", "purchases", "subscriptions"] a
 export const SNAPSHOT_FILENAME_PREFIX = "finance-backup-";
 export const BACKUP_LOCK_FILENAME = ".lock.sqlite";
 export const DEFAULT_BACKUP_LOCK_TIMEOUT_MS = 30_000;
+export const INITIAL_BACKUP_LOCK_BACKOFF_MS = 50;
+export const MAX_BACKUP_LOCK_BACKOFF_MS = 1000;
 
 const MANAGED_SNAPSHOT_FILENAME_RE =
   /^finance-backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})(?:-(\d{3}))?\.db$/;
@@ -382,6 +384,8 @@ export class BackupLockBusyError extends Error {
 
 export interface BackupLockOptions {
   timeoutMs?: number;
+  initialBackoffMs?: number;
+  maxBackoffMs?: number;
   backupsDir?: string;
 }
 
@@ -399,54 +403,67 @@ export function getBackupLockTimeoutMs(
   return parsed;
 }
 
-export function acquireBackupSqliteLock(
+export async function acquireBackupSqliteLock(
   options: BackupLockOptions = {},
-): (commit?: boolean) => void {
+): Promise<(commit?: boolean) => void> {
   const backupsDir = options.backupsDir ?? getBackupsDir();
   const timeoutMs = options.timeoutMs ?? getBackupLockTimeoutMs();
+  const maxBackoffMs = Math.max(1, options.maxBackoffMs ?? MAX_BACKUP_LOCK_BACKOFF_MS);
+  let delayMs = Math.max(1, Math.min(options.initialBackoffMs ?? INITIAL_BACKUP_LOCK_BACKOFF_MS, maxBackoffMs));
 
   fs.mkdirSync(backupsDir, { recursive: true });
   const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
-  const lockDb = new Database(lockPath, { timeout: timeoutMs });
+  const deadline = Date.now() + timeoutMs;
 
-  try {
-    lockDb.pragma(`busy_timeout = ${Math.max(0, Math.floor(timeoutMs))}`);
-    lockDb.exec("BEGIN EXCLUSIVE");
-  } catch (err) {
+  while (true) {
+    const lockDb = new Database(lockPath, { timeout: 0 });
     try {
-      lockDb.close();
-    } catch {
-      // Ignore close error after failed lock acquisition
-    }
-    const code = (err as { code?: string } | null)?.code;
-    if (
-      code === "SQLITE_BUSY" ||
-      code === "SQLITE_BUSY_RECOVERY" ||
-      code === "SQLITE_BUSY_SNAPSHOT"
-    ) {
-      throw new BackupLockBusyError();
-    }
-    throw err;
-  }
+      lockDb.pragma("busy_timeout = 0");
+      lockDb.exec("BEGIN EXCLUSIVE");
 
-  let released = false;
-  return (commit = true) => {
-    if (released) return;
-    released = true;
-    try {
-      if (lockDb.inTransaction) {
-        lockDb.exec(commit ? "COMMIT" : "ROLLBACK");
-      }
-    } catch {
-      // Best-effort commit/rollback before closing lock connection
-    } finally {
+      let released = false;
+      return (commit = true) => {
+        if (released) return;
+        released = true;
+        try {
+          if (lockDb.inTransaction) {
+            lockDb.exec(commit ? "COMMIT" : "ROLLBACK");
+          }
+        } catch {
+          // Best-effort commit/rollback before closing lock connection
+        } finally {
+          try {
+            lockDb.close();
+          } catch {
+            // Ignore close failure
+          }
+        }
+      };
+    } catch (err) {
       try {
         lockDb.close();
       } catch {
-        // Ignore close failure
+        // Ignore close error after failed lock acquisition
       }
+      const code = (err as { code?: string } | null)?.code;
+      const isBusy =
+        code === "SQLITE_BUSY" ||
+        code === "SQLITE_BUSY_RECOVERY" ||
+        code === "SQLITE_BUSY_SNAPSHOT";
+      if (!isBusy) {
+        throw err;
+      }
+
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        throw new BackupLockBusyError();
+      }
+
+      const waitMs = Math.min(delayMs, maxBackoffMs, remainingMs);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      delayMs = Math.min(delayMs * 2, maxBackoffMs);
     }
-  };
+  }
 }
 
 export async function withBackupLock<T>(
@@ -461,7 +478,7 @@ export async function withBackupLock<T>(
   globalThis.__financeBackupLock = prev.then(() => current, () => current);
   await prev;
   try {
-    const releaseSqliteLock = acquireBackupSqliteLock(lockOptions);
+    const releaseSqliteLock = await acquireBackupSqliteLock(lockOptions);
     let succeeded = false;
     try {
       const result = await fn();
@@ -664,11 +681,14 @@ export function startAutoBackupScheduler(): void {
     return;
   }
 
-  const runCheck = () =>
-    ensureDailySnapshot().catch((err) => {
+  const runCheck = async (): Promise<AutoBackupResult> => {
+    try {
+      return await ensureDailySnapshot();
+    } catch (err) {
       console.error("[backup] 自动快照失败:", err);
       return { ran: false, reason: "disabled" as const };
-    });
+    }
+  };
 
   globalThis.__financeBackupStartupPromise = runCheck();
 

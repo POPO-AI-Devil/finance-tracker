@@ -1,8 +1,10 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, sql } from "drizzle-orm";
 import { getDb, getDbFilePath, getSqlite } from "@/db";
+import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions } from "@/db/schema";
 import { isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
 import {
@@ -21,8 +23,13 @@ export const MAX_RESTORE_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_SMALL_BODY_BYTES = 16 * 1024; // 16 KB
 export const MAIN_BACKUP_TABLES = ["categories", "purchases", "subscriptions"] as const;
 export const SNAPSHOT_FILENAME_PREFIX = "finance-backup-";
+export const BACKUP_LOCK_FILENAME = ".backup.lock";
+export const DEFAULT_BACKUP_LOCK_TIMEOUT_MS = 30_000;
+export const DEFAULT_BACKUP_LOCK_STALE_MS = 120_000;
+export const BACKUP_LOCK_POLL_INTERVAL_MS = 25;
 
-const SAFE_SNAPSHOT_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.db$/;
+const MANAGED_SNAPSHOT_FILENAME_RE =
+  /^finance-backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})(?:-(\d{3}))?\.db$/;
 
 export interface TableRowCounts {
   categories: number;
@@ -203,10 +210,25 @@ export function getBackupKeepCount(raw: string | undefined = process.env.BACKUP_
 }
 
 export function isValidSnapshotFilename(filename: string): boolean {
-  if (!filename || filename.includes("..") || filename.startsWith(".tmp-")) {
+  const match = MANAGED_SNAPSHOT_FILENAME_RE.exec(filename);
+  if (!match) {
     return false;
   }
-  return SAFE_SNAPSHOT_FILENAME_RE.test(filename);
+  const [, year, month, day, hh, mm, ss] = match;
+  if (!isValidDateString(`${year}-${month}-${day}`)) {
+    return false;
+  }
+  const hour = Number(hh);
+  const minute = Number(mm);
+  const second = Number(ss);
+  return (
+    hour >= 0 &&
+    hour <= 23 &&
+    minute >= 0 &&
+    minute <= 59 &&
+    second >= 0 &&
+    second <= 59
+  );
 }
 
 export function resolveSafeSnapshotPath(
@@ -352,18 +374,127 @@ export function verifySnapshotFile(
   }
 }
 
-async function withBackupLock<T>(fn: () => Promise<T>): Promise<T> {
+export interface BackupLockOptions {
+  timeoutMs?: number;
+  staleMs?: number;
+  pollIntervalMs?: number;
+  backupsDir?: string;
+}
+
+interface LockFilePayload {
+  pid: number;
+  token: string;
+  acquiredAt: number;
+}
+
+function isLockStale(lockPath: string, staleMs: number): boolean {
+  try {
+    const stat = fs.lstatSync(lockPath);
+    const now = Date.now();
+    if (now - stat.mtimeMs >= staleMs) {
+      return true;
+    }
+    const raw = fs.readFileSync(lockPath, "utf-8");
+    const parsed = JSON.parse(raw) as Partial<LockFilePayload>;
+    if (typeof parsed.acquiredAt === "number" && Number.isFinite(parsed.acquiredAt)) {
+      return now - parsed.acquiredAt >= staleMs;
+    }
+    return false;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return false;
+    }
+    return false;
+  }
+}
+
+export async function acquireBackupFileLock(
+  options: BackupLockOptions = {},
+): Promise<() => void> {
+  const backupsDir = options.backupsDir ?? getBackupsDir();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_BACKUP_LOCK_TIMEOUT_MS;
+  const staleMs = options.staleMs ?? DEFAULT_BACKUP_LOCK_STALE_MS;
+  const pollIntervalMs = options.pollIntervalMs ?? BACKUP_LOCK_POLL_INTERVAL_MS;
+
+  fs.mkdirSync(backupsDir, { recursive: true });
+  const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
+  const token = crypto.randomUUID();
+  const startedAt = Date.now();
+  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY;
+
+  while (true) {
+    try {
+      const fd = fs.openSync(lockPath, flags, 0o600);
+      try {
+        const payload: LockFilePayload = {
+          pid: process.pid,
+          token,
+          acquiredAt: Date.now(),
+        };
+        fs.writeFileSync(fd, JSON.stringify(payload), "utf-8");
+      } finally {
+        fs.closeSync(fd);
+      }
+
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        try {
+          const currentRaw = fs.readFileSync(lockPath, "utf-8");
+          const parsed = JSON.parse(currentRaw) as Partial<LockFilePayload>;
+          if (parsed.token === token) {
+            fs.unlinkSync(lockPath);
+          }
+        } catch {
+          // Lock file already removed or unowned
+        }
+      };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw err;
+      }
+
+      if (isLockStale(lockPath, staleMs)) {
+        const staleTmp = path.join(backupsDir, `${BACKUP_LOCK_FILENAME}.stale-${token}`);
+        try {
+          fs.renameSync(lockPath, staleTmp);
+          fs.unlinkSync(staleTmp);
+        } catch {
+          // Another process already cleaned or refreshed the lock
+        }
+        continue;
+      }
+
+      if (Date.now() - startedAt >= timeoutMs) {
+        throw new Error("获取备份文件锁超时，可能有其他进程正在执行备份或恢复");
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+  }
+}
+
+export async function withBackupLock<T>(
+  fn: () => Promise<T>,
+  lockOptions?: BackupLockOptions,
+): Promise<T> {
   const prev = globalThis.__financeBackupLock ?? Promise.resolve();
-  let release!: () => void;
+  let releaseMemoryLock!: () => void;
   const current = new Promise<void>((resolve) => {
-    release = resolve;
+    releaseMemoryLock = resolve;
   });
   globalThis.__financeBackupLock = prev.then(() => current, () => current);
   await prev;
   try {
-    return await fn();
+    const releaseFileLock = await acquireBackupFileLock(lockOptions);
+    try {
+      return await fn();
+    } finally {
+      releaseFileLock();
+    }
   } finally {
-    release();
+    releaseMemoryLock();
   }
 }
 
@@ -683,6 +814,12 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
   if (!Array.isArray(rawCategories) || !Array.isArray(rawPurchases) || !Array.isArray(rawSubscriptions)) {
     return { ok: false, error: "备份 data 必须包含 categories、purchases、subscriptions 数组" };
   }
+  if (rawCategories.length === 0) {
+    return {
+      ok: false,
+      error: `备份分类列表不能为空，且必须包含默认分类「${DEFAULT_FALLBACK_CATEGORY_NAME}」`,
+    };
+  }
 
   const nowIso = new Date().toISOString();
   const exportedAt =
@@ -743,6 +880,13 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     categoryById.set(record.id, record);
     categoryNames.add(record.name);
     validatedCategories.push(record);
+  }
+
+  if (!categoryNames.has(DEFAULT_FALLBACK_CATEGORY_NAME)) {
+    return {
+      ok: false,
+      error: `备份分类列表必须包含默认分类「${DEFAULT_FALLBACK_CATEGORY_NAME}」`,
+    };
   }
 
   const validatedPurchases: BackupPurchaseRecord[] = [];
@@ -896,17 +1040,12 @@ export function previewJsonRestore(raw: unknown): ValidationResult<JsonRestorePr
   };
 }
 
-export async function restoreFromJsonBackup(
-  raw: unknown,
+export async function restoreValidatedJsonBackup(
+  validated: ValidatedJsonBackup,
   options?: { confirm?: unknown; now?: Date; keep?: number },
 ): Promise<JsonRestoreResult> {
   if (options?.confirm !== true) {
     throw new Error("恢复操作需要明确确认参数 confirm: true");
-  }
-
-  const validated = validateJsonBackup(raw);
-  if (!validated.ok) {
-    throw new Error(validated.error);
   }
 
   return withBackupLock(async () => {
@@ -935,7 +1074,7 @@ export async function restoreFromJsonBackup(
       tx.delete(categories).run();
 
       const categoryIdMap = new Map<number, number>();
-      for (const cat of validated.data.categories) {
+      for (const cat of validated.categories) {
         const inserted = tx
           .insert(categories)
           .values({
@@ -951,7 +1090,7 @@ export async function restoreFromJsonBackup(
         categoryIdMap.set(cat.id, inserted.id);
       }
 
-      for (const item of validated.data.purchases) {
+      for (const item of validated.purchases) {
         const mappedCategoryId = categoryIdMap.get(item.categoryId);
         if (mappedCategoryId === undefined) {
           throw new Error(`无法映射购物记录「${item.name}」的分类 ID ${item.categoryId}`);
@@ -975,7 +1114,7 @@ export async function restoreFromJsonBackup(
           .run();
       }
 
-      for (const item of validated.data.subscriptions) {
+      for (const item of validated.subscriptions) {
         const mappedCategoryId = categoryIdMap.get(item.categoryId);
         if (mappedCategoryId === undefined) {
           throw new Error(`无法映射订阅记录「${item.name}」的分类 ID ${item.categoryId}`);
@@ -1006,9 +1145,9 @@ export async function restoreFromJsonBackup(
       return {
         replaced,
         imported: {
-          categories: validated.data.categories.length,
-          purchases: validated.data.purchases.length,
-          subscriptions: validated.data.subscriptions.length,
+          categories: validated.categories.length,
+          purchases: validated.purchases.length,
+          subscriptions: validated.subscriptions.length,
         },
       };
     });
@@ -1029,6 +1168,22 @@ export async function restoreFromJsonBackup(
       replaced: result.replaced,
     };
   });
+}
+
+export async function restoreFromJsonBackup(
+  raw: unknown,
+  options?: { confirm?: unknown; now?: Date; keep?: number },
+): Promise<JsonRestoreResult> {
+  if (options?.confirm !== true) {
+    throw new Error("恢复操作需要明确确认参数 confirm: true");
+  }
+
+  const validated = validateJsonBackup(raw);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+
+  return restoreValidatedJsonBackup(validated.data, options);
 }
 
 export type ReadJsonBodyResult =

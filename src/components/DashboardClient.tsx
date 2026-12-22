@@ -575,17 +575,17 @@ export function DashboardClient({
       ) : (
         <>
           {/* Pie Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* Category Pie Chart + Category Budget Progress & Comparisons */}
             <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">分类占比与预算进度</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     汇总选定区间内各分类支出、环比/同比及预算执行进度
                   </p>
                 </div>
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-slate-400 shrink-0 whitespace-nowrap">
                   {summary.categoryBreakdown.length} 个分类
                 </span>
               </div>
@@ -774,12 +774,12 @@ export function DashboardClient({
 
                   <div className="col-span-12 sm:col-span-6 space-y-4">
                     <div className="p-4 rounded-lg bg-indigo-50/70 border border-indigo-100 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs text-indigo-700 font-medium">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+                      <div className="flex items-center justify-between gap-2 text-xs text-indigo-700 font-medium">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
                           购物记录
                         </span>
-                        <span>{summary.typeBreakdown.purchasePercentage}%</span>
+                        <span className="tabular-nums shrink-0">{summary.typeBreakdown.purchasePercentage}%</span>
                       </div>
                       <div className="text-xl font-bold text-slate-900 tabular-nums">
                         {formatCentsToYuan(summary.typeBreakdown.purchaseCents)}
@@ -789,12 +789,12 @@ export function DashboardClient({
                     </div>
 
                     <div className="p-4 rounded-lg bg-teal-50/70 border border-teal-100 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs text-teal-700 font-medium">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
+                      <div className="flex items-center justify-between gap-2 text-xs text-teal-700 font-medium">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" />
                           订阅支出（含预计）
                         </span>
-                        <span>{summary.typeBreakdown.subscriptionPercentage}%</span>
+                        <span className="tabular-nums shrink-0">{summary.typeBreakdown.subscriptionPercentage}%</span>
                       </div>
                       <div className="text-xl font-bold text-slate-900 tabular-nums">
                         {formatCentsToYuan(summary.typeBreakdown.subscriptionCents)}

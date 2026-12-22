@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { ChargeHistory } from "./ChargeHistory";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -16,6 +17,7 @@ import {
 import {
   buildSubscriptionsExportUrl,
   calculateNextBillingDate,
+  cycleLabel,
   subscriptionStatusLabel,
   formatCentsForInput,
   formatOriginalAmount,
@@ -40,6 +42,7 @@ interface SubscriptionFormState extends PaymentForm {
   trialEndDate: string;
   amountYuan: string;
   billingCycle: BillingCycle;
+  intervalMonths: number;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;
@@ -67,6 +70,7 @@ export function SubscriptionsClient({
   initialOpenNew?: boolean;
 }) {
   const router = useRouter();
+  const [expanded, setExpanded] = useState<number | null>(null);
   const [provider, setProvider] = useState("");
   const [records, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
   const providers = Array.from(new Set([...initialProviders, ...records.map(item => item.provider), provider].filter(Boolean)));
@@ -90,6 +94,7 @@ export function SubscriptionsClient({
       trialEndDate: "",
       amountYuan: "",
       billingCycle: "monthly",
+      intervalMonths: 2,
       startDate: today,
       nextBillingDate: calculateNextBillingDate(today, "monthly", today),
       status: "active",
@@ -147,7 +152,7 @@ export function SubscriptionsClient({
 
   function openEditModal(item: SubscriptionItem) {
     setEditingId(item.id);
-    const autoDate = calculateNextBillingDate(item.startDate, item.billingCycle);
+    const autoDate = calculateNextBillingDate(item.startDate, item.billingCycle, undefined, item.intervalMonths);
     setManualNextDate(item.nextBillingDate !== autoDate);
     setForm({
       name: item.name,
@@ -159,6 +164,7 @@ export function SubscriptionsClient({
       originalAmount: formatOriginalAmount(item.originalAmountCents, item.currency),
       amountYuan: formatCentsForInput(item.amountCents),
       billingCycle: item.billingCycle,
+      intervalMonths: item.intervalMonths ?? 1,
       startDate: item.startDate,
       nextBillingDate: item.nextBillingDate,
       status: item.status,
@@ -169,16 +175,17 @@ export function SubscriptionsClient({
     setModalOpen(true);
   }
 
-  function updateCycleOrStart(nextStartDate: string, nextCycle: BillingCycle) {
+  function updateCycleOrStart(nextStartDate: string, nextCycle: BillingCycle, intervalMonths = form.intervalMonths) {
     setForm((prev) => {
       let nextBillingDate = prev.nextBillingDate;
       if (!manualNextDate && isValidDateString(nextStartDate)) {
-        nextBillingDate = calculateNextBillingDate(nextStartDate, nextCycle);
+        nextBillingDate = calculateNextBillingDate(nextStartDate, nextCycle, undefined, intervalMonths || 1);
       }
       return {
         ...prev,
         startDate: nextStartDate,
         billingCycle: nextCycle,
+        intervalMonths,
         nextBillingDate,
       };
     });
@@ -192,7 +199,7 @@ export function SubscriptionsClient({
     setManualNextDate(false);
     setForm((prev) => ({
       ...prev,
-      nextBillingDate: calculateNextBillingDate(prev.startDate, prev.billingCycle),
+      nextBillingDate: calculateNextBillingDate(prev.startDate, prev.billingCycle, undefined, prev.intervalMonths || 1),
     }));
   }
 
@@ -225,6 +232,7 @@ export function SubscriptionsClient({
           provider: form.provider,
           paymentMethod: form.paymentMethod,
           billingCycle: form.billingCycle,
+          intervalMonths: form.intervalMonths,
           startDate: form.startDate,
           nextBillingDate: form.nextBillingDate,
           status: form.status,
@@ -342,14 +350,14 @@ export function SubscriptionsClient({
       <div className="grid grid-cols-3 gap-5">
         <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-xl p-5 shadow-sm">
           <div className="text-xs font-medium text-indigo-100">
-            在用订阅每月合计（年付折算成月）
+            在用订阅每月合计（折算）
           </div>
           <div className="mt-2 text-3xl font-bold tabular-nums">
             {formatCentsToYuan(activeMonthlyTotalCents)}
             <span className="text-sm font-normal text-indigo-200 ml-1.5">/ 月</span>
           </div>
           <div className="mt-2 text-xs text-indigo-100/90">
-            按 {activeCount} 项在用订阅统计（年付费用 ÷ 12）
+            按 {activeCount} 项在用订阅统计（预测值）
           </div>
         </div>
 
@@ -507,8 +515,8 @@ export function SubscriptionsClient({
               filteredItems.map((item) => {
                 const isCancelled = item.status === "cancelled";
                 return (
+                  <Fragment key={item.id}>
                   <tr
-                    key={item.id}
                     className={`transition-colors ${
                       item.dueSoon
                         ? "bg-amber-50/85 hover:bg-amber-100/60 border-l-4 border-l-amber-500"
@@ -528,6 +536,11 @@ export function SubscriptionsClient({
                           {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
                         </div>
                       </div>
+                      <button type="button" aria-expanded={expanded === item.id}
+                        className="text-xs text-indigo-600 mt-1 hover:underline"
+                        onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
+                        {expanded === item.id ? "收起扣款历史" : "查看扣款历史"}
+                      </button>
                       {!item.autoRenew && <div className="text-xs text-amber-700">到期不续</div>}
                       {item.note && (
                         <div className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
@@ -544,11 +557,11 @@ export function SubscriptionsClient({
                       <div className="font-semibold text-slate-900">
                         {formatCentsToYuan(item.amountCents)}
                         <span className="text-xs font-normal text-slate-500 ml-1">
-                          / {item.billingCycle === "monthly" ? "月" : "年"}
+                          · {cycleLabel(item.billingCycle, item.intervalMonths)}
                         </span>
                       </div>
                       {item.currency !== "CNY" && <div className="text-xs text-slate-500">{item.currency} {formatOriginalAmount(item.originalAmountCents, item.currency)}</div>}
-                      {item.billingCycle === "yearly" && (
+                      {item.billingCycle !== "monthly" && (
                         <div className="text-xs text-slate-400">
                           折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
                         </div>
@@ -625,6 +638,10 @@ export function SubscriptionsClient({
                       </div>
                     </td>
                   </tr>
+                  {expanded === item.id && <tr><td colSpan={7} className="bg-slate-50 px-5 py-3 text-xs text-slate-700">
+                    <ChargeHistory id={item.id} />
+                  </td></tr>}
+                  </Fragment>
                 );
               })
             )}
@@ -708,9 +725,19 @@ export function SubscriptionsClient({
                     }
                     className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
+                    <option value="weekly">周付</option>
+                    <option value="quarterly">季付</option>
                     <option value="monthly">月付（每月）</option>
                     <option value="yearly">年付（每年）</option>
+                    <option value="custom">每 N 个月</option>
                   </select>
+                  {form.billingCycle === "custom" && <label className="mt-2 block text-xs">间隔月数
+                    <input className="ml-2 w-24 rounded border p-1" type="number" min={1} max={1200} required
+                      value={form.intervalMonths || ""} onChange={e => {
+                        const n = Number(e.target.value);
+                        if (Number.isInteger(n) && n >= 0 && n <= 1200) updateCycleOrStart(form.startDate, "custom", n);
+                      }} />
+                  </label>}
                 </div>
               </div>
 
@@ -853,7 +880,7 @@ export function SubscriptionsClient({
         title="删除订阅记录"
         description={
           deleteTarget
-            ? `确定要删除订阅「${deleteTarget.name}」吗？此操作无法撤销。`
+            ? `确定要删除订阅「${deleteTarget.name}」及全部扣款历史吗？此操作无法撤销。`
             : ""
         }
         loading={deleting}

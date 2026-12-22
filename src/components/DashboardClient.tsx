@@ -295,14 +295,19 @@ export function DashboardClient({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>当月应扣订阅</span>
+            <span>当月订阅支出（含预计）</span>
             <Repeat className="w-4 h-4 text-teal-600" />
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
             {formatCentsToYuan(summary.subscriptionTotalCents)}
           </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs tabular-nums">
+            <span className="text-emerald-700">已付 {formatCentsToYuan(summary.subscriptionTotals.paid)}</span>
+            <span className="text-amber-700">待确认 {formatCentsToYuan(summary.subscriptionTotals.pending)}</span>
+            <span className="text-indigo-700">预计 {formatCentsToYuan(summary.subscriptionTotals.estimated)}</span>
+          </div>
           <div className="mt-2 text-xs text-slate-500">
-            本期扣费 {summary.dueSubscriptionCount} 项 · 占总支出{" "}
+            本期扣费 {summary.dueSubscriptionCount} 笔 · 占总支出{" "}
             <span className="font-medium text-slate-700">
               {summary.typeBreakdown.subscriptionPercentage}%
             </span>
@@ -316,7 +321,7 @@ export function DashboardClient({
             <span className="text-xs font-normal text-slate-500 ml-1">/ 月</span>
           </div>
           <div className="mt-2 text-xs text-slate-500">
-            年付订阅已按 12 个月折算月均成本
+            按当前周期折算的月均预测值
           </div>
         </div>
       </div>
@@ -528,7 +533,7 @@ export function DashboardClient({
                   <div className="flex items-center justify-between text-xs text-teal-700 font-medium">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
-                      当月应扣订阅
+                      当月订阅支出（含预计）
                     </span>
                     <span>{summary.typeBreakdown.subscriptionPercentage}%</span>
                   </div>
@@ -536,7 +541,7 @@ export function DashboardClient({
                     {formatCentsToYuan(summary.typeBreakdown.subscriptionCents)}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    本期扣费 {summary.dueSubscriptionCount} 项订阅
+                    本期扣费 {summary.dueSubscriptionCount} 笔订阅
                   </div>
                 </div>
               </div>

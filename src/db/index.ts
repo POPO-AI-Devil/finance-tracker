@@ -29,13 +29,22 @@ export function getDbFilePath(): string {
   return path.join(process.cwd(), "data", "finance.db");
 }
 
-export function getDisplayDbPath(): string {
-  const fullPath = getDbFilePath();
-  const rel = path.relative(/*turbopackIgnore: true*/ process.cwd(), fullPath);
-  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+export function formatDisplayPath(fullPath: string): string {
+  const resolved = path.resolve(/*turbopackIgnore: true*/ fullPath);
+  const rel = path.relative(/*turbopackIgnore: true*/ process.cwd(), resolved);
+  if (rel === "") {
+    return ".";
+  }
+  if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
     return `./${rel.split(path.sep).join("/")}`;
   }
-  return fullPath;
+  const baseName = path.basename(resolved);
+  const parentName = path.basename(path.dirname(resolved));
+  return parentName ? `.../${parentName}/${baseName}` : `.../${baseName}`;
+}
+
+export function getDisplayDbPath(): string {
+  return formatDisplayPath(getDbFilePath());
 }
 
 function getMigrationsFolder(): string {

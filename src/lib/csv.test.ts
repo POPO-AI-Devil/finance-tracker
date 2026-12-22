@@ -17,6 +17,11 @@ describe("CSV export formatting", () => {
     expect(escapeCsvCell("+cmd|' /C calc'!A0,1")).toBe('"\'+cmd|\' /C calc\'!A0,1"');
     expect(escapeCsvCell("\t=HYPERLINK()")).toBe("'\t=HYPERLINK()");
     expect(escapeCsvCell("\r=1+1")).toBe('"\'\r=1+1"');
+    expect(escapeCsvCell("\x00=1+1")).toBe("'\x00=1+1");
+    expect(escapeCsvCell("\x01+cmd")).toBe("'\x01+cmd");
+    expect(escapeCsvCell("\x1b-10")).toBe("'\x1b-10");
+    expect(escapeCsvCell("\x0b@SUM(1,1)")).toBe('"\'\x0b@SUM(1,1)"');
+    expect(escapeCsvCell("\x00\t=1+1")).toBe("'\x00\t=1+1");
 
     const csv = formatPurchasesCsv([
       {

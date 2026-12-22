@@ -11,19 +11,23 @@ import {
   readJsonBodyWithLimit,
   toPublicSnapshotInfo,
 } from "@/lib/backup";
-import { guardWriteRequest } from "@/lib/request-guard";
+import { guardWriteRequest, serverErrorResponse } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const snapshots = listSnapshots().map(toPublicSnapshotInfo);
-  return NextResponse.json({
-    snapshots,
-    backupsDir: getDisplayBackupsDir(),
-    autoBackupEnabled: isAutoBackupEnabled(),
-    keepCount: getBackupKeepCount(),
-    jsonMaxBytes: getJsonMaxBytes(),
-  });
+  try {
+    const snapshots = listSnapshots().map(toPublicSnapshotInfo);
+    return NextResponse.json({
+      snapshots,
+      backupsDir: getDisplayBackupsDir(),
+      autoBackupEnabled: isAutoBackupEnabled(),
+      keepCount: getBackupKeepCount(),
+      jsonMaxBytes: getJsonMaxBytes(),
+    });
+  } catch (err) {
+    return serverErrorResponse("backups:get", err, "加载快照列表失败，请查看服务端日志");
+  }
 }
 
 export async function POST(request: Request) {
@@ -56,7 +60,6 @@ export async function POST(request: Request) {
     if (err instanceof BackupLockBusyError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
-    const message = err instanceof Error ? err.message : "创建数据库快照失败";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return serverErrorResponse("backups:post", err, "创建数据库快照失败，请查看服务端日志");
   }
 }

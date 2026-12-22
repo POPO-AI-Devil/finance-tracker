@@ -311,3 +311,12 @@ export async function readJsonBodyWithLimit(
     return { ok: false, status: 400, error: "请求体不是有效的 JSON" };
   }
 }
+
+export function serverErrorResponse(
+  scope: string,
+  err: unknown,
+  fallbackMessage = "服务器处理请求失败，请查看服务端日志",
+): NextResponse {
+  console.error(`[api:${scope}]`, err);
+  return NextResponse.json({ error: fallbackMessage }, { status: 500 });
+}

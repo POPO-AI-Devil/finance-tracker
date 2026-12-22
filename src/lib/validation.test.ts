@@ -8,6 +8,7 @@ import {
   buildSafeCsvFilename,
   MAX_AMOUNT_CENTS,
   MAX_BATCH_IDS,
+  MAX_FILTER_TEXT_LENGTH,
   mergeExpensePatch,
   parseDashboardQueryParams,
   parseMonthQueryParam,
@@ -378,4 +379,65 @@ it("validates extended purchase filter params, pagination bounds, and batch payl
       ids: Array.from({ length: MAX_BATCH_IDS + 1 }, (_, i) => i + 1),
     }).ok,
   ).toBe(false);
+});
+
+it("rejects NUL bytes in all text inputs and limits filter text parameters to 128 characters", () => {
+  const basePurchase = {
+    name: "咖啡",
+    amountCents: 2000,
+    categoryId: 1,
+    purchaseDate: "2026-12-22",
+    channel: "线下",
+    provider: "Manner",
+    paymentMethod: "微信",
+    note: "备注",
+  };
+  const baseSub = {
+    name: "Cloud",
+    amountCents: 2000,
+    billingCycle: "monthly" as const,
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-01-01",
+    status: "active" as const,
+    categoryId: 1,
+    provider: "AWS",
+    paymentMethod: "信用卡",
+    note: "备注",
+  };
+
+  for (const field of ["name", "channel", "provider", "paymentMethod", "note"] as const) {
+    expect(validatePurchasePayload({ ...basePurchase, [field]: "abc\0def" }).ok).toBe(false);
+  }
+  for (const field of ["name", "provider", "paymentMethod", "note"] as const) {
+    expect(validateSubscriptionPayload({ ...baseSub, [field]: "abc\0def" }).ok).toBe(false);
+  }
+  expect(validateCategoryPayload({ name: "分类\0" }).ok).toBe(false);
+
+  expect(MAX_FILTER_TEXT_LENGTH).toBe(128);
+  const ok128 = "a".repeat(128);
+  const tooLong129 = "a".repeat(129);
+
+  expect(
+    parsePurchaseFilterParams(
+      new URLSearchParams({
+        search: ok128,
+        note: ok128,
+        provider: ok128,
+        paymentMethod: ok128,
+      }),
+    ).ok,
+  ).toBe(true);
+
+  for (const key of ["search", "note", "provider", "paymentMethod"] as const) {
+    expect(parsePurchaseFilterParams(new URLSearchParams({ [key]: tooLong129 })).ok).toBe(false);
+    expect(parsePurchaseFilterParams(new URLSearchParams({ [key]: "abc\0def" })).ok).toBe(false);
+  }
+
+  expect(
+    parseSubscriptionFilterParams(new URLSearchParams({ search: ok128, provider: ok128 })).ok,
+  ).toBe(true);
+  for (const key of ["search", "provider"] as const) {
+    expect(parseSubscriptionFilterParams(new URLSearchParams({ [key]: tooLong129 })).ok).toBe(false);
+    expect(parseSubscriptionFilterParams(new URLSearchParams({ [key]: "abc\0def" })).ok).toBe(false);
+  }
 });

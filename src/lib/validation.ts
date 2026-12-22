@@ -15,6 +15,39 @@ import {
 
 /** Maximum allowed single transaction / subscription amount: 100,000,000.00 CNY (1 亿元) */
 export const MAX_AMOUNT_CENTS = 10_000_000_000;
+export const MAX_FILTER_TEXT_LENGTH = 128;
+
+function hasNulByte(value: string): boolean {
+  return value.includes("\0");
+}
+
+function validateSafeText(
+  raw: unknown,
+  label: string,
+  maxLength: number,
+  options?: { required?: boolean; requiredMessage?: string },
+): ValidationResult<string> {
+  if (raw === undefined) {
+    if (options?.required) {
+      return { ok: false, error: options.requiredMessage ?? `请填写${label}` };
+    }
+    return { ok: true, data: "" };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false, error: `${label}须为文本` };
+  }
+  if (hasNulByte(raw)) {
+    return { ok: false, error: `${label}包含无效字符` };
+  }
+  const trimmed = raw.trim();
+  if (options?.required && !trimmed) {
+    return { ok: false, error: options.requiredMessage ?? `请填写${label}` };
+  }
+  if (trimmed.length > maxLength) {
+    return { ok: false, error: `${label}不能超过 ${maxLength} 个字符` };
+  }
+  return { ok: true, data: trimmed };
+}
 
 export const CURRENCIES = ["CNY", "USD", "EUR", "HKD", "JPY", "GBP", "SGD", "AUD", "CAD", "TWD", "KRW"];
 
@@ -102,11 +135,11 @@ export function validatePayment(body: Record<string, unknown>): ValidationResult
   if (typeof currency !== "string" || !CURRENCIES.includes(currency)) {
     return { ok: false, error: "不支持该币种" };
   }
-  if (typeof provider !== "string" || provider.trim().length > 60) {
-    return { ok: false, error: "服务商须为最多 60 个字符的文本" };
+  if (typeof provider !== "string" || hasNulByte(provider) || provider.trim().length > 60) {
+    return { ok: false, error: "服务商须为最多 60 个字符的有效文本" };
   }
-  if (typeof paymentMethod !== "string" || paymentMethod.trim().length > 60) {
-    return { ok: false, error: "支付方式须为最多 60 个字符的文本" };
+  if (typeof paymentMethod !== "string" || hasNulByte(paymentMethod) || paymentMethod.trim().length > 60) {
+    return { ok: false, error: "支付方式须为最多 60 个字符的有效文本" };
   }
   const amountCents = resolveAmountCents(body);
   if (!isValidAmountCents(amountCents)) {
@@ -133,13 +166,12 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
   }
   const body = raw;
 
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) {
-    return { ok: false, error: "请填写商品名称" };
-  }
-  if (name.length > 120) {
-    return { ok: false, error: "商品名称不能超过 120 个字符" };
-  }
+  const nameRes = validateSafeText(body.name, "商品名称", 120, {
+    required: true,
+    requiredMessage: "请填写商品名称",
+  });
+  if (!nameRes.ok) return nameRes;
+  const name = nameRes.data;
 
   const payment = validatePayment(body);
   if (!payment.ok) return payment;
@@ -158,23 +190,13 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
     return { ok: false, error: "请选择有效的购买日期（YYYY-MM-DD）" };
   }
 
-  const rawChannel = body.channel === undefined ? "" : body.channel;
-  if (typeof rawChannel !== "string") {
-    return { ok: false, error: "购买渠道须为文本" };
-  }
-  const channel = rawChannel.trim();
-  if (channel.length > 60) {
-    return { ok: false, error: "购买渠道不能超过 60 个字符" };
-  }
+  const channelRes = validateSafeText(body.channel, "购买渠道", 60);
+  if (!channelRes.ok) return channelRes;
+  const channel = channelRes.data;
 
-  const rawNote = body.note === undefined ? "" : body.note;
-  if (typeof rawNote !== "string") {
-    return { ok: false, error: "备注须为文本" };
-  }
-  const note = rawNote.trim();
-  if (note.length > 500) {
-    return { ok: false, error: "备注不能超过 500 个字符" };
-  }
+  const noteRes = validateSafeText(body.note, "备注", 500);
+  if (!noteRes.ok) return noteRes;
+  const note = noteRes.data;
 
   return {
     ok: true,
@@ -195,13 +217,12 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   }
   const body = raw;
 
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) {
-    return { ok: false, error: "请填写订阅名称" };
-  }
-  if (name.length > 120) {
-    return { ok: false, error: "订阅名称不能超过 120 个字符" };
-  }
+  const nameRes = validateSafeText(body.name, "订阅名称", 120, {
+    required: true,
+    requiredMessage: "请填写订阅名称",
+  });
+  if (!nameRes.ok) return nameRes;
+  const name = nameRes.data;
 
   const payment = validatePayment(body);
   if (!payment.ok) return payment;
@@ -259,14 +280,9 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   }
   const categoryId = body.categoryId;
 
-  const rawNote = body.note === undefined ? "" : body.note;
-  if (typeof rawNote !== "string") {
-    return { ok: false, error: "备注须为文本" };
-  }
-  const note = rawNote.trim();
-  if (note.length > 500) {
-    return { ok: false, error: "备注不能超过 500 个字符" };
-  }
+  const noteRes = validateSafeText(body.note, "备注", 500);
+  if (!noteRes.ok) return noteRes;
+  const note = noteRes.data;
 
   return {
     ok: true,
@@ -291,13 +307,12 @@ export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: 
     return { ok: false, error: "请求体格式无效" };
   }
   const body = raw;
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  if (!name) {
-    return { ok: false, error: "请输入分类名称" };
-  }
-  if (name.length > 24) {
-    return { ok: false, error: "分类名称不能超过 24 个字符" };
-  }
+  const nameRes = validateSafeText(body.name, "分类名称", 24, {
+    required: true,
+    requiredMessage: "请输入分类名称",
+  });
+  if (!nameRes.ok) return nameRes;
+  const name = nameRes.data;
 
   let color = "#64748b";
   if (body.color !== undefined) {
@@ -400,6 +415,31 @@ export function parseMonthQueryParam(
   return { ok: true, data: { month: trimmed } };
 }
 
+function parseOptionalFilterTextParam(
+  searchParams: URLSearchParams,
+  paramName: string,
+  label: string,
+): ValidationResult<string | undefined> {
+  const raw = searchParams.get(paramName);
+  if (raw === null) {
+    return { ok: true, data: undefined };
+  }
+  if (hasNulByte(raw)) {
+    return { ok: false, error: `${label}筛选参数包含无效字符` };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, data: undefined };
+  }
+  if (trimmed.length > MAX_FILTER_TEXT_LENGTH) {
+    return {
+      ok: false,
+      error: `${label}筛选参数长度不能超过 ${MAX_FILTER_TEXT_LENGTH} 个字符`,
+    };
+  }
+  return { ok: true, data: trimmed };
+}
+
 export function parsePurchaseFilterParams(
   searchParams: URLSearchParams,
 ): ValidationResult<PurchaseFilterParams> {
@@ -445,20 +485,24 @@ export function parsePurchaseFilterParams(
     return { ok: false, error: "开始日期不能晚于结束日期" };
   }
 
-  const rawSearch = searchParams.get("search");
-  const search = rawSearch && rawSearch.trim() ? rawSearch.trim() : undefined;
-  const rawNote = searchParams.get("note");
-  const note = rawNote && rawNote.trim() ? rawNote.trim() : undefined;
+  const providerResult = parseOptionalFilterTextParam(searchParams, "provider", "服务商");
+  if (!providerResult.ok) return providerResult;
+  const paymentMethodResult = parseOptionalFilterTextParam(searchParams, "paymentMethod", "支付方式");
+  if (!paymentMethodResult.ok) return paymentMethodResult;
+  const searchResult = parseOptionalFilterTextParam(searchParams, "search", "搜索");
+  if (!searchResult.ok) return searchResult;
+  const noteResult = parseOptionalFilterTextParam(searchParams, "note", "备注");
+  if (!noteResult.ok) return noteResult;
 
   return {
     ok: true,
     data: {
       month: monthResult.data.month,
       categoryId: categoryResult.data,
-      provider: searchParams.get("provider")?.trim() || undefined,
-      paymentMethod: searchParams.get("paymentMethod")?.trim() || undefined,
-      search,
-      note,
+      provider: providerResult.data,
+      paymentMethod: paymentMethodResult.data,
+      search: searchResult.data,
+      note: noteResult.data,
       minAmountCents: minAmountResult.data,
       maxAmountCents: maxAmountResult.data,
       startDate: startDateResult.data,
@@ -533,15 +577,17 @@ export function parseSubscriptionFilterParams(
     return categoryResult;
   }
 
-  const rawSearch = searchParams.get("search");
-  const search = rawSearch && rawSearch.trim() ? rawSearch.trim() : undefined;
+  const providerResult = parseOptionalFilterTextParam(searchParams, "provider", "服务商");
+  if (!providerResult.ok) return providerResult;
+  const searchResult = parseOptionalFilterTextParam(searchParams, "search", "搜索");
+  if (!searchResult.ok) return searchResult;
 
   return {
     ok: true,
     data: {
-      provider: searchParams.get("provider")?.trim() || undefined,
+      provider: providerResult.data,
       categoryId: categoryResult.data,
-      search,
+      search: searchResult.data,
       status,
     },
   };

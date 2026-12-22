@@ -4,7 +4,11 @@ import { useState } from "react";
 import { FileSpreadsheet, Upload } from "lucide-react";
 import type { CsvEncodingOption } from "@/lib/import/decode";
 import type { CsvImportExecuteResult } from "@/lib/import/execute";
-import type { ColumnMapping, GenericCsvField } from "@/lib/import/mapping";
+import {
+  preserveColumnMappingForHeaders,
+  type ColumnMapping,
+  type GenericCsvField,
+} from "@/lib/import/mapping";
 import type { CsvImportPreviewResult } from "@/lib/import/preview";
 import type { CategoryAction } from "@/lib/import/rows";
 import { CsvImportMappingPanel } from "./import/CsvImportMappingPanel";
@@ -27,6 +31,16 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(parts.join(""));
 }
 
+function mappingsEqual(a: ColumnMapping, b: ColumnMapping): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<GenericCsvField>;
+  for (const key of keys) {
+    if ((a[key] ?? undefined) !== (b[key] ?? undefined)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function CsvImportSection({
   maxImportBytes,
   onDataImported,
@@ -41,6 +55,7 @@ export function CsvImportSection({
   const [columnMapping, setColumnMapping] = useState<ColumnMapping | undefined>(undefined);
   const [categoryActions, setCategoryActions] = useState<Record<string, CategoryAction>>({});
   const [forceImportRows, setForceImportRows] = useState<number[]>([]);
+  const [forceImportAllDuplicates, setForceImportAllDuplicates] = useState(false);
   const [skipErrorRows, setSkipErrorRows] = useState(false);
 
   const [preview, setPreview] = useState<CsvImportPreviewResult | null>(null);
@@ -59,10 +74,43 @@ export function CsvImportSection({
     setColumnMapping(undefined);
     setCategoryActions({});
     setForceImportRows([]);
+    setForceImportAllDuplicates(false);
     setSkipErrorRows(false);
     setPreview(null);
     setResult(null);
     setError(null);
+  }
+
+  async function fetchPreviewPayload(params: {
+    base64: string;
+    nextEncoding: CsvEncodingOption;
+    nextMapping?: ColumnMapping;
+    nextCategoryActions: Record<string, CategoryAction>;
+    nextForceRows: number[];
+    nextForceAll: boolean;
+  }): Promise<CsvImportPreviewResult> {
+    const bodyStr = JSON.stringify({
+      csvBase64: params.base64,
+      encoding: params.nextEncoding,
+      ...(params.nextMapping !== undefined ? { columnMapping: params.nextMapping } : {}),
+      categoryActions: params.nextCategoryActions,
+      forceImportRows: params.nextForceRows,
+      forceImportAllDuplicates: params.nextForceAll,
+    });
+    if (new Blob([bodyStr]).size > maxImportBytes) {
+      throw new Error(`上传请求体超过上限（${formatBytes(maxImportBytes)}），请拆分 CSV 文件后重试`);
+    }
+
+    const res = await fetch("/api/import/csv/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: bodyStr,
+    });
+    const payload = (await res.json()) as CsvImportPreviewResult & { error?: string };
+    if (!res.ok) {
+      throw new Error(payload.error ?? "解析 CSV 失败");
+    }
+    return payload;
   }
 
   async function requestPreview(params: {
@@ -71,31 +119,12 @@ export function CsvImportSection({
     nextMapping?: ColumnMapping;
     nextCategoryActions: Record<string, CategoryAction>;
     nextForceRows: number[];
+    nextForceAll: boolean;
   }) {
     setLoading(true);
     setError(null);
     try {
-      const bodyStr = JSON.stringify({
-        csvBase64: params.base64,
-        encoding: params.nextEncoding,
-        ...(params.nextMapping !== undefined ? { columnMapping: params.nextMapping } : {}),
-        categoryActions: params.nextCategoryActions,
-        forceImportRows: params.nextForceRows,
-      });
-      if (new Blob([bodyStr]).size > maxImportBytes) {
-        throw new Error(`上传请求体超过上限（${formatBytes(maxImportBytes)}），请拆分 CSV 文件后重试`);
-      }
-
-      const res = await fetch("/api/import/csv/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: bodyStr,
-      });
-      const payload = (await res.json()) as CsvImportPreviewResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(payload.error ?? "解析 CSV 失败");
-      }
-
+      const payload = await fetchPreviewPayload(params);
       setPreview(payload);
       setColumnMapping(payload.sourceType === "generic" ? payload.columnMapping : undefined);
       setStep(2);
@@ -114,6 +143,7 @@ export function CsvImportSection({
     setError(null);
     setResult(null);
     setForceImportRows([]);
+    setForceImportAllDuplicates(false);
     setCategoryActions({});
     setSkipErrorRows(false);
 
@@ -136,32 +166,92 @@ export function CsvImportSection({
       nextMapping: undefined,
       nextCategoryActions: {},
       nextForceRows: [],
+      nextForceAll: false,
     });
   }
 
-  async function handleEncodingChange(nextEncoding: CsvEncodingOption) {
+  async function handleStep1EncodingChange(nextEncoding: CsvEncodingOption) {
     setEncoding(nextEncoding);
-    if (!csvBase64) return;
+    if (!csvBase64 || step !== 1) return;
     await requestPreview({
       base64: csvBase64,
       nextEncoding,
-      nextMapping: columnMapping,
+      nextMapping: undefined,
       nextCategoryActions: categoryActions,
       nextForceRows: forceImportRows,
+      nextForceAll: forceImportAllDuplicates,
     });
+  }
+
+  async function handleStep2EncodingChange(nextEncoding: CsvEncodingOption) {
+    if (!csvBase64) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const initialPayload = await fetchPreviewPayload({
+        base64: csvBase64,
+        nextEncoding,
+        nextMapping: undefined,
+        nextCategoryActions: categoryActions,
+        nextForceRows: [],
+        nextForceAll: false,
+      });
+
+      let finalPayload = initialPayload;
+      if (
+        initialPayload.sourceType === "generic" &&
+        preview?.sourceType === "generic" &&
+        columnMapping
+      ) {
+        const preserved = preserveColumnMappingForHeaders({
+          prevMapping: columnMapping,
+          prevHeaders: preview.headers,
+          nextHeaders: initialPayload.headers,
+          guessedMapping: initialPayload.columnMapping,
+        });
+        if (!mappingsEqual(preserved, initialPayload.columnMapping)) {
+          finalPayload = await fetchPreviewPayload({
+            base64: csvBase64,
+            nextEncoding,
+            nextMapping: preserved,
+            nextCategoryActions: categoryActions,
+            nextForceRows: [],
+            nextForceAll: false,
+          });
+        }
+      }
+
+      setEncoding(nextEncoding);
+      setForceImportRows([]);
+      setForceImportAllDuplicates(false);
+      setPreview(finalPayload);
+      setColumnMapping(
+        finalPayload.sourceType === "generic" ? finalPayload.columnMapping : undefined,
+      );
+    } catch (err) {
+      // Keep prior valid encoding, preview, and columnMapping intact on decode failure.
+      setError(err instanceof Error ? err.message : "切换编码解析失败");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleMappingChange(field: GenericCsvField, colIndex: number | null) {
     if (!preview || !csvBase64) return;
-    const nextMapping: ColumnMapping = { ...(columnMapping ?? preview.columnMapping), [field]: colIndex };
+    const nextMapping: ColumnMapping = {
+      ...(columnMapping ?? preview.columnMapping),
+      [field]: colIndex,
+    };
     setColumnMapping(nextMapping);
     setForceImportRows([]);
+    setForceImportAllDuplicates(false);
     await requestPreview({
       base64: csvBase64,
       nextEncoding: encoding,
       nextMapping,
       nextCategoryActions: categoryActions,
       nextForceRows: [],
+      nextForceAll: false,
     });
   }
 
@@ -175,6 +265,7 @@ export function CsvImportSection({
       nextMapping: columnMapping,
       nextCategoryActions: nextActions,
       nextForceRows: forceImportRows,
+      nextForceAll: forceImportAllDuplicates,
     });
   }
 
@@ -192,10 +283,12 @@ export function CsvImportSection({
       nextMapping: columnMapping,
       nextCategoryActions: nextActions,
       nextForceRows: forceImportRows,
+      nextForceAll: forceImportAllDuplicates,
     });
   }
 
   function handleToggleForceRow(rowNumber: number) {
+    setForceImportAllDuplicates(false);
     setForceImportRows((prev) =>
       prev.includes(rowNumber) ? prev.filter((n) => n !== rowNumber) : [...prev, rowNumber],
     );
@@ -203,11 +296,16 @@ export function CsvImportSection({
 
   function handleToggleAllDuplicates(checked: boolean) {
     if (!preview) return;
+    setForceImportAllDuplicates(checked);
     if (!checked) {
       setForceImportRows([]);
       return;
     }
-    setForceImportRows(preview.rows.filter((r) => r.status === "duplicate").map((r) => r.rowNumber));
+    setForceImportRows(
+      preview.rowsTruncated
+        ? []
+        : preview.rows.filter((r) => r.status === "duplicate").map((r) => r.rowNumber),
+    );
   }
 
   async function handleConfirmExecute() {
@@ -225,6 +323,7 @@ export function CsvImportSection({
           ...(columnMapping !== undefined ? { columnMapping } : {}),
           categoryActions,
           forceImportRows,
+          forceImportAllDuplicates,
           skipErrorRows,
         }),
       });
@@ -257,7 +356,6 @@ export function CsvImportSection({
           </p>
         </div>
 
-        {/* 3-Step Indicator */}
         <ol className="flex items-center gap-2 text-xs">
           {[
             { num: 1, label: "1. 上传 CSV" },
@@ -302,13 +400,19 @@ export function CsvImportSection({
               />
             </label>
           </div>
+          {filename && (
+            <div className="text-xs text-slate-600">
+              当前已加载文件：<span className="font-mono text-slate-800">{filename}</span>（切换下方编码将自动重试解析）
+            </div>
+          )}
           <div className="flex justify-center">
             <label className="inline-flex items-center gap-2 text-xs text-slate-600">
               <span>编码识别：</span>
               <select
                 aria-label="上传前编码选项"
                 value={encoding}
-                onChange={(e) => setEncoding(e.target.value as CsvEncodingOption)}
+                disabled={loading}
+                onChange={(e) => handleStep1EncodingChange(e.target.value as CsvEncodingOption)}
                 className="h-8 px-2.5 rounded-md border border-slate-300 bg-white text-slate-800 text-xs"
               >
                 <option value="auto">自动检测（UTF-8 / GBK）</option>
@@ -331,7 +435,7 @@ export function CsvImportSection({
             preview={preview}
             encoding={encoding}
             loading={loading}
-            onEncodingChange={handleEncodingChange}
+            onEncodingChange={handleStep2EncodingChange}
             onMappingChange={handleMappingChange}
             onCategoryActionChange={handleCategoryActionChange}
             onBulkCategoryAction={handleBulkCategoryAction}
@@ -340,6 +444,7 @@ export function CsvImportSection({
           <CsvImportPreviewTable
             preview={preview}
             forceImportSet={forceImportSet}
+            forceImportAllDuplicates={forceImportAllDuplicates}
             onToggleForceRow={handleToggleForceRow}
             onToggleAllDuplicates={handleToggleAllDuplicates}
           />
@@ -387,7 +492,8 @@ export function CsvImportSection({
       {step === 3 && preview && (
         <CsvImportResultView
           preview={preview}
-          forceCount={forceImportRows.length}
+          forceImportSet={forceImportSet}
+          forceImportAllDuplicates={forceImportAllDuplicates}
           skipErrorRows={skipErrorRows}
           executing={executing}
           result={result}

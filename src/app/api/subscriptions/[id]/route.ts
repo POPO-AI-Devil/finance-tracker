@@ -50,16 +50,7 @@ export async function PATCH(
 
     const nextDate =
       status === "active"
-        ? resolveEffectiveNextBillingDate(
-            {
-              ...existing,
-              startDate: existing.startDate,
-              nextBillingDate: existing.nextBillingDate,
-              billingCycle: existing.billingCycle,
-              status: "active",
-            },
-            today,
-          )
+        ? resolveEffectiveNextBillingDate({ ...existing, status }, today)
         : existing.nextBillingDate;
 
     const updated = db
@@ -101,6 +92,13 @@ export async function PATCH(
     body = { ...body, nextBillingDate: resolveEffectiveNextBillingDate(existing, today) };
   }
 
+  if (body && typeof body === "object" && !("nextBillingDate" in body) && existing.autoRenew &&
+      (("billingCycle" in body && body.billingCycle !== existing.billingCycle) ||
+       ("intervalMonths" in body && body.intervalMonths !== existing.intervalMonths) ||
+       ("startDate" in body && body.startDate !== existing.startDate))) {
+    body = { ...body, nextBillingDate: "" };
+  }
+
   const parsed = validateSubscriptionPayload(mergeExpensePatch(existing, body));
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -121,6 +119,7 @@ export async function PATCH(
     .update(subscriptions)
     .set({
       ...parsed.data,
+      intervalMonths: parsed.data.intervalMonths ?? 1,
       nextBillingDate: normalizedNextBillingDate,
       updatedAt: new Date().toISOString(),
     })

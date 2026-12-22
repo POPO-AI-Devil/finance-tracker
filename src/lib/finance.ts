@@ -258,10 +258,10 @@ export function addYearsAnchored(anchorDate: string, yearsToAdd: number): string
 }
 
 export function diffCalendarDays(fromDate: string, toDate: string): number {
-  const a = parseDateParts(fromDate);
-  const b = parseDateParts(toDate);
-  const utcA = Date.UTC(a.year, a.month - 1, a.day);
-  const utcB = Date.UTC(b.year, b.month - 1, b.day);
+  parseDateParts(fromDate);
+  parseDateParts(toDate);
+  const utcA = Date.parse(fromDate);
+  const utcB = Date.parse(toDate);
   return Math.round((utcB - utcA) / 86_400_000);
 }
 
@@ -357,7 +357,7 @@ export function resolveEffectiveNextBillingDate(sub: Schedule, referenceDate = g
 }
 
 export function dueDates(sub: Schedule, from: string, through: string): string[] {
-  if (sub.status !== "active" || from > through) return [];
+  if (sub.status !== "active" || from > through || (sub.trialEndDate && sub.trialEndDate >= through)) return [];
   const anchor = scheduleAnchor(sub);
   const first = sub.trialEndDate && sub.trialEndDate >= from ? addDays(sub.trialEndDate, 1) : from;
   const dates: string[] = [];
@@ -368,6 +368,23 @@ export function dueDates(sub: Schedule, from: string, through: string): string[]
     date = calculateNextBillingDate(anchor, sub.billingCycle, addDays(date, 1), sub.intervalMonths);
   }
   return dates;
+}
+
+/** Existing subscriptions never regenerate a period already processed under an older schedule. */
+export function missingChargeDates(
+  sub: Schedule & { generatedThrough: string | null; updatedAt: string },
+  today: string,
+) {
+  if (sub.generatedThrough === "") {
+    // The old schema has no cancellation timestamp. Use the last edit as an upper bound.
+    const edited = getTodayDateString(new Date(sub.updatedAt));
+    const end = sub.status === "cancelled" && edited < today ? edited : today;
+    return dueDates({ ...sub, status: "active", nextBillingDate: sub.autoRenew === false
+      ? sub.nextBillingDate : sub.startDate }, sub.startDate, end);
+  }
+  let from = sub.generatedThrough ? addDays(sub.generatedThrough, 1) : sub.startDate;
+  if (sub.generatedThrough && sub.autoRenew !== false && from < sub.nextBillingDate) from = sub.nextBillingDate;
+  return dueDates(sub, from, today);
 }
 
 export function subscriptionStatusLabel(item: {

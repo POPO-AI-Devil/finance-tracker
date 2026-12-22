@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { calculateMonthlyDashboardSummary, calculateMonthlyEquivalentCents, dueDates, monthlyCharges, resolveEffectiveNextBillingDate } from "./finance";
+import { calculateMonthlyDashboardSummary, calculateMonthlyEquivalentCents, dueDates, missingChargeDates, monthlyCharges, resolveEffectiveNextBillingDate } from "./finance";
 import { validateSubscriptionPayload } from "./validation";
 import { formatSubscriptionsCsv } from "./csv";
 
@@ -38,4 +38,11 @@ it("counts weekly occurrences across years, excluding trial and expiry days", ()
   expect(summary.monthlyTrend.at(-1)?.totalCents).toBe(1720);
   expect(summary.categoryBreakdown[0].totalCents).toBe(1720);
   expect(monthlyCharges([{ ...weekly, status: "cancelled" }], charges, "2025-01", "2025-01-21").total).toBe(520);
+});
+
+it("respects a manually deferred renewal after syncing earlier charges", () => {
+  const deferred = { ...sub, nextBillingDate: "2024-08-30", generatedThrough: "2024-03-01", updatedAt: "" };
+  expect(missingChargeDates(deferred, "2024-08-31")).toEqual(["2024-08-30"]);
+  expect(missingChargeDates({ ...deferred, status: "cancelled", generatedThrough: "",
+    updatedAt: "2024-02-10T00:00:00Z" }, "2024-08-31")).toEqual(["2023-11-30"]);
 });

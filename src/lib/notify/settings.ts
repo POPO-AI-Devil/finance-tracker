@@ -1,3 +1,4 @@
+import { openSecret, sealSecret } from "./secrets";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { settings } from "@/db/schema";
@@ -192,11 +193,11 @@ export function readStoredNotifySettings(): NotifySettings {
       enabled: parseDbBoolean(map.get(SETTING_KEYS.ntfyEnabled), false),
       serverUrl: serverUrlRes.ok ? serverUrlRes.data : DEFAULT_NTFY_SERVER_URL,
       topic: map.get(SETTING_KEYS.ntfyTopic) ?? "",
-      token: map.get(SETTING_KEYS.ntfyToken) ?? "",
+      token: openSecret(SETTING_KEYS.ntfyToken, map.get(SETTING_KEYS.ntfyToken)),
     },
     telegram: {
       enabled: parseDbBoolean(map.get(SETTING_KEYS.telegramEnabled), false),
-      botToken: map.get(SETTING_KEYS.telegramBotToken) ?? "",
+      botToken: openSecret(SETTING_KEYS.telegramBotToken, map.get(SETTING_KEYS.telegramBotToken)),
       chatId: map.get(SETTING_KEYS.telegramChatId) ?? "",
     },
     email: {
@@ -204,7 +205,7 @@ export function readStoredNotifySettings(): NotifySettings {
       host: map.get(SETTING_KEYS.emailHost) ?? "",
       port: parseDbPort(map.get(SETTING_KEYS.emailPort), DEFAULT_SMTP_PORT),
       user: map.get(SETTING_KEYS.emailUser) ?? "",
-      password: map.get(SETTING_KEYS.emailPassword) ?? "",
+      password: openSecret(SETTING_KEYS.emailPassword, map.get(SETTING_KEYS.emailPassword)),
       from: map.get(SETTING_KEYS.emailFrom) ?? "",
       to: map.get(SETTING_KEYS.emailTo) ?? "",
     },
@@ -706,15 +707,15 @@ export function saveStoredNotifySettings(next: NotifySettings, now: Date = new D
     [SETTING_KEYS.ntfyEnabled, String(next.ntfy.enabled)],
     [SETTING_KEYS.ntfyServerUrl, next.ntfy.serverUrl],
     [SETTING_KEYS.ntfyTopic, next.ntfy.topic],
-    [SETTING_KEYS.ntfyToken, next.ntfy.token],
+    [SETTING_KEYS.ntfyToken, sealSecret(SETTING_KEYS.ntfyToken, next.ntfy.token)],
     [SETTING_KEYS.telegramEnabled, String(next.telegram.enabled)],
-    [SETTING_KEYS.telegramBotToken, next.telegram.botToken],
+    [SETTING_KEYS.telegramBotToken, sealSecret(SETTING_KEYS.telegramBotToken, next.telegram.botToken)],
     [SETTING_KEYS.telegramChatId, next.telegram.chatId],
     [SETTING_KEYS.emailEnabled, String(next.email.enabled)],
     [SETTING_KEYS.emailHost, next.email.host],
     [SETTING_KEYS.emailPort, String(next.email.port)],
     [SETTING_KEYS.emailUser, next.email.user],
-    [SETTING_KEYS.emailPassword, next.email.password],
+    [SETTING_KEYS.emailPassword, sealSecret(SETTING_KEYS.emailPassword, next.email.password)],
     [SETTING_KEYS.emailFrom, next.email.from],
     [SETTING_KEYS.emailTo, next.email.to],
   ];

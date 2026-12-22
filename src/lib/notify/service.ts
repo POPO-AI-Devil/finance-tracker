@@ -1,5 +1,6 @@
-import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { getDb } from "@/db";
+import { and, desc, eq, gte, isNotNull } from "drizzle-orm";
+import { getDb, getDbFilePath } from "@/db";
+import { acquireBackupSqliteLock } from "@/lib/backup";
 import { notificationLog, subscriptions } from "@/db/schema";
 import { sendToChannel, type ChannelDeliveryDeps } from "./channels";
 import {
@@ -29,18 +30,12 @@ import type {
 
 const ALL_CHANNELS: readonly NotifyChannel[] = ["ntfy", "telegram", "email"];
 
-declare global {
-  var __financeNotifyRunLock: Promise<void> | undefined;
-}
-
+// Serialize the read/send/log sequence across processes without locking finance writes.
 async function withNotifyLock<T>(fn: () => Promise<T>): Promise<T> {
-  const prev = globalThis.__financeNotifyRunLock ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => {
-    release = resolve;
+  const release = await acquireBackupSqliteLock({
+    backupsDir: getDbFilePath() + ".notify.sqlite-lock",
+    timeoutMs: 60_000,
   });
-  globalThis.__financeNotifyRunLock = prev.then(() => current, () => current);
-  await prev;
   try {
     return await fn();
   } finally {
@@ -70,7 +65,7 @@ export function listNotificationLogs(limit = 20): NotificationLogItem[] {
     .all();
 }
 
-function loadSentDedupKeys(): Set<string> {
+function loadSentDedupKeys(currentDate: string): Set<string> {
   const db = getDb();
   const rows = db
     .select({
@@ -83,6 +78,7 @@ function loadSentDedupKeys(): Set<string> {
     .where(
       and(
         eq(notificationLog.status, "sent"),
+        gte(notificationLog.dueDate, currentDate),
         isNotNull(notificationLog.subscriptionId),
       ),
     )
@@ -209,7 +205,7 @@ export async function runNotificationCheck(options?: {
       };
     }
 
-    const sentDedupKeys = loadSentDedupKeys();
+    const sentDedupKeys = loadSentDedupKeys(currentDate);
     const channelResults: ChannelDispatchResult[] = [];
 
     for (const channel of enabledChannels) {

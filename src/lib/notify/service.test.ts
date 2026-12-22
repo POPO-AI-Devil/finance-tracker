@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, PUT } from "@/app/api/notify/settings/route";
 import { POST } from "@/app/api/notify/test/route";
 import { getDb } from "@/db";
-import { subscriptions } from "@/db/schema";
+import { settings, subscriptions } from "@/db/schema";
 import { sendEmailNotification, sendTelegramNotification } from "./channels";
 import { runScheduledNotifyTick } from "./scheduler";
 import { listNotificationLogs, runNotificationCheck, sendTestNotification } from "./service";
@@ -44,6 +44,8 @@ it("guards both write routes, masks secrets and prioritizes environment settings
   expect(getPublicNotifySettings().rules).toEqual({ sendTime: "09:00", leadDays: [3], trialEnabled: true });
   expect(updateNotifySettings({ ntfy, telegram: { botToken: "bot-secret" },
     email: { host: "smtp.example.org", password: "mail-secret" } }).ok).toBe(true);
+  expect(JSON.stringify(getDb().select().from(settings).all())).not.toContain("secret");
+  expect(getPublicNotifySettings().ntfy.tokenConfigured).toBe(true);
   vi.stubEnv("NOTIFY_NTFY_TOKEN", "env-secret");
   vi.stubEnv("NOTIFY_LEAD_DAYS", "7,3,1");
   const response = await (await GET()).json();

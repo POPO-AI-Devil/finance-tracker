@@ -293,13 +293,36 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
       }
     }
 
-    // 2. While holder stays active, waiter times out with BackupLockBusyError and APIs return 409;
-    //    when holder is killed via SIGKILL, lock is released immediately.
+    // 2. While holder stays active:
+    //    - Event loop stays unblocked (a 10ms timer and query execute promptly during backoff wait)
+    //    - Waiter times out with BackupLockBusyError and APIs return 409
+    //    - Killing holder with SIGKILL immediately releases the lock
     const holder2 = await spawnHolder();
     try {
-      await expect(
-        withBackupLock(async () => "unreachable", { backupsDir, timeoutMs: 60 }),
-      ).rejects.toBeInstanceOf(BackupLockBusyError);
+      let lockSettled = false;
+      const waitingLock = withBackupLock(async () => "unreachable", {
+        backupsDir,
+        timeoutMs: 350,
+        initialBackoffMs: 50,
+        maxBackoffMs: 200,
+      }).finally(() => {
+        lockSettled = true;
+      });
+
+      const timerStart = Date.now();
+      let settledBeforeTimer = true;
+      const timerElapsedMs = await new Promise<number>((resolve) => {
+        setTimeout(() => {
+          settledBeforeTimer = lockSettled;
+          const rows = listPurchases();
+          expect(Array.isArray(rows)).toBe(true);
+          resolve(Date.now() - timerStart);
+        }, 10);
+      });
+
+      expect(settledBeforeTimer).toBe(false);
+      expect(timerElapsedMs).toBeLessThan(120);
+      await expect(waitingLock).rejects.toBeInstanceOf(BackupLockBusyError);
 
       vi.stubEnv("BACKUP_LOCK_TIMEOUT_MS", "60");
       const validExport = exportJsonBackup();

@@ -66,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="p-4 m-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
+        <div className="p-4 mx-3 mb-14 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
           <div className="font-medium text-slate-700">本机离线存储</div>
           <div>数据文件: ./data/finance.db</div>
           <div>金额精度: 整数分 · CNY (¥)</div>

@@ -342,6 +342,7 @@ export function DashboardClient({
                         innerRadius={56}
                         outerRadius={92}
                         paddingAngle={2}
+                        isAnimationActive={false}
                       >
                         {summary.categoryBreakdown.map((entry) => (
                           <Cell key={entry.categoryId} fill={entry.color} />
@@ -364,7 +365,7 @@ export function DashboardClient({
                 )}
               </div>
 
-              <div className="col-span-6 space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              <div className="col-span-6 space-y-1.5">
                 {summary.categoryBreakdown.map((item) => (
                   <div
                     key={item.categoryId}
@@ -414,6 +415,7 @@ export function DashboardClient({
                         innerRadius={56}
                         outerRadius={92}
                         paddingAngle={3}
+                        isAnimationActive={false}
                       >
                         {typeChartData.map((entry) => (
                           <Cell key={entry.name} fill={entry.color} />
@@ -531,6 +533,7 @@ export function DashboardClient({
                   stackId="spend"
                   fill="#4f46e5"
                   radius={[0, 0, 0, 0]}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="subscriptionYuan"
@@ -538,6 +541,7 @@ export function DashboardClient({
                   stackId="spend"
                   fill="#0d9488"
                   radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
                 />
               </BarChart>
             </ResponsiveContainer>

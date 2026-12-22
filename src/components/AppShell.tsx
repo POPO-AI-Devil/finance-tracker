@@ -28,8 +28,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      <aside className="w-64 shrink-0 border-r border-slate-200 bg-white flex flex-col justify-between sticky top-0 h-screen">
-        <div>
+      <aside className="w-64 shrink-0 border-r border-slate-200 bg-white">
+        <div className="sticky top-0 h-screen overflow-y-auto">
+          <div className="min-h-full flex flex-col justify-between gap-4">
+            <div>
           <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
               <Wallet className="w-5 h-5" />
@@ -72,12 +74,14 @@ export function AppShell({
           </nav>
         </div>
 
-        <div className="p-4 mx-3 mb-14 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
-          <div className="font-medium text-slate-700">本机离线存储</div>
-          <div className="truncate" title={dbPath}>
-            数据文件: {dbPath}
+            <div className="p-4 mx-3 mb-14 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
+              <div className="font-medium text-slate-700">本机离线存储</div>
+              <div className="truncate" title={dbPath}>
+                数据文件: {dbPath}
+              </div>
+              <div>金额精度: 整数分 · CNY (¥)</div>
+            </div>
           </div>
-          <div>金额精度: 整数分 · CNY (¥)</div>
         </div>
       </aside>
 

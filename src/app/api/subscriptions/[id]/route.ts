@@ -89,6 +89,16 @@ export async function PATCH(
     });
   }
 
+  // Resolve the displayed date while the original schedule can still advance.
+  if (
+    existing.autoRenew && body && typeof body === "object" && !Array.isArray(body) &&
+    "autoRenew" in body && body.autoRenew === false &&
+    (!("nextBillingDate" in body) || body.nextBillingDate == null ||
+      (typeof body.nextBillingDate === "string" && !body.nextBillingDate.trim()))
+  ) {
+    body = { ...body, nextBillingDate: resolveEffectiveNextBillingDate(existing, today) };
+  }
+
   const parsed = validateSubscriptionPayload(mergeExpensePatch(existing, body));
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });

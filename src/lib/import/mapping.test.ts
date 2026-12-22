@@ -7,6 +7,7 @@ import {
   parseAutoRenewText,
   parseBillingCycleText,
   parseSubscriptionStatusText,
+  preserveColumnMappingForHeaders,
   readMappedCell,
 } from "./mapping";
 
@@ -87,5 +88,26 @@ describe("CSV source detection, column mapping, and subscription field parsers",
     expect(parseAutoRenewText("是")).toEqual({ ok: true, autoRenew: true });
     expect(parseAutoRenewText("否")).toEqual({ ok: true, autoRenew: false });
     expect(parseAutoRenewText("maybe").ok).toBe(false);
+  });
+
+  it("preserves user column mappings across encoding changes", () => {
+    const sameHeaders = ["Date", "Item", "Cost", "Extra"];
+    expect(
+      preserveColumnMappingForHeaders({
+        prevMapping: { date: 0, name: 1, amount: 2, note: 3, channel: null },
+        prevHeaders: sameHeaders,
+        nextHeaders: sameHeaders,
+        guessedMapping: { date: 0 },
+      }),
+    ).toEqual({ date: 0, name: 1, amount: 2, note: 3, channel: null });
+
+    expect(
+      preserveColumnMappingForHeaders({
+        prevMapping: { date: 0, note: 3 },
+        prevHeaders: ["Date", "鍟嗗搧", "閲戦", "Extra"],
+        nextHeaders: ["Date", "名称", "金额", "Extra"],
+        guessedMapping: { date: 0, name: 1, amount: 2 },
+      }),
+    ).toEqual({ date: 0, name: 1, amount: 2, note: 3 });
   });
 });

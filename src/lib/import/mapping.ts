@@ -162,6 +162,65 @@ export function sanitizeColumnMapping(
   return clean;
 }
 
+/**
+ * Preserves existing column mappings by matching header names when switching encoding,
+ * falling back to guessed mappings only for columns whose headers changed.
+ */
+export function preserveColumnMappingForHeaders(params: {
+  prevMapping?: ColumnMapping;
+  prevHeaders?: string[];
+  nextHeaders: string[];
+  guessedMapping: ColumnMapping;
+}): ColumnMapping {
+  const { prevMapping, prevHeaders, nextHeaders, guessedMapping } = params;
+  if (!prevMapping || !prevHeaders) {
+    return guessedMapping;
+  }
+
+  const headersIdentical =
+    prevHeaders.length === nextHeaders.length &&
+    prevHeaders.every((h, idx) => h.trim() === nextHeaders[idx]?.trim());
+  if (headersIdentical) {
+    return sanitizeColumnMapping(nextHeaders, prevMapping);
+  }
+
+  const merged: ColumnMapping = {};
+  const usedCols = new Set<number>();
+
+  for (const { field } of GENERIC_CSV_FIELD_DEFS) {
+    const prevIdx = prevMapping[field];
+    if (typeof prevIdx !== "number" || prevIdx < 0 || prevIdx >= prevHeaders.length) {
+      continue;
+    }
+    const oldHeader = prevHeaders[prevIdx]?.trim();
+    if (!oldHeader) continue;
+
+    if (nextHeaders[prevIdx]?.trim() === oldHeader && !usedCols.has(prevIdx)) {
+      merged[field] = prevIdx;
+      usedCols.add(prevIdx);
+      continue;
+    }
+    const foundIdx = nextHeaders.findIndex(
+      (h, idx) => !usedCols.has(idx) && h.trim() === oldHeader,
+    );
+    if (foundIdx !== -1) {
+      merged[field] = foundIdx;
+      usedCols.add(foundIdx);
+    }
+  }
+
+  for (const { field } of GENERIC_CSV_FIELD_DEFS) {
+    if (merged[field] !== undefined) continue;
+    const guessedIdx = guessedMapping[field];
+    if (typeof guessedIdx === "number" && !usedCols.has(guessedIdx)) {
+      merged[field] = guessedIdx;
+      usedCols.add(guessedIdx);
+    }
+  }
+
+  return merged;
+}
+
 export function readMappedCell(
   cells: string[],
   colIndex: number | null | undefined,

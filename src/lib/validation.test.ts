@@ -7,12 +7,15 @@ import { escapeLikePattern } from "./queries";
 import {
   buildSafeCsvFilename,
   MAX_AMOUNT_CENTS,
+  MAX_BATCH_IDS,
   mergeExpensePatch,
   parseDashboardQueryParams,
   parseMonthQueryParam,
   parsePurchaseFilterParams,
+  parsePurchasePaginationParams,
   parseSubscriptionFilterParams,
   parseYearQueryParam,
+  validateBatchPayload,
   validateBudgetBatchPayload,
   validateBudgetPayload,
   validateCategoryPayload,
@@ -143,8 +146,20 @@ it("parses subscription export filter parameters and builds export URLs", () => 
     data: { provider: "OpenAI", status: "dueSoon" },
   });
   expect(
-    parseSubscriptionFilterParams(new URLSearchParams("status=expired")).ok,
+    parseSubscriptionFilterParams(new URLSearchParams("status=expired")),
+  ).toEqual({
+    ok: true,
+    data: { provider: undefined, categoryId: undefined, search: undefined, status: "expired" },
+  });
+  expect(
+    parseSubscriptionFilterParams(new URLSearchParams("status=invalid")).ok,
   ).toBe(false);
+  expect(
+    parseSubscriptionFilterParams(new URLSearchParams("categoryId=2&search=%20iCloud%20")),
+  ).toEqual({
+    ok: true,
+    data: { provider: undefined, categoryId: 2, search: "iCloud", status: undefined },
+  });
 
   expect(buildSubscriptionsExportUrl({ provider: "", status: "all" })).toBe(
     "/api/export/subscriptions",
@@ -217,6 +232,7 @@ it("strictly rejects non-numeric categoryId, non-string note/channel/nextBilling
   });
 });
 
+<<<<<<< HEAD
 describe("budget and dashboard/annual query validation", () => {
   it("validates single and batch budget payloads", () => {
     expect(validateBudgetPayload({ categoryId: null, month: null, amountYuan: "5,000.50" })).toEqual({
@@ -297,4 +313,70 @@ describe("budget and dashboard/annual query validation", () => {
     expect(parseYearQueryParam(new URLSearchParams("year=abc")).ok).toBe(false);
     expect(parseYearQueryParam(new URLSearchParams("year=1800")).ok).toBe(false);
   });
+});
+
+it("validates extended purchase filter params, pagination bounds, and batch payloads", () => {
+  expect(
+    parsePurchaseFilterParams(
+      new URLSearchParams(
+        "note=咖啡&paymentMethod=支付宝&minAmount=10.50&maxAmount=100&startDate=2026-01-01&endDate=2026-12-31",
+      ),
+    ),
+  ).toEqual({
+    ok: true,
+    data: {
+      month: undefined,
+      categoryId: undefined,
+      provider: undefined,
+      paymentMethod: "支付宝",
+      search: undefined,
+      note: "咖啡",
+      minAmountCents: 1050,
+      maxAmountCents: 10000,
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+    },
+  });
+
+  expect(
+    parsePurchaseFilterParams(new URLSearchParams("minAmount=200&maxAmount=100")).ok,
+  ).toBe(false);
+  expect(
+    parsePurchaseFilterParams(new URLSearchParams("startDate=2026-12-10&endDate=2026-12-01")).ok,
+  ).toBe(false);
+  expect(
+    parsePurchaseFilterParams(new URLSearchParams("minAmount=-5")).ok,
+  ).toBe(false);
+  expect(
+    parsePurchaseFilterParams(new URLSearchParams("startDate=2026-02-29")).ok,
+  ).toBe(false);
+
+  expect(parsePurchasePaginationParams(new URLSearchParams())).toEqual({
+    ok: true,
+    data: { page: 1, pageSize: 50 },
+  });
+  expect(parsePurchasePaginationParams(new URLSearchParams("page=3&pageSize=100"))).toEqual({
+    ok: true,
+    data: { page: 3, pageSize: 100 },
+  });
+  expect(parsePurchasePaginationParams(new URLSearchParams("page=0")).ok).toBe(false);
+  expect(parsePurchasePaginationParams(new URLSearchParams("pageSize=201")).ok).toBe(false);
+
+  expect(validateBatchPayload({ action: "updateCategory", ids: [1, 2, 1], categoryId: 3 })).toEqual({
+    ok: true,
+    data: { action: "updateCategory", ids: [1, 2], categoryId: 3 },
+  });
+  expect(validateBatchPayload({ action: "delete", ids: [5], confirm: true })).toEqual({
+    ok: true,
+    data: { action: "delete", ids: [5], confirm: true },
+  });
+  expect(validateBatchPayload({ action: "delete", ids: [] }).ok).toBe(false);
+  expect(validateBatchPayload({ action: "delete", ids: [1, "2"] }).ok).toBe(false);
+  expect(validateBatchPayload({ action: "updateCategory", ids: [1], categoryId: true }).ok).toBe(false);
+  expect(
+    validateBatchPayload({
+      action: "delete",
+      ids: Array.from({ length: MAX_BATCH_IDS + 1 }, (_, i) => i + 1),
+    }).ok,
+  ).toBe(false);
 });

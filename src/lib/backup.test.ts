@@ -1560,3 +1560,62 @@ it("enforces JSON restore file type guards, BACKUP_JSON_MAX_MB clamping, strict 
     expect(validateJsonBackup(copy).ok).toBe(false);
   }
 });
+
+it("sets 0o700/0o600 permissions, verifies SQLite magic with O_NOFOLLOW, and streams snapshot downloads with security headers", async () => {
+  const nestedDataDir = path.join(tempDir, "private-data");
+  const customDbPath = path.join(nestedDataDir, "finance.db");
+  vi.stubEnv("FINANCE_DB_PATH", customDbPath);
+  resetDbSingleton();
+
+  getDb();
+  const { snapshot } = await createSnapshot();
+  const backupsDir = getBackupsDir();
+
+  if (process.platform !== "win32") {
+    expect(fs.statSync(nestedDataDir).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(backupsDir).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(customDbPath).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(snapshot.path).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.join(backupsDir, BACKUP_LOCK_FILENAME)).mode & 0o777).toBe(0o600);
+  }
+
+  // Symlink snapshot must be rejected by both verifySnapshotFile and GET download API
+  const symlinkName = "finance-backup-20261222-111111-000.db";
+  const symlinkPath = path.join(backupsDir, symlinkName);
+  fs.symlinkSync(snapshot.path, symlinkPath);
+  const symlinkCheck = verifySnapshotFile(symlinkPath);
+  expect(symlinkCheck.ok).toBe(false);
+  expect(symlinkCheck.error).toContain("符号链接");
+
+  const symlinkDownloadRes = await downloadBackupApi(
+    new Request(`http://localhost/api/backups/${symlinkName}`),
+    { params: Promise.resolve({ filename: symlinkName }) },
+  );
+  expect(symlinkDownloadRes.status).toBe(400);
+
+  // Non-SQLite file masquerading with a managed snapshot filename must be rejected
+  const fakeName = "finance-backup-20261222-222222-000.db";
+  const fakePath = path.join(backupsDir, fakeName);
+  fs.writeFileSync(fakePath, "NOT_A_SQLITE_DATABASE_HEADER_AT_ALL");
+  const fakeCheck = verifySnapshotFile(fakePath);
+  expect(fakeCheck.ok).toBe(false);
+  expect(fakeCheck.error).toContain("SQLite");
+
+  const fakeDownloadRes = await downloadBackupApi(
+    new Request(`http://localhost/api/backups/${fakeName}`),
+    { params: Promise.resolve({ filename: fakeName }) },
+  );
+  expect(fakeDownloadRes.status).toBe(400);
+
+  // Valid snapshot download streams exact bytes with nosniff and no-store headers
+  const downloadRes = await downloadBackupApi(
+    new Request(`http://localhost/api/backups/${snapshot.filename}`),
+    { params: Promise.resolve({ filename: snapshot.filename }) },
+  );
+  expect(downloadRes.status).toBe(200);
+  expect(downloadRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(downloadRes.headers.get("Cache-Control")).toBe("no-store");
+  expect(downloadRes.headers.get("Content-Length")).toBe(String(fs.statSync(snapshot.path).size));
+  const downloadedBuf = Buffer.from(await downloadRes.arrayBuffer());
+  expect(downloadedBuf.equals(fs.readFileSync(snapshot.path))).toBe(true);
+});

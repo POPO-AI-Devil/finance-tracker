@@ -1,5 +1,6 @@
 import { syncCharges } from "./charges";
 import { getTodayDateString } from "../lib/finance";
+import { chmodSqliteFiles, ensurePrivateDir } from "../lib/fs-security";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -82,7 +83,7 @@ export function getDb(): FinanceDatabase {
     return globalThis.__financeDb;
   }
 
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  ensurePrivateDir(path.dirname(dbPath));
   const sqlite = new Database(dbPath);
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
@@ -90,6 +91,7 @@ export function getDb(): FinanceDatabase {
   const db = drizzle(sqlite, { schema });
   runMigrations(db);
   ensurePresetCategories(db);
+  chmodSqliteFiles(dbPath);
 
   globalThis.__financeSqlite = sqlite;
   globalThis.__financeDb = db;

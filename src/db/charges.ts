@@ -14,11 +14,15 @@ export function insertChargeBatches(db: Writer, rows: NewCharge[], ignoreExistin
   }
 }
 
+function chargeFilter(today: string, legacyOnly: boolean, subscriptionId?: number) {
+  const cursor = subscriptions.generatedThrough;
+  return and(legacyOnly ? eq(cursor, "") : or(isNull(cursor), lt(cursor, today)),
+    subscriptionId === undefined ? undefined : eq(subscriptions.id, subscriptionId));
+}
+
 // Empty cursor identifies old SQLite rows and v1 imports. NULL means a newly created subscription.
 export function fillCharges(db: Writer, today: string, legacyOnly = false, subscriptionId?: number) {
-  const cursor = subscriptions.generatedThrough;
-  const filter = and(legacyOnly ? eq(cursor, "") : or(isNull(cursor), lt(cursor, today)),
-    subscriptionId === undefined ? undefined : eq(subscriptions.id, subscriptionId));
+  const filter = chargeFilter(today, legacyOnly, subscriptionId);
   const now = new Date().toISOString();
   const rows: NewCharge[] = [];
   for (const sub of db.select().from(subscriptions).where(filter).all()) {
@@ -38,9 +42,7 @@ export function fillCharges(db: Writer, today: string, legacyOnly = false, subsc
 }
 
 export function syncCharges(db: FinanceDatabase, today: string, legacyOnly = false, subscriptionId?: number) {
-  const cursor = subscriptions.generatedThrough;
-  const filter = and(legacyOnly ? eq(cursor, "") : or(isNull(cursor), lt(cursor, today)),
-    subscriptionId === undefined ? undefined : eq(subscriptions.id, subscriptionId));
+  const filter = chargeFilter(today, legacyOnly, subscriptionId);
   if (!db.select({ id: subscriptions.id }).from(subscriptions).where(filter).get()) return;
   db.transaction(tx => fillCharges(tx, today, legacyOnly, subscriptionId), { behavior: "immediate" });
 }

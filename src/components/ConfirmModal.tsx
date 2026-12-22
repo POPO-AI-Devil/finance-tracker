@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef } from "react";
+import { useDialogAccessibility } from "./useDialogAccessibility";
+
 export function ConfirmModal({
   open,
   title,
@@ -19,6 +22,16 @@ export function ConfirmModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+
+  useDialogAccessibility(open, {
+    dialogRef,
+    initialFocusRef: cancelBtnRef,
+    onClose: onCancel,
+    disabled: loading,
+  });
+
   if (!open) return null;
 
   return (
@@ -28,13 +41,17 @@ export function ConfirmModal({
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
     >
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+      <div
+        ref={dialogRef}
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4"
+      >
         <h3 id="confirm-modal-title" className="text-lg font-semibold text-slate-900">
           {title}
         </h3>
         <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
         <div className="flex items-center justify-end gap-3 pt-2">
           <button
+            ref={cancelBtnRef}
             type="button"
             onClick={onCancel}
             disabled={loading}

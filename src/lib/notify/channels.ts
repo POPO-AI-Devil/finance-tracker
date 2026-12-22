@@ -31,7 +31,7 @@ export function redactSecrets(message: string, secrets: string[]): string {
   for (const secret of secrets) {
     const trimmed = secret.trim();
     if (trimmed) {
-      sanitized = sanitized.split(trimmed).join("***");
+      sanitized = sanitized.split(trimmed).join("***").split(encodeURIComponent(trimmed)).join("***");
     }
   }
   return sanitized;
@@ -129,6 +129,7 @@ export async function sendNtfyNotification(
   try {
     const res = await fetchImpl(url, {
       ...init,
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
@@ -161,6 +162,7 @@ export async function sendTelegramNotification(
   try {
     const res = await fetchImpl(url, {
       ...init,
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await res.text().catch(() => "");
@@ -172,7 +174,7 @@ export async function sendTelegramNotification(
         parsed = null;
       }
     }
-    if (!res.ok || (parsed && parsed.ok === false)) {
+    if (!res.ok || parsed?.ok !== true) {
       const detail = parsed?.description ?? text.trim().slice(0, 200);
       return {
         ok: false,

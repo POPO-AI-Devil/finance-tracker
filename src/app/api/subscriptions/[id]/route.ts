@@ -1,3 +1,4 @@
+import { syncCharges } from "@/db/charges";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -32,6 +33,7 @@ export async function PATCH(
   }
 
   const today = getTodayDateString();
+  syncCharges(db, today);
 
   // Support lightweight status-only toggle ({ status: "active" | "cancelled" })
   if (
@@ -50,7 +52,7 @@ export async function PATCH(
       status === "active"
         ? resolveEffectiveNextBillingDate(
             {
-              autoRenew: existing.autoRenew,
+              ...existing,
               startDate: existing.startDate,
               nextBillingDate: existing.nextBillingDate,
               billingCycle: existing.billingCycle,

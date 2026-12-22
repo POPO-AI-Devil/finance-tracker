@@ -1,3 +1,5 @@
+import { syncCharges } from "./charges";
+import { getTodayDateString } from "../lib/finance";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -64,6 +66,7 @@ export function runMigrations(db: FinanceDatabase): void {
   const migrationsFolder = getMigrationsFolder();
   if (fs.existsSync(migrationsFolder)) {
     migrate(db, { migrationsFolder });
+    syncCharges(db, getTodayDateString(), true);
   }
 }
 

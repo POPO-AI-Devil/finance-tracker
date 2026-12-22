@@ -1,5 +1,7 @@
 # finance-tracker
 
+[![CI](https://github.com/POPO-AI-Devil/finance-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/POPO-AI-Devil/finance-tracker/actions/workflows/ci.yml)
+
 单用户、本地离线运行的个人记账工具（第一版 · 电脑 Web 端），支持购物记录、周期订阅管理、月度支出统计看板与 CSV 导出。
 
 ## 功能概览
@@ -163,6 +165,13 @@ tar -tf "$backup" &&
   - 点击「导出 JSON 全量数据」（`GET /api/export/json`）可导出带 `schemaVersion: 1` 的全量分类、购物记录和订阅数据。
   - 「从 JSON 恢复」会先校验文件大小（最大 10 MB）、`schemaVersion` 与数据字段，并预览即将导入和将被替换的记录数（`POST /api/backups/restore/preview`）；若 `schemaVersion` 不匹配会直接拒绝导入。
   - 用户确认后（`POST /api/backups/restore` 需显式携带 `confirm: true`），系统会先自动生成一份当前数据库的 SQLite 快照，再在单个事务内替换全部分类、购物与订阅数据并保持分类映射一致。
+
+## CI
+
+项目通过 GitHub Actions（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）在向 `main` 分支推送代码以及所有 Pull Request 时自动运行检查（同一分支或 PR 有新提交时取消未完成的旧运行，工作流仅申请 `contents: read` 权限）：
+
+- **`check`**：使用与 `Dockerfile` 一致的 Node.js 24（开启 npm 缓存），依次执行 `npm ci`、`npm run lint`、`npm test` 与 `npm run build`（构建时通过 `FINANCE_DB_PATH` 指向临时 SQLite 文件）。
+- **`docker`**：执行 `docker compose build` 与 `docker compose up -d`，轮询 `/api/health` 直到返回 200；随后验证容器重启后通过 API 写入的记录仍持久保留、端口仅绑定在 `127.0.0.1:3000`、默认与覆写 `TZ` 时区在容器内生效、运行镜像不含编译工具且携带 Linux `better-sqlite3` 二进制，输出 `docker image inspect` 中的镜像大小，并执行 `docker compose down -v` 清理容器与数据卷。
 
 ## License
 

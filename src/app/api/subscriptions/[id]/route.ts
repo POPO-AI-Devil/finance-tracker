@@ -4,7 +4,7 @@ import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
 import { getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
 import { enrichSubscriptionRow } from "@/lib/queries";
-import { validateSubscriptionPayload } from "@/lib/validation";
+import { mergeExpensePatch, validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +89,7 @@ export async function PATCH(
     });
   }
 
-  const parsed = validateSubscriptionPayload(body);
+  const parsed = validateSubscriptionPayload(mergeExpensePatch(existing, body));
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }

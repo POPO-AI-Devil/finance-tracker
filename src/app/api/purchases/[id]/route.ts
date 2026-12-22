@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, purchases } from "@/db/schema";
-import { validatePurchasePayload } from "@/lib/validation";
+import { mergeExpensePatch, validatePurchasePayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +23,15 @@ export async function PATCH(
     return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
   }
 
-  const parsed = validatePurchasePayload(body);
-  if (!parsed.ok) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 });
-  }
-
   const db = getDb();
   const existing = db.select().from(purchases).where(eq(purchases.id, purchaseId)).get();
   if (!existing) {
     return NextResponse.json({ error: "购物记录不存在" }, { status: 404 });
+  }
+
+  const parsed = validatePurchasePayload(mergeExpensePatch(existing, body));
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
   const category = db

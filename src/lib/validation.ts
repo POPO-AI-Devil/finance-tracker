@@ -49,6 +49,23 @@ function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
   return Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
 }
 
+/** Merge before validation so explicit clears survive and amount aliases take precedence. */
+export function mergeExpensePatch(
+  existing: PurchasePayload | SubscriptionPayload,
+  patch: unknown,
+): unknown {
+  if (!isPlainRecord(patch)) return patch;
+  const merged: Record<string, unknown> = { ...existing, ...patch };
+  if (!("amountCents" in patch) && ("amountYuan" in patch || "amount" in patch)) {
+    delete merged.amountCents;
+  }
+  const changedCurrency = "currency" in patch && patch.currency !== existing.currency;
+  if (!("originalAmountCents" in patch) && ("originalAmount" in patch || changedCurrency)) {
+    delete merged.originalAmountCents;
+  }
+  return merged;
+}
+
 function resolveAmountCents(body: Record<string, unknown>): number | null {
   if ("amountCents" in body && body.amountCents !== undefined) {
     if (typeof body.amountCents === "number" && Number.isSafeInteger(body.amountCents)) {

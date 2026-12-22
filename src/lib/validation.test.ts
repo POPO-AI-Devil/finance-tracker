@@ -3,6 +3,7 @@ import { escapeLikePattern } from "./queries";
 import {
   buildSafeCsvFilename,
   MAX_AMOUNT_CENTS,
+  mergeExpensePatch,
   parseMonthQueryParam,
   parsePurchaseFilterParams,
   validateCategoryPayload,
@@ -101,4 +102,22 @@ it.each(["JPY", "KRW"])("requires whole original units for %s", currency => {
   expect(validatePurchasePayload({ ...base, originalAmount: "1,200" })).toMatchObject({
     data: { originalAmountCents: 120000 },
   });
+});
+
+it("preserves omitted fields on legacy PATCH and allows explicit changes", () => {
+  const payment = { name: "API", categoryId: 1, note: "", amountCents: 710,
+    currency: "USD", originalAmountCents: 100, provider: "OpenAI", paymentMethod: "PayPal" };
+  const existing = { ...payment, startDate: "2026-01-01", billingCycle: "monthly" as const,
+    nextBillingDate: "2026-02-01", status: "active" as const, autoRenew: false, trialEndDate: "2026-01-07" };
+  expect(validateSubscriptionPayload(mergeExpensePatch(existing, { name: "新名称" }))).toEqual({
+    ok: true, data: { ...existing, name: "新名称" },
+  });
+  expect(validateSubscriptionPayload(mergeExpensePatch(existing, {
+    provider: "", trialEndDate: null, autoRenew: true, paymentMethod: "",
+  }))).toMatchObject({ data: { provider: "", trialEndDate: null, autoRenew: true, paymentMethod: "" } });
+
+  const purchase = { ...payment, purchaseDate: "2026-01-01", channel: "" };
+  expect(validatePurchasePayload(mergeExpensePatch(purchase, { amount: "8.20", originalAmount: "1.10" })))
+    .toMatchObject({ data: { ...purchase, amountCents: 820, originalAmountCents: 110 } });
+  expect(validatePurchasePayload(mergeExpensePatch(purchase, { currency: "EUR" })).ok).toBe(false);
 });

@@ -23,7 +23,7 @@ function BatchActionModalContent({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [confirmedPreviewKey, setConfirmedPreviewKey] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -35,6 +35,10 @@ function BatchActionModalContent({
   });
 
   const isDelete = preview?.action === "delete";
+  const previewKey = preview
+    ? `${preview.action}-${preview.affectedCount}-${preview.totalAmountCents}`
+    : null;
+  const deleteConfirmed = previewKey !== null && confirmedPreviewKey === previewKey;
   const canConfirm =
     !loadingPreview &&
     !executing &&
@@ -130,7 +134,9 @@ function BatchActionModalContent({
                   <input
                     type="checkbox"
                     checked={deleteConfirmed}
-                    onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                    onChange={(e) =>
+                      setConfirmedPreviewKey(e.target.checked ? previewKey : null)
+                    }
                     disabled={executing}
                     className="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                   />
@@ -195,7 +201,6 @@ export function BatchActionModal({
   if (!open) return null;
   return (
     <BatchActionModalContent
-      key={preview ? `${preview.action}-${preview.affectedCount}` : "loading"}
       entityLabel={entityLabel}
       preview={preview}
       loadingPreview={loadingPreview}

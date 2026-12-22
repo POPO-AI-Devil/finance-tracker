@@ -19,13 +19,15 @@ declare global {
 export function getDbFilePath(): string {
   const configured = process.env.FINANCE_DB_PATH?.trim();
   if (configured) {
-    return path.isAbsolute(configured) ? configured : path.resolve(process.cwd(), configured);
+    return path.isAbsolute(configured)
+      ? configured
+      : path.resolve(/*turbopackIgnore: true*/ process.cwd(), configured);
   }
-  return path.resolve(process.cwd(), "data", "finance.db");
+  return path.join(process.cwd(), "data", "finance.db");
 }
 
 function getMigrationsFolder(): string {
-  return path.resolve(process.cwd(), "drizzle");
+  return path.join(/*turbopackIgnore: true*/ process.cwd(), "drizzle");
 }
 
 export function ensurePresetCategories(db: FinanceDatabase): void {

@@ -1,0 +1,148 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { categories, subscriptions } from "@/db/schema";
+import {
+  calculateMonthlyEquivalentCents,
+  getDaysUntilNextBilling,
+  isSubscriptionDueSoon,
+  resolveEffectiveNextBillingDate,
+} from "@/lib/finance";
+import { validateSubscriptionPayload } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params;
+  const subId = Number(id);
+  if (!Number.isInteger(subId) || subId <= 0) {
+    return NextResponse.json({ error: "订阅 ID 无效" }, { status: 400 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const existing = db.select().from(subscriptions).where(eq(subscriptions.id, subId)).get();
+  if (!existing) {
+    return NextResponse.json({ error: "订阅记录不存在" }, { status: 404 });
+  }
+
+  // Support lightweight status-only toggle ({ status: "active" | "cancelled" })
+  if (
+    body &&
+    typeof body === "object" &&
+    Object.keys(body).length === 1 &&
+    "status" in body
+  ) {
+    const status = (body as { status: unknown }).status;
+    if (status !== "active" && status !== "cancelled") {
+      return NextResponse.json({ error: "订阅状态必须为在用或已取消" }, { status: 400 });
+    }
+
+    const nextDate =
+      status === "active"
+        ? resolveEffectiveNextBillingDate({
+            startDate: existing.startDate,
+            nextBillingDate: existing.nextBillingDate,
+            billingCycle: existing.billingCycle,
+            status: "active",
+          })
+        : existing.nextBillingDate;
+
+    const updated = db
+      .update(subscriptions)
+      .set({
+        status,
+        nextBillingDate: nextDate,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(subscriptions.id, subId))
+      .returning()
+      .get();
+
+    const category = db
+      .select()
+      .from(categories)
+      .where(eq(categories.id, updated.categoryId))
+      .get();
+
+    return NextResponse.json({
+      subscription: {
+        ...updated,
+        categoryName: category?.name ?? "其他",
+        categoryColor: category?.color ?? "#64748b",
+        monthlyEquivalentCents: calculateMonthlyEquivalentCents(
+          updated.amountCents,
+          updated.billingCycle,
+        ),
+        daysUntilNextBilling: getDaysUntilNextBilling(updated.nextBillingDate),
+        dueSoon: isSubscriptionDueSoon(updated),
+      },
+    });
+  }
+
+  const parsed = validateSubscriptionPayload(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+
+  const category = db
+    .select()
+    .from(categories)
+    .where(eq(categories.id, parsed.data.categoryId))
+    .get();
+  if (!category) {
+    return NextResponse.json({ error: "所选分类不存在" }, { status: 400 });
+  }
+
+  const updated = db
+    .update(subscriptions)
+    .set({
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(subscriptions.id, subId))
+    .returning()
+    .get();
+
+  return NextResponse.json({
+    subscription: {
+      ...updated,
+      categoryName: category.name,
+      categoryColor: category.color,
+      monthlyEquivalentCents: calculateMonthlyEquivalentCents(
+        updated.amountCents,
+        updated.billingCycle,
+      ),
+      daysUntilNextBilling: getDaysUntilNextBilling(updated.nextBillingDate),
+      dueSoon: isSubscriptionDueSoon(updated),
+    },
+  });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params;
+  const subId = Number(id);
+  if (!Number.isInteger(subId) || subId <= 0) {
+    return NextResponse.json({ error: "订阅 ID 无效" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const deleted = db.delete(subscriptions).where(eq(subscriptions.id, subId)).run();
+  if (deleted.changes === 0) {
+    return NextResponse.json({ error: "订阅记录不存在" }, { status: 404 });
+  }
+
+  return NextResponse.json({ deletedId: subId });
+}

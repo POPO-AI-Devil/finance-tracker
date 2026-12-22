@@ -40,13 +40,17 @@ export function KeyboardShortcuts() {
         helpOpen ||
         document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
 
-      const action = matchGlobalShortcut(event, { hasOpenModal });
+      const action = matchGlobalShortcut(event, { hasOpenModal, helpOpen });
       if (!action) return;
 
       switch (action) {
         case "openHelp":
           event.preventDefault();
           setHelpOpen(true);
+          break;
+        case "closeHelp":
+          event.preventDefault();
+          setHelpOpen(false);
           break;
         case "closeModal":
           if (helpOpen) {

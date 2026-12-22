@@ -3,6 +3,7 @@ export type GlobalShortcutAction =
   | "newSubscription"
   | "focusSearch"
   | "openHelp"
+  | "closeHelp"
   | "closeModal";
 
 export interface ShortcutTargetLike {
@@ -61,7 +62,7 @@ export function isEditableTarget(target: ShortcutTargetLike | EventTarget | null
 
 export function matchGlobalShortcut(
   event: ShortcutEventLike,
-  options: { hasOpenModal: boolean },
+  options: { hasOpenModal: boolean; helpOpen?: boolean },
 ): GlobalShortcutAction | null {
   if (event.isComposing) {
     return null;
@@ -69,10 +70,6 @@ export function matchGlobalShortcut(
 
   if (event.key === "Escape") {
     return options.hasOpenModal ? "closeModal" : null;
-  }
-
-  if (options.hasOpenModal) {
-    return null;
   }
 
   if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -84,7 +81,14 @@ export function matchGlobalShortcut(
   }
 
   if (event.key === "?") {
-    return "openHelp";
+    if (options.helpOpen) {
+      return "closeHelp";
+    }
+    return options.hasOpenModal ? null : "openHelp";
+  }
+
+  if (options.hasOpenModal) {
+    return null;
   }
 
   if (event.key === "/" && !event.shiftKey) {

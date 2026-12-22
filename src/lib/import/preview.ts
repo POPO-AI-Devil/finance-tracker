@@ -24,13 +24,38 @@ import {
 } from "./rows";
 
 export const CSV_PREVIEW_ROW_LIMIT = 200;
+export const CSV_PREVIEW_DISPLAY_MAX_CHARS = 200;
+
+export function truncatePreviewDisplay(
+  value: string,
+  maxChars: number = CSV_PREVIEW_DISPLAY_MAX_CHARS,
+): string {
+  if (value.length <= maxChars) return value;
+  return `${value.slice(0, maxChars - 1)}…`;
+}
+
+function normalizeCategoryActions(
+  raw?: ReadonlyMap<string, CategoryAction> | Record<string, CategoryAction>,
+): Map<string, CategoryAction> {
+  if (!raw) return new Map();
+  if (raw instanceof Map) {
+    return new Map(raw);
+  }
+  const map = new Map<string, CategoryAction>();
+  for (const [name, action] of Object.entries(raw)) {
+    if (action === "create" || action === "fallback") {
+      map.set(name, action);
+    }
+  }
+  return map;
+}
 
 export interface CsvImportOptions {
   csvBase64?: string;
   csvText?: string;
   encoding?: CsvEncodingOption;
   columnMapping?: ColumnMapping;
-  categoryActions?: Record<string, CategoryAction>;
+  categoryActions?: ReadonlyMap<string, CategoryAction> | Record<string, CategoryAction>;
   forceImportRows?: number[];
   forceImportAllDuplicates?: boolean;
 }
@@ -159,7 +184,7 @@ export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewIn
     }
   }
 
-  const categoryActions = options.categoryActions ?? {};
+  const categoryActions = normalizeCategoryActions(options.categoryActions);
   const categoryCtx: CategoryResolverContext = {
     categoryByName,
     fallbackCategoryId,
@@ -251,7 +276,7 @@ export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewIn
       count,
       readyCount: unmatchedReadyCounts.get(name) ?? 0,
       duplicateCount: unmatchedDuplicateCounts.get(name) ?? 0,
-      action: categoryActions[name] ?? "fallback",
+      action: categoryActions.get(name) ?? "fallback",
       validForCreate: valid.ok,
       validationError: valid.ok ? undefined : valid.error,
     };
@@ -283,11 +308,54 @@ export function previewCsvImport(options: CsvImportOptions): CsvImportPreviewRes
   const internal = evaluateCsvImport(options);
   return {
     ...internal,
+    headers: internal.headers.map((h) => truncatePreviewDisplay(h)),
+    sampleRows: internal.sampleRows.map((row) => row.map((cell) => truncatePreviewDisplay(cell))),
+    refundRows: internal.refundRows.map((item) => ({
+      ...item,
+      name: truncatePreviewDisplay(item.name),
+      rawAmount: truncatePreviewDisplay(item.rawAmount),
+      date: truncatePreviewDisplay(item.date),
+      note: truncatePreviewDisplay(item.note),
+    })),
+    errorRows: internal.errorRows.map((item) => ({
+      rowNumber: item.rowNumber,
+      reason: truncatePreviewDisplay(item.reason),
+    })),
+    unmatchedCategories: internal.unmatchedCategories.map((cat) => ({
+      ...cat,
+      name: truncatePreviewDisplay(cat.name),
+      validationError: cat.validationError
+        ? truncatePreviewDisplay(cat.validationError)
+        : undefined,
+    })),
     rows: internal.rows.slice(0, CSV_PREVIEW_ROW_LIMIT).map((row) => {
       const { purchasePayload: _p, subscriptionPayload: _s, ...publicRow } = row;
       void _p;
       void _s;
-      return publicRow;
+      return {
+        ...publicRow,
+        name: truncatePreviewDisplay(publicRow.name),
+        rawAmount: truncatePreviewDisplay(publicRow.rawAmount),
+        date: truncatePreviewDisplay(publicRow.date),
+        nextBillingDate: publicRow.nextBillingDate
+          ? truncatePreviewDisplay(publicRow.nextBillingDate)
+          : undefined,
+        channel: publicRow.channel !== undefined
+          ? truncatePreviewDisplay(publicRow.channel)
+          : undefined,
+        provider: truncatePreviewDisplay(publicRow.provider),
+        paymentMethod: truncatePreviewDisplay(publicRow.paymentMethod),
+        note: truncatePreviewDisplay(publicRow.note),
+        rawCategory: truncatePreviewDisplay(publicRow.rawCategory),
+        resolvedCategoryName: truncatePreviewDisplay(publicRow.resolvedCategoryName),
+        error: publicRow.error ? truncatePreviewDisplay(publicRow.error) : undefined,
+        duplicateMatch: publicRow.duplicateMatch
+          ? {
+              ...publicRow.duplicateMatch,
+              name: truncatePreviewDisplay(publicRow.duplicateMatch.name),
+            }
+          : undefined,
+      };
     }),
     rowsTruncated: internal.rows.length > CSV_PREVIEW_ROW_LIMIT,
     previewRowLimit: CSV_PREVIEW_ROW_LIMIT,

@@ -165,4 +165,68 @@ describe("CSV import API routes and request guard", () => {
     expect(execRes.status).toBe(400);
     expect((await execRes.json()).error).toContain("最多 2 行");
   });
+
+  it("rejects disallowed Data URLs, binary payloads, >64 cols, >4096 cells, oversized forceImportRows with 400, and handles prototype keys safely", async () => {
+    const pdfDataUrl = `data:application/pdf;base64,${Buffer.from("%PDF-1.7\n").toString("base64")}`;
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]).toString("base64");
+    const overColsCsv = `${Array.from({ length: 65 }, (_, i) => `h${i}`).join(",")}\n1`;
+    const overCellCsv = `名称,金额,日期\n${"x".repeat(4097)},10,2026-12-22`;
+
+    for (const payload of [
+      { csvBase64: pdfDataUrl },
+      { csvBase64: pngBase64 },
+      { csvText: overColsCsv },
+      { csvText: overCellCsv },
+    ]) {
+      const previewRes = await previewCsvApi(
+        new Request("http://localhost/api/import/csv/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      );
+      expect(previewRes.status).toBe(400);
+
+      const execRes = await executeCsvApi(
+        new Request("http://localhost/api/import/csv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, confirm: true }),
+        }),
+      );
+      expect(execRes.status).toBe(400);
+    }
+
+    vi.stubEnv("CSV_IMPORT_MAX_ROWS", "2");
+    const tooManyForceRowsRes = await previewCsvApi(
+      new Request("http://localhost/api/import/csv/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          csvText: "名称,金额,日期\nA,10,2026-12-22",
+          forceImportRows: [1, 2, 3],
+        }),
+      }),
+    );
+    expect(tooManyForceRowsRes.status).toBe(400);
+    expect((await tooManyForceRowsRes.json()).error).toContain("forceImportRows");
+
+    // Prototype keys in JSON categoryActions must not pollute Object.prototype or crash
+    const protoBody = '{"csvText":"名称,金额,日期,分类\\n测试,10,2026-12-22,toString","categoryActions":{"__proto__":"fallback","constructor":"fallback","toString":"fallback"}}';
+    const protoRes = await previewCsvApi(
+      new Request("http://localhost/api/import/csv/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: protoBody,
+      }),
+    );
+    expect(protoRes.status).toBe(200);
+    const protoPreview = await protoRes.json();
+    expect(protoPreview.rows[0]).toMatchObject({
+      rawCategory: "toString",
+      resolvedCategoryName: "其他",
+      categoryResolution: "fallback",
+    });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });

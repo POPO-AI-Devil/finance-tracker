@@ -1,4 +1,8 @@
+import { CsvInputError } from "./decode";
+
 export const DEFAULT_CSV_IMPORT_MAX_ROWS = 20_000;
+export const MAX_CSV_COLUMNS = 64;
+export const MAX_CSV_CELL_LENGTH = 4096;
 
 export function getCsvImportMaxRows(raw: string | undefined = process.env.CSV_IMPORT_MAX_ROWS): number {
   const trimmed = raw?.trim();
@@ -27,6 +31,11 @@ function isBlankRow(cells: string[]): boolean {
   return cells.length === 1 && cells[0].trim() === "";
 }
 
+export interface CsvParseLimits {
+  maxColumns?: number;
+  maxCellLength?: number;
+}
+
 /**
  * Parses RFC 4180 CSV text supporting quoted fields, escaped double-quotes (""),
  * embedded newlines inside quotes, and CRLF / LF / CR line endings.
@@ -34,17 +43,27 @@ function isBlankRow(cells: string[]): boolean {
 export function parseCsvText(
   rawText: string,
   maxRows: number = getCsvImportMaxRows(),
+  limits: CsvParseLimits = {},
 ): ParsedCsvTable {
+  const maxColumns = limits.maxColumns ?? MAX_CSV_COLUMNS;
+  const maxCellLength = limits.maxCellLength ?? MAX_CSV_CELL_LENGTH;
+
+  if (rawText.includes("\0")) {
+    throw new CsvInputError("CSV 内容包含非法 NUL 空字节");
+  }
+
   const text = rawText.startsWith("\uFEFF") ? rawText.slice(1) : rawText;
   if (!text.trim()) {
-    throw new Error("CSV 文件内容为空");
+    throw new CsvInputError("CSV 文件内容为空");
   }
 
   const rawRecords: Array<{ lineNumber: number; cells: string[] }> = [];
   const pushRecord = (cells: string[], startLine: number) => {
     if (isBlankRow(cells)) return;
     if (rawRecords.length > maxRows) {
-      throw new Error(`CSV 数据行数超过最大限制（最多 ${maxRows} 行），请拆分文件后分批导入`);
+      throw new CsvInputError(
+        `CSV 数据行数超过最大限制（最多 ${maxRows} 行），请拆分文件后分批导入`,
+      );
     }
     rawRecords.push({ lineNumber: startLine, cells });
   };
@@ -57,13 +76,32 @@ export function parseCsvText(
   let lineNumber = 1;
   let rowStartLine = 1;
 
+  const appendCell = (chunk: string) => {
+    if (cell.length + chunk.length > maxCellLength) {
+      throw new CsvInputError(
+        `第 ${rowStartLine} 行存在超过最大长度限制（${maxCellLength} 字符）的单元格`,
+      );
+    }
+    cell += chunk;
+  };
+
+  const pushCell = () => {
+    if (row.length >= maxColumns) {
+      throw new CsvInputError(
+        `第 ${rowStartLine} 行列数超过最大限制（最多 ${maxColumns} 列）`,
+      );
+    }
+    row.push(cell);
+    cell = "";
+  };
+
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
 
     if (inQuotes) {
       if (ch === '"') {
         if (text[i + 1] === '"') {
-          cell += '"';
+          appendCell('"');
           i += 1;
         } else {
           inQuotes = false;
@@ -74,22 +112,21 @@ export function parseCsvText(
           lineNumber += 1;
         } else if (ch === "\r") {
           if (text[i + 1] === "\n") {
-            cell += "\r\n";
+            appendCell("\r\n");
             i += 1;
             lineNumber += 1;
             continue;
           }
           lineNumber += 1;
         }
-        cell += ch;
+        appendCell(ch);
       }
       continue;
     }
 
     if (justClosedQuote) {
       if (ch === ",") {
-        row.push(cell);
-        cell = "";
+        pushCell();
         justClosedQuote = false;
         fieldStarted = false;
         continue;
@@ -98,22 +135,21 @@ export function parseCsvText(
         if (ch === "\r" && text[i + 1] === "\n") {
           i += 1;
         }
-        row.push(cell);
+        pushCell();
         pushRecord(row, rowStartLine);
         row = [];
-        cell = "";
         justClosedQuote = false;
         fieldStarted = false;
         lineNumber += 1;
         rowStartLine = lineNumber;
         continue;
       }
-      throw new Error(`第 ${lineNumber} 行引号格式无效：闭合引号后只能出现逗号或换行`);
+      throw new CsvInputError(`第 ${lineNumber} 行引号格式无效：闭合引号后只能出现逗号或换行`);
     }
 
     if (ch === '"') {
       if (fieldStarted) {
-        throw new Error(`第 ${lineNumber} 行引号格式无效：未加引号的字段内不能出现引号`);
+        throw new CsvInputError(`第 ${lineNumber} 行引号格式无效：未加引号的字段内不能出现引号`);
       }
       inQuotes = true;
       fieldStarted = true;
@@ -121,8 +157,7 @@ export function parseCsvText(
     }
 
     if (ch === ",") {
-      row.push(cell);
-      cell = "";
+      pushCell();
       fieldStarted = false;
       continue;
     }
@@ -131,36 +166,35 @@ export function parseCsvText(
       if (ch === "\r" && text[i + 1] === "\n") {
         i += 1;
       }
-      row.push(cell);
+      pushCell();
       pushRecord(row, rowStartLine);
       row = [];
-      cell = "";
       fieldStarted = false;
       lineNumber += 1;
       rowStartLine = lineNumber;
       continue;
     }
 
-    cell += ch;
+    appendCell(ch);
     fieldStarted = true;
   }
 
   if (inQuotes) {
-    throw new Error(`第 ${rowStartLine} 行存在未闭合的引号`);
+    throw new CsvInputError(`第 ${rowStartLine} 行存在未闭合的引号`);
   }
 
   if (fieldStarted || justClosedQuote || row.length > 0) {
-    row.push(cell);
+    pushCell();
     pushRecord(row, rowStartLine);
   }
 
   if (rawRecords.length === 0) {
-    throw new Error("CSV 文件未包含有效表头");
+    throw new CsvInputError("CSV 文件未包含有效表头");
   }
 
   const headers = rawRecords[0].cells.map((h) => h.trim());
   if (headers.every((h) => h === "")) {
-    throw new Error("CSV 表头不能为空");
+    throw new CsvInputError("CSV 表头不能为空");
   }
 
   const rows: ParsedCsvRow[] = rawRecords.slice(1).map((record, index) => {

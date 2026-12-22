@@ -1,5 +1,6 @@
 import type { CsvEncodingOption } from "./decode";
 import { GENERIC_CSV_FIELD_DEFS, type ColumnMapping } from "./mapping";
+import { getCsvImportMaxRows } from "./parse";
 import type { CsvImportOptions } from "./preview";
 import type { CategoryAction } from "./rows";
 
@@ -59,17 +60,17 @@ export function parseCsvImportRequestBody(
     }
   }
 
-  let categoryActions: Record<string, CategoryAction> | undefined;
+  let categoryActions: Map<string, CategoryAction> | undefined;
   if (raw.categoryActions !== undefined) {
     if (!isPlainRecord(raw.categoryActions)) {
       return { ok: false, error: "categoryActions 格式无效" };
     }
-    categoryActions = {};
+    categoryActions = new Map<string, CategoryAction>();
     for (const [catName, action] of Object.entries(raw.categoryActions)) {
       if (action !== "create" && action !== "fallback") {
         return { ok: false, error: `分类「${catName}」的处理策略无效` };
       }
-      categoryActions[catName] = action;
+      categoryActions.set(catName, action);
     }
   }
 
@@ -78,9 +79,16 @@ export function parseCsvImportRequestBody(
     if (!Array.isArray(raw.forceImportRows)) {
       return { ok: false, error: "forceImportRows 必须为数组" };
     }
+    const maxRows = getCsvImportMaxRows();
+    if (raw.forceImportRows.length > maxRows) {
+      return {
+        ok: false,
+        error: `forceImportRows 数组长度不能超过最大导入行数（${maxRows}）`,
+      };
+    }
     forceImportRows = [];
     for (const item of raw.forceImportRows) {
-      if (typeof item !== "number" || !Number.isInteger(item) || item < 1) {
+      if (typeof item !== "number" || !Number.isSafeInteger(item) || item < 1) {
         return { ok: false, error: "forceImportRows 元素必须为正整数行号" };
       }
       forceImportRows.push(item);

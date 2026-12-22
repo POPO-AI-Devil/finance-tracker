@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_CSV_IMPORT_MAX_ROWS, getCsvImportMaxRows, parseCsvText } from "./parse";
+import {
+  DEFAULT_CSV_IMPORT_MAX_ROWS,
+  getCsvImportMaxRows,
+  MAX_CSV_CELL_LENGTH,
+  MAX_CSV_COLUMNS,
+  parseCsvText,
+} from "./parse";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -65,5 +71,27 @@ describe("RFC 4180 CSV parser", () => {
 
     const fourRows = "名称,金额\nA,1\nB,2\nC,3\nD,4\n";
     expect(() => parseCsvText(fourRows)).toThrow(/最多 3 行/);
+  });
+
+  it("enforces max column count (64), max cell length (4096), and rejects NUL characters", () => {
+    expect(MAX_CSV_COLUMNS).toBe(64);
+    expect(MAX_CSV_CELL_LENGTH).toBe(4096);
+
+    const cols64 = Array.from({ length: 64 }, (_, i) => `c${i + 1}`).join(",");
+    const vals64 = Array.from({ length: 64 }, (_, i) => String(i)).join(",");
+    expect(parseCsvText(`${cols64}\n${vals64}`).headers).toHaveLength(64);
+
+    const cols65 = Array.from({ length: 65 }, (_, i) => `c${i + 1}`).join(",");
+    expect(() => parseCsvText(`${cols65}\n1`)).toThrow(/最多 64 列/);
+    expect(() => parseCsvText(`${cols64}\n${vals64},extra`)).toThrow(/最多 64 列/);
+
+    const maxCell = "a".repeat(4096);
+    expect(parseCsvText(`名称,备注\n商品,${maxCell}`).rows[0].cells[1]).toHaveLength(4096);
+    expect(parseCsvText(`名称,备注\n商品,"${maxCell}"`).rows[0].cells[1]).toHaveLength(4096);
+
+    const overCell = "a".repeat(4097);
+    expect(() => parseCsvText(`名称,备注\n商品,${overCell}`)).toThrow(/4096 字符/);
+    expect(() => parseCsvText(`名称,备注\n商品,"${overCell}"`)).toThrow(/4096 字符/);
+    expect(() => parseCsvText("名称,备注\n商品,abc\x00def")).toThrow(/NUL/);
   });
 });

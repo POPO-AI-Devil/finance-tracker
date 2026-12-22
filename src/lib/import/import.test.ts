@@ -638,4 +638,48 @@ describe("CSV import preview, validation, category resolution, duplicates, and t
     expect(execRes).toMatchObject({ ok: true, importedCount: 248, skippedCount: 2 });
     expect(listPurchases()).toHaveLength(248);
   });
+
+  it("truncates overly long display fields in preview and safely handles prototype-named categories", async () => {
+    const longHeader = "表头".repeat(200);
+    const longName = "名称".repeat(500);
+    const longNote = "备注".repeat(600);
+    const longCategory = "分类".repeat(200);
+
+    const csvText = [
+      `名称,金额,日期,分类,备注,${longHeader}`,
+      `${longName},-15.00,2026-12-20,${longCategory},${longNote},额外列`,
+      `正常商品,12.00,2026-12-20,toString,普通备注,x`,
+      `构造测试,18.00,2026-12-20,constructor,普通备注,x`,
+      `原型测试,20.00,2026-12-20,__proto__,普通备注,x`,
+    ].join("\n");
+
+    const preview = previewCsvImport({ csvText });
+    expect(preview.headers[5].length).toBeLessThanOrEqual(200);
+    expect(preview.sampleRows[0][0].length).toBeLessThanOrEqual(200);
+    expect(preview.rows[0].name.length).toBeLessThanOrEqual(200);
+    expect(preview.rows[0].note.length).toBeLessThanOrEqual(200);
+    expect(preview.rows[0].rawCategory.length).toBeLessThanOrEqual(200);
+    expect(preview.refundRows[0].name.length).toBeLessThanOrEqual(200);
+    expect(preview.refundRows[0].note.length).toBeLessThanOrEqual(200);
+
+    // Prototype keys (toString, constructor, __proto__) must fall back safely instead of crashing
+    expect(preview.rows[1]).toMatchObject({
+      status: "ready",
+      rawCategory: "toString",
+      resolvedCategoryName: "其他",
+      categoryResolution: "fallback",
+    });
+    expect(preview.rows[2]).toMatchObject({
+      status: "ready",
+      rawCategory: "constructor",
+      resolvedCategoryName: "其他",
+      categoryResolution: "fallback",
+    });
+    expect(preview.rows[3]).toMatchObject({
+      status: "ready",
+      rawCategory: "__proto__",
+      resolvedCategoryName: "其他",
+      categoryResolution: "fallback",
+    });
+  });
 });

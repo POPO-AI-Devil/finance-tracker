@@ -162,3 +162,49 @@ it("exports filtered subscriptions CSV matching active, dueSoon, cancelled, and 
   );
   expect(badRes.status).toBe(400);
 });
+
+it("rejects non-numeric categoryId and non-string note on subscription PATCH with 400", async () => {
+  const db = getDb();
+  const cats = db.select().from(categories).all();
+  const targetCat = cats[1] ?? cats[0];
+  const now = new Date().toISOString();
+  const [row] = db.insert(subscriptions).values({
+    name: "Strict Sub",
+    amountCents: 3000,
+    originalAmountCents: 3000,
+    categoryId: targetCat.id,
+    billingCycle: "monthly",
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-01-01",
+    status: "active",
+    note: "保留订阅备注",
+    createdAt: now,
+    updatedAt: now,
+  }).returning().all();
+
+  for (const invalidPatch of [
+    { categoryId: true },
+    { categoryId: "1" },
+    { note: 123 },
+    { note: null },
+    { nextBillingDate: 123 },
+  ]) {
+    const res = await PATCH(
+      new Request(`${url}/${row.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(invalidPatch),
+      }),
+      { params: Promise.resolve({ id: String(row.id) }) },
+    );
+    expect(res.status).toBe(400);
+  }
+
+  const listRes = await list(new Request(url));
+  const stored = (await listRes.json()).subscriptions.find((s: { id: number }) => s.id === row.id);
+  expect(stored).toMatchObject({
+    categoryId: targetCat.id,
+    note: "保留订阅备注",
+    nextBillingDate: "2027-01-01",
+  });
+});

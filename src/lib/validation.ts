@@ -140,22 +140,34 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
   const payment = validatePayment(body);
   if (!payment.ok) return payment;
 
-  const categoryId = Number(body.categoryId);
-  if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
+  if (
+    typeof body.categoryId !== "number" ||
+    !Number.isSafeInteger(body.categoryId) ||
+    body.categoryId <= 0
+  ) {
     return { ok: false, error: "请选择有效的分类" };
   }
+  const categoryId = body.categoryId;
 
   const purchaseDate = typeof body.purchaseDate === "string" ? body.purchaseDate.trim() : "";
   if (!isValidDateString(purchaseDate)) {
     return { ok: false, error: "请选择有效的购买日期（YYYY-MM-DD）" };
   }
 
-  const channel = typeof body.channel === "string" ? body.channel.trim() : "";
+  const rawChannel = body.channel === undefined ? "" : body.channel;
+  if (typeof rawChannel !== "string") {
+    return { ok: false, error: "购买渠道须为文本" };
+  }
+  const channel = rawChannel.trim();
   if (channel.length > 60) {
     return { ok: false, error: "购买渠道不能超过 60 个字符" };
   }
 
-  const note = typeof body.note === "string" ? body.note.trim() : "";
+  const rawNote = body.note === undefined ? "" : body.note;
+  if (typeof rawNote !== "string") {
+    return { ok: false, error: "备注须为文本" };
+  }
+  const note = rawNote.trim();
   if (note.length > 500) {
     return { ok: false, error: "备注不能超过 500 个字符" };
   }
@@ -208,6 +220,9 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
     return { ok: false, error: "试用截止日无效或早于开始日期" };
   }
 
+  if (body.nextBillingDate !== undefined && typeof body.nextBillingDate !== "string") {
+    return { ok: false, error: "下次扣费日格式无效（YYYY-MM-DD）" };
+  }
   const rawNextBillingDate =
     typeof body.nextBillingDate === "string" ? body.nextBillingDate.trim() : "";
   const nextBillingDate = rawNextBillingDate
@@ -225,12 +240,20 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
     return { ok: false, error: "订阅状态必须为在用或已取消" };
   }
 
-  const categoryId = Number(body.categoryId);
-  if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
+  if (
+    typeof body.categoryId !== "number" ||
+    !Number.isSafeInteger(body.categoryId) ||
+    body.categoryId <= 0
+  ) {
     return { ok: false, error: "请选择有效的分类" };
   }
+  const categoryId = body.categoryId;
 
-  const note = typeof body.note === "string" ? body.note.trim() : "";
+  const rawNote = body.note === undefined ? "" : body.note;
+  if (typeof rawNote !== "string") {
+    return { ok: false, error: "备注须为文本" };
+  }
+  const note = rawNote.trim();
   if (note.length > 500) {
     return { ok: false, error: "备注不能超过 500 个字符" };
   }
@@ -265,8 +288,13 @@ export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: 
     return { ok: false, error: "分类名称不能超过 24 个字符" };
   }
 
-  const rawColor = typeof body.color === "string" ? body.color.trim() : "#64748b";
-  const color = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#64748b";
+  let color = "#64748b";
+  if (body.color !== undefined) {
+    if (typeof body.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(body.color.trim())) {
+      return { ok: false, error: "分类颜色格式无效，请使用 #RRGGBB 格式" };
+    }
+    color = body.color.trim();
+  }
 
   return {
     ok: true,

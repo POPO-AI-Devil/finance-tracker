@@ -166,3 +166,49 @@ it("matches subscription status filters consistently", () => {
   expect(matchesSubscriptionFilter(cancelled, { status: "cancelled" })).toBe(true);
   expect(matchesSubscriptionFilter(cancelled, { provider: "OpenAI", status: "all" })).toBe(false);
 });
+
+it("strictly rejects non-numeric categoryId, non-string note/channel/nextBillingDate, and invalid category colors", () => {
+  const basePurchase = {
+    name: "咖啡",
+    amountCents: 3000,
+    categoryId: 1,
+    purchaseDate: "2026-12-22",
+    channel: "线下",
+    note: "备注",
+  };
+  const baseSub = {
+    name: "Cloud",
+    amountCents: 2000,
+    billingCycle: "monthly" as const,
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-01-01",
+    status: "active" as const,
+    categoryId: 1,
+    note: "订阅备注",
+  };
+
+  for (const badCategoryId of [true, false, "1", [1], null, 1.5, 0, -1]) {
+    expect(validatePurchasePayload({ ...basePurchase, categoryId: badCategoryId }).ok).toBe(false);
+    expect(validateSubscriptionPayload({ ...baseSub, categoryId: badCategoryId }).ok).toBe(false);
+  }
+
+  for (const badText of [123, true, null, ["x"], { a: 1 }]) {
+    expect(validatePurchasePayload({ ...basePurchase, note: badText }).ok).toBe(false);
+    expect(validatePurchasePayload({ ...basePurchase, channel: badText }).ok).toBe(false);
+    expect(validateSubscriptionPayload({ ...baseSub, note: badText }).ok).toBe(false);
+    expect(validateSubscriptionPayload({ ...baseSub, nextBillingDate: badText }).ok).toBe(false);
+  }
+
+  for (const badColor of ["red", "#fff", "#12345g", "", null, 123, true]) {
+    expect(validateCategoryPayload({ name: "测试", color: badColor }).ok).toBe(false);
+  }
+
+  expect(validateCategoryPayload({ name: "测试" })).toEqual({
+    ok: true,
+    data: { name: "测试", color: "#64748b" },
+  });
+  expect(validateCategoryPayload({ name: "测试", color: " #4f46e5 " })).toEqual({
+    ok: true,
+    data: { name: "测试", color: "#4f46e5" },
+  });
+});

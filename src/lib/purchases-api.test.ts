@@ -1,0 +1,129 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as createCategory } from "@/app/api/categories/route";
+import { GET as listPurchases, POST as createPurchase } from "@/app/api/purchases/route";
+import { PATCH as patchPurchase } from "@/app/api/purchases/[id]/route";
+import { getDb } from "@/db";
+import { categories } from "@/db/schema";
+
+const dir = mkdtempSync(join(tmpdir(), "finance-purchases-api-"));
+const purchasesUrl = "http://localhost/api/purchases";
+
+beforeAll(() => {
+  vi.stubEnv("FINANCE_DB_PATH", join(dir, "test.db"));
+});
+
+afterAll(() => {
+  globalThis.__financeSqlite?.close();
+  delete globalThis.__financeDb;
+  delete globalThis.__financeSqlite;
+  delete globalThis.__financeDbPath;
+  delete globalThis.__financeDbInitialized;
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("purchases and categories strict validation API tests", () => {
+  it("returns 400 on PATCH when categoryId is boolean/non-integer or note/channel is non-string, preserving stored values", async () => {
+    const db = getDb();
+    const cats = db.select().from(categories).all();
+    expect(cats.length).toBeGreaterThanOrEqual(2);
+    const secondCat = cats[1];
+
+    const createRes = await createPurchase(
+      new Request(purchasesUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "机械键盘",
+          amountCents: 29900,
+          categoryId: secondCat.id,
+          purchaseDate: "2026-12-20",
+          channel: "京东",
+          note: "原始备注不能被清空",
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const { purchase } = await createRes.json();
+
+    for (const badBody of [
+      { categoryId: true },
+      { categoryId: false },
+      { categoryId: "1" },
+      { categoryId: [1] },
+      { categoryId: null },
+      { note: 123 },
+      { note: null },
+      { note: false },
+      { note: { text: "oops" } },
+      { channel: 456 },
+      { channel: null },
+    ]) {
+      const patchRes = await patchPurchase(
+        new Request(`${purchasesUrl}/${purchase.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(badBody),
+        }),
+        { params: Promise.resolve({ id: String(purchase.id) }) },
+      );
+      expect(patchRes.status).toBe(400);
+    }
+
+    // Verify stored purchase remained untouched
+    const listRes = await listPurchases(new Request(purchasesUrl));
+    expect(listRes.status).toBe(200);
+    const listPayload = await listRes.json();
+    expect(listPayload.purchases).toContainEqual(
+      expect.objectContaining({
+        id: purchase.id,
+        categoryId: secondCat.id,
+        channel: "京东",
+        note: "原始备注不能被清空",
+      }),
+    );
+
+    // Valid PATCH still succeeds
+    const okPatchRes = await patchPurchase(
+      new Request(`${purchasesUrl}/${purchase.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: "更新后备注" }),
+      }),
+      { params: Promise.resolve({ id: String(purchase.id) }) },
+    );
+    expect(okPatchRes.status).toBe(200);
+    expect((await okPatchRes.json()).purchase).toMatchObject({
+      id: purchase.id,
+      categoryId: secondCat.id,
+      channel: "京东",
+      note: "更新后备注",
+    });
+  });
+
+  it("returns 400 when creating a category with an invalid color instead of falling back silently", async () => {
+    for (const badColor of ["red", "#fff", "#zzzzzz", "", null, 123, true]) {
+      const res = await createCategory(
+        new Request("http://localhost/api/categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "新分类测试", color: badColor }),
+        }),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    const okRes = await createCategory(
+      new Request("http://localhost/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "自定义学习", color: "#2563eb" }),
+      }),
+    );
+    expect(okRes.status).toBe(201);
+    expect((await okRes.json()).category.color).toBe("#2563eb");
+  });
+});

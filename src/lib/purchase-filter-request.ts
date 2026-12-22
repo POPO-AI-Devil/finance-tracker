@@ -3,6 +3,26 @@ import { isValidDateString, isValidYearMonth, parseYuanToCents } from "./finance
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
 
+export function validatePurchaseFilterInputs(f: PurchaseFilterState): string | null {
+  const minRaw = f.minAmount?.trim() ?? "";
+  const maxRaw = f.maxAmount?.trim() ?? "";
+  const minCents = minRaw ? parseYuanToCents(minRaw) : null;
+  const maxCents = maxRaw ? parseYuanToCents(maxRaw) : null;
+  if (minRaw && minCents === null) {
+    return "最小金额格式无效（最多两位小数）";
+  }
+  if (maxRaw && maxCents === null) {
+    return "最大金额格式无效（最多两位小数）";
+  }
+  if (minCents !== null && maxCents !== null && minCents > maxCents) {
+    return "最小金额不能大于最大金额";
+  }
+  if (f.startDate && f.endDate && f.startDate > f.endDate) {
+    return "开始日期不能晚于结束日期";
+  }
+  return null;
+}
+
 export interface PurchaseFilterState {
   month: string;
   categoryId: string;
@@ -209,15 +229,14 @@ export interface PurchaseFilterCoordinatorOptions<T, TResult = T[]> {
   onSuccess: (result: TResult, filters: PurchaseFilterState) => void;
   onError: (message: string | null) => void;
   onLoadingChange: (loading: boolean) => void;
-  onCommit?: (filters: PurchaseFilterState, syncUrl: boolean) => void;
+  onUrlSync?: (queryString: string, mode: "push" | "replace") => void;
+  onValidationError?: (message: string | null) => void;
 }
 
 export interface PurchaseFilterCoordinator {
+  applyChange: (filters: PurchaseFilterState, mode: "push" | "replace") => void;
   schedule: (filters: PurchaseFilterState) => void;
-  fetchNow: (
-    filters: PurchaseFilterState,
-    options?: { syncUrl?: boolean },
-  ) => Promise<void>;
+  fetchNow: (filters: PurchaseFilterState) => Promise<void>;
   cancelPending: () => void;
   dispose: () => void;
   getLatestSeq: () => number;
@@ -266,11 +285,7 @@ export function createPurchaseFilterCoordinator<T, TResult = T[]>(
     }
   }
 
-  async function fetchNow(
-    nextFilters: PurchaseFilterState,
-    fetchOptions: { syncUrl?: boolean } = {},
-  ): Promise<void> {
-    const syncUrl = fetchOptions.syncUrl ?? true;
+  async function fetchNow(nextFilters: PurchaseFilterState): Promise<void> {
     clearDebounceTimer();
     const seq = ++latestSeq;
     activeController?.abort();
@@ -279,7 +294,6 @@ export function createPurchaseFilterCoordinator<T, TResult = T[]>(
 
     options.onLoadingChange(true);
     clearErrorIfNeeded();
-    options.onCommit?.(nextFilters, syncUrl);
 
     try {
       const result = await options.fetchPurchases(nextFilters, controller.signal);
@@ -315,11 +329,30 @@ export function createPurchaseFilterCoordinator<T, TResult = T[]>(
     const snapshot: PurchaseFilterState = { ...nextFilters };
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      void fetchNow(snapshot, { syncUrl: true });
+      void fetchNow(snapshot);
     }, debounceMs);
   }
 
+  function applyChange(nextFilters: PurchaseFilterState, mode: "push" | "replace"): void {
+    const qs = buildPurchasesQueryString(nextFilters, { includePagination: true });
+    options.onUrlSync?.(qs, mode);
+
+    const validationMsg = validatePurchaseFilterInputs(nextFilters);
+    options.onValidationError?.(validationMsg);
+    if (validationMsg) {
+      cancelPendingInternal(true);
+      return;
+    }
+
+    if (mode === "push") {
+      void fetchNow(nextFilters);
+    } else {
+      schedule(nextFilters);
+    }
+  }
+
   return {
+    applyChange,
     schedule,
     fetchNow,
     cancelPending: () => cancelPendingInternal(true),

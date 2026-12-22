@@ -145,6 +145,39 @@ jobs:
           '
           curl -fsS http://127.0.0.1:3000/api/dashboard | jq -e '.summary.month | test("^[0-9]{4}-[0-9]{2}$")'
 
+      - name: Verify runner image and Linux better-sqlite3 binary
+        run: |
+          docker compose exec -T app sh -ec '
+            for cmd in python3 make g++ gcc; do
+              if command -v "$cmd" >/dev/null 2>&1; then
+                echo "Unexpected build tool in runner image: $cmd" >&2
+                exit 1
+              fi
+            done
+          '
+          docker compose exec -T app node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { getPrebuildPath } = require("./node_modules/better-sqlite3/lib/binding");
+            const prebuildsDir = path.join(process.cwd(), "node_modules/better-sqlite3/prebuilds");
+            const files = fs.readdirSync(prebuildsDir);
+            const expected = "linux-" + process.arch + ".node";
+            if (files.length !== 1 || files[0] !== expected) {
+              throw new Error("Unexpected prebuilds: " + JSON.stringify(files));
+            }
+            const compiled = path.join(process.cwd(), "node_modules/better-sqlite3/build/Release/better_sqlite3.node");
+            const resolved = fs.existsSync(compiled) ? compiled : getPrebuildPath();
+            if (!resolved) {
+              throw new Error("Missing Linux better-sqlite3 binary");
+            }
+            const header = fs.readFileSync(resolved).subarray(0, 4);
+            if (!header.equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))) {
+              throw new Error("Not a Linux ELF binary: " + resolved);
+            }
+            require("better-sqlite3")(":memory:").close();
+            console.log("Verified slim runner & Linux ELF better-sqlite3:", resolved);
+          '
+
       - name: Inspect Docker image size
         run: |
           cid="$(docker compose ps -q app)"

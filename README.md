@@ -190,3 +190,26 @@ tar -tf "$backup" &&
 - JSON v2 包含扣款记录、每项订阅的生成游标和周期锚点。缺少扣款数组或生成游标会拒绝导入。导入旧版 v1 时按升级旧库的规则估算并回填，预览中可核对扣款条数。仅支持 v1 的旧版程序不能读取 v2。
 - JSON 恢复请求默认上限为 50 MB（含请求封装），通过环境变量 `BACKUP_JSON_MAX_MB` 调整。导出超过该上限时，设置页会提示使用快照。
 - 旧库中人民币记录的原币金额可能为 0。JSON 恢复按实付人民币金额规范化人民币原币金额，例如原币 0 分、实付 100 分会恢复为原币 100 分；直接升级会保留原表中的 0。若需保留原始字段，请使用 SQLite 快照。
+
+## 提醒推送
+
+在「设置 → 提醒推送」填写渠道，点「发送测试消息」验证当前输入，再勾选启用并点「保存推送设置」。默认所有渠道关闭。页面显示最近 20 条记录，失败时可查看原因。测试消息也会记录，不占用正式提醒次数。
+
+- **ntfy（推荐手机推送）** 在手机安装 ntfy，选择服务器（默认 `https://ntfy.sh`）并订阅一个足够长的随机 Topic。在设置中填写相同的服务器根地址和 Topic。需要认证时填写访问 Token。公开服务器上知道 Topic 的人可能读到订阅名和金额，建议使用受访问控制的私有主题或自建服务。
+- **Telegram Bot** 在 Telegram 中通过 @BotFather 的 `/newbot` 创建机器人，复制 Bot Token，向新机器人发送 `/start`。在可信环境调用 Telegram Bot API 的 `getUpdates`，将返回消息中的 `message.chat.id` 填入 Chat ID。群聊要先加入机器人并向它发送命令，保留群 ID 的负号。
+- **邮件（SMTP）** 填写邮箱服务商的 SMTP 主机、端口、用户名、密码或应用专用授权码、发件人及收件人。465 使用隐式 TLS，默认 587 会在服务器支持时使用 STARTTLS。多个收件人用英文逗号分隔。
+
+保持 Node.js 服务常驻，页面关闭后仍会推送。按服务器 `TZ`（如 `Asia/Shanghai`）每天默认 09:00 检查，默认提前 3 天。可填 `7,3,1` 分三次提醒，0 表示当天。试用截止日仍免费，可单独关闭试用提醒。已取消或到期不续的订阅会跳过。
+
+同次检查按渠道合并，按订阅、应扣日或试用截止日、提前天数和渠道记录成功项。启动时会补发日期未过的遗漏项，多档已过时只发最近一档。失败项可在下次检查时重试。远端已接收但本地尚未写入成功记录时若进程中断，重启可能重发。
+
+也可通过以下环境变量覆盖对应字段，修改后重启。布尔值用 `true` 或 `false`。使用 Docker 时将变量传入容器。
+
+| 范围 | 环境变量 |
+| --- | --- |
+| 调度 | `NOTIFY_ENABLED=false` 暂停自动发送，仍可测试。规则为 `NOTIFY_LEAD_DAYS`、`NOTIFY_SEND_TIME`、`NOTIFY_TRIAL_ENABLED` |
+| ntfy | `NOTIFY_NTFY_ENABLED`、`NOTIFY_NTFY_URL`、`NOTIFY_NTFY_TOPIC`、`NOTIFY_NTFY_TOKEN` |
+| Telegram | `NOTIFY_TELEGRAM_ENABLED`、`NOTIFY_TELEGRAM_BOT_TOKEN`、`NOTIFY_TELEGRAM_CHAT_ID` |
+| 邮件 | `NOTIFY_EMAIL_ENABLED`、`NOTIFY_SMTP_HOST`、`NOTIFY_SMTP_PORT`、`NOTIFY_SMTP_USER`、`NOTIFY_SMTP_PASS`、`NOTIFY_SMTP_FROM`、`NOTIFY_SMTP_TO` |
+
+页面保存的 Token 和密码加密存入 SQLite，接口只返回设置状态。密钥在数据库旁的 `<数据库文件名>.notify-key`，请单独妥善备份，迁移时一起保留，丢失后需要重新填写凭据。更换 ntfy 地址或 SMTP 主机、端口时请重新输入或清除原凭据。通过环境变量提供凭据时建议同时固定对应服务器地址和端口。

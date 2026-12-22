@@ -54,7 +54,9 @@ docker compose ps
 docker compose logs -f app
 ```
 
-打开 http://localhost:3000，健康检查地址为 http://localhost:3000/api/health。默认映射 `3000:3000` 会监听所有主机接口。应用没有登录保护，若仅本机使用，建议将端口映射改成 `127.0.0.1:3000:3000`。
+打开 http://127.0.0.1:3000，健康检查地址为 http://127.0.0.1:3000/api/health。默认端口映射 `127.0.0.1:3000:3000` 仅允许本机访问。应用没有内置鉴权，外部访问前必须自行添加鉴权或配置带鉴权的反向代理，保护账目导出和写入接口。
+
+容器默认使用 `Asia/Shanghai` 时区计算当天日期和统计月份。可在项目根目录的 `.env` 中设置 `TZ=Asia/Tokyo` 等时区，或在终端导出 `TZ` 环境变量，再运行 `docker compose up -d` 使配置生效。
 
 每次启动先迁移数据库并初始化预置分类。数据库位于命名卷 `finance-data` 中的 `/app/data/finance.db`，与宿主机的 `./data` 相互独立。如需覆盖 `FINANCE_DB_PATH`，请在服务的 `environment` 中设置，路径应留在挂载目录内。
 
@@ -75,15 +77,25 @@ docker compose stop app &&
 docker compose start app
 ```
 
-恢复会覆盖同名文件。请先单独备份当前数据，使用可信的归档，并把下面的路径替换为上一步输出的文件名。若在新机器恢复，先运行 `docker compose build app`。
+恢复时使用新的 Compose 项目名创建空卷，避免旧库的 SQLite 日志影响恢复。原项目及数据卷会保留。请使用可信的备份，替换下方文件路径，并在同一终端执行。
 
 ```bash
 backup="$HOME/finance-20261222-120000.tar"
+restored="finance-restore-$(date +%Y%m%d-%H%M%S)"
+echo "$restored"
 tar -tf "$backup" &&
+  docker compose -p "$restored" build app &&
+  docker compose -p "$restored" run --rm -T app sh -ec '
+    cd /app/data
+    test -z "$(ls -A)"
+    tar -xf -
+    test -s finance.db
+  ' < "$backup" &&
   docker compose stop app &&
-  docker compose run --rm -T app tar -C /app/data -xf - < "$backup" &&
-  docker compose up -d
+  docker compose -p "$restored" up -d
 ```
+
+记下输出的项目名。确认账目无误后，在项目根目录的 `.env` 中将 `COMPOSE_PROJECT_NAME` 设为该名称，后续命令即可继续使用恢复后的卷。在此之前，管理恢复后的服务需加上 `-p "$restored"`，例如 `docker compose -p "$restored" logs app`。若自定义了数据库文件名，请同步修改上面的 `test -s finance.db`。
 
 ## 常用脚本
 

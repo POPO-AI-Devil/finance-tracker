@@ -5,7 +5,12 @@ export async function register() {
     process.env.NODE_ENV !== "test" &&
     !process.env.VITEST
   ) {
-    const { startAutoBackupScheduler } = await import("@/lib/backup");
+    const [{ startAutoBackupScheduler }, { startNotificationScheduler }] =
+      await Promise.all([
+        import("@/lib/backup"),
+        import("@/lib/notify"),
+      ]);
     startAutoBackupScheduler();
+    startNotificationScheduler();
   }
 }

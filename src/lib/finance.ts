@@ -256,6 +256,18 @@ export function resolveEffectiveNextBillingDate(
   return calculateNextBillingDate(sub.nextBillingDate, sub.billingCycle, referenceDate);
 }
 
+export function subscriptionStatusLabel(item: {
+  status: SubscriptionStatus;
+  expired?: boolean;
+  inTrial?: boolean;
+  upcomingTrial?: boolean;
+}): string {
+  if (item.status === "cancelled") return "已取消";
+  if (item.expired) return "已到期";
+  if (item.upcomingTrial) return "待试用";
+  return item.inTrial ? "试用中" : "在用";
+}
+
 export function getDaysUntilNextBilling(
   nextBillingDate: string,
   referenceDate: string = getTodayDateString(),
@@ -311,8 +323,12 @@ export function isSubscriptionDueInMonth(
   if (sub.status !== "active") return false;
   if (!isValidYearMonth(yearMonth) || !isValidDateString(sub.startDate)) return false;
 
-  if (sub.autoRenew === false && (yearMonth > sub.nextBillingDate.slice(0, 7) ||
-      (yearMonth === referenceDate.slice(0, 7) && sub.nextBillingDate < referenceDate))) return false;
+  // With renewal off, the stored date is an exclusive cutoff, not a billing anchor.
+  if (sub.autoRenew === false) {
+    const occurrence = calculateNextBillingDate(sub.startDate, sub.billingCycle, yearMonth + "-01");
+    return occurrence.startsWith(yearMonth) && occurrence < sub.nextBillingDate &&
+      (!sub.trialEndDate || occurrence > sub.trialEndDate);
+  }
 
   const startMonth = sub.startDate.slice(0, 7);
   if (yearMonth < startMonth) return false;

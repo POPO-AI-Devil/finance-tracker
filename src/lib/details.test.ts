@@ -53,3 +53,38 @@ it("combines only payable CNY amounts by provider", () => {
   });
   expect(summary.providerBreakdown).toEqual([{ provider: "Cloud", totalCents: 1420 }]);
 });
+
+it("never bills an expiry as a renewal, including after the month rolls over", () => {
+  const stopped = { ...sub, startDate: "2026-01-10", nextBillingDate: "2026-02-10",
+    trialEndDate: null, autoRenew: false };
+  for (const referenceDate of ["2026-02-09", "2026-02-10", "2026-02-11", "2026-03-01"]) {
+    expect(isSubscriptionDueInMonth(stopped, "2026-02", referenceDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(stopped, "2026-01", referenceDate)).toBe(true);
+  }
+  const summary = calculateMonthlyDashboardSummary({
+    targetMonth: "2026-02", referenceDate: "2026-03-01", categories: [],
+    purchases: [], subscriptions: [stopped],
+  });
+  expect(summary.providerBreakdown).toEqual([]);
+  expect(summary.monthlyTrend.at(-1)?.subscriptionCents).toBe(0);
+});
+
+const trial = {
+  ...sub, startDate: "2026-02-10", nextBillingDate: "2026-02-10",
+  paymentMethod: "", currency: "CNY", originalAmountCents: 710,
+  note: "", categoryName: "", categoryColor: "", createdAt: "", updatedAt: "",
+};
+
+it("does not forecast a charge or monthly cost when a trial is about to start", () => {
+  expect(enrichSubscriptionRow(trial, "2026-02-08")).toMatchObject({
+    inTrial: false, dueSoon: false, monthlyEquivalentCents: 0,
+  });
+  expect(isSubscriptionDueInMonth(trial, "2026-02", "2026-02-08")).toBe(false);
+  expect(enrichSubscriptionRow({ ...trial, trialEndDate: "2026-02-12" }, "2026-02-08"))
+    .toMatchObject({ reminderKind: "trial", dueSoon: true, daysUntilNextBilling: 4 });
+});
+
+it("prioritizes expiry over a later trial end", () => {
+  const row = enrichSubscriptionRow({ ...trial, autoRenew: false, startDate: "2026-02-01" }, "2026-02-09");
+  expect(row).toMatchObject({ inTrial: true, dueSoon: true, reminderKind: "expiry", daysUntilNextBilling: 1 });
+});

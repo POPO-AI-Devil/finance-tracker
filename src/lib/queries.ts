@@ -3,7 +3,6 @@ import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions } from "@/db/schema";
 import {
-  calculateActiveMonthlyTotalCents,
   calculateMonthlyDashboardSummary,
   calculateMonthlyEquivalentCents,
   getCurrentYearMonth,
@@ -13,7 +12,6 @@ import {
   isSubscriptionDueSoon,
   isValidYearMonth,
   resolveEffectiveNextBillingDate,
-
 } from "./finance";
 
 export interface CategoryWithUsage {
@@ -34,6 +32,8 @@ export interface SubscriptionItem extends SubscriptionRecord {
   monthlyEquivalentCents: number;
   daysUntilNextBilling: number;
   dueSoon: boolean;
+  reminderKind: "trial" | "expiry" | "billing";
+  upcomingTrial: boolean;
   inTrial: boolean;
   expired: boolean;
 }
@@ -96,9 +96,14 @@ export function enrichSubscriptionRow(
 ): SubscriptionItem {
   const effectiveNextBillingDate = resolveEffectiveNextBillingDate(row, referenceDate);
   const expired = !row.autoRenew && effectiveNextBillingDate < referenceDate;
-  const inTrial = !!row.trialEndDate && row.startDate <= referenceDate &&
-    referenceDate <= row.trialEndDate && !expired && row.status === "active";
-  const reminderDate = inTrial && row.trialEndDate ? row.trialEndDate : effectiveNextBillingDate;
+  const trialEnd = row.status === "active" && !expired && row.trialEndDate &&
+    row.trialEndDate >= referenceDate ? row.trialEndDate : null;
+  const inTrial = !!trialEnd && row.startDate <= referenceDate;
+  const upcomingTrial = !!trialEnd && row.startDate > referenceDate;
+  // A scheduled debit inside the free window is not a reminder event.
+  const remindTrial = trialEnd && (row.autoRenew || trialEnd < effectiveNextBillingDate);
+  const reminderDate = remindTrial ? trialEnd : effectiveNextBillingDate;
+  const reminderKind = remindTrial ? "trial" : row.autoRenew ? "billing" : "expiry";
   const daysUntilNextBilling = getDaysUntilNextBilling(reminderDate, referenceDate);
   const dueSoon = isSubscriptionDueSoon(
     { nextBillingDate: reminderDate, status: row.status },
@@ -107,9 +112,11 @@ export function enrichSubscriptionRow(
   return {
     ...row,
     inTrial,
+    upcomingTrial,
+    reminderKind,
     expired,
     nextBillingDate: effectiveNextBillingDate,
-    monthlyEquivalentCents: expired || inTrial ? 0 : calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
+    monthlyEquivalentCents: expired || trialEnd ? 0 : calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
     daysUntilNextBilling,
     dueSoon,
   };
@@ -187,7 +194,7 @@ export function listSubscriptions(referenceDate: string = getTodayDateString(), 
   });
 
   const activeItems = items.filter((i) => i.status === "active" && !i.expired);
-  const activeMonthlyTotalCents = calculateActiveMonthlyTotalCents(activeItems.filter(i => !i.inTrial));
+  const activeMonthlyTotalCents = activeItems.reduce((sum, item) => sum + item.monthlyEquivalentCents, 0);
   const dueSoonCount = items.filter((i) => i.dueSoon).length;
 
   return {

@@ -1,4 +1,4 @@
-import { formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
 
 const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
 
@@ -51,6 +51,9 @@ export interface PurchaseCsvRecord extends PaymentCsv {
 }
 
 export interface SubscriptionCsvRecord extends PaymentCsv {
+  expired?: boolean;
+  inTrial?: boolean;
+  upcomingTrial?: boolean;
   autoRenew?: boolean;
   trialEndDate?: string | null;
   name: string;
@@ -81,14 +84,14 @@ export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
 }
 
 export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string {
-  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日", "状态", "分类", "备注", "服务商", "币种", "原币金额", "支付方式", "自动续费", "试用截止日"];
+  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日/到期日", "状态", "分类", "备注", "服务商", "币种", "原币金额", "支付方式", "自动续费", "试用截止日"];
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),
     item.billingCycle === "monthly" ? "月付" : "年付",
     item.startDate,
     item.nextBillingDate,
-    item.status === "active" ? "在用" : "已取消",
+    subscriptionStatusLabel(item),
     item.categoryName,
     item.note,
     item.provider,

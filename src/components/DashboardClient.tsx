@@ -212,8 +212,8 @@ export function DashboardClient({
                 {dueSoonSubscriptions
                   .map(
                     (s) =>
-                      s.inTrial ? `${s.name}（试用即将结束 · ${s.trialEndDate}）` :
-                      !s.autoRenew ? `${s.name}（到期不续 · ${s.nextBillingDate}）` :
+                      s.reminderKind === "trial" ? `${s.name}（试用即将结束 · ${s.trialEndDate}）` :
+                      s.reminderKind === "expiry" ? `${s.name}（到期不续 · ${s.nextBillingDate}）` :
                       `${s.name}（${
                         s.daysUntilNextBilling === 0
                           ? "今日扣费"

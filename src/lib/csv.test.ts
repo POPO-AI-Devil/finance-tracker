@@ -58,7 +58,7 @@ describe("CSV export formatting", () => {
         name: "iCloud+",
         amountCents: 2100,
         provider: "Apple", currency: "USD", originalAmountCents: 300,
-        paymentMethod: "PayPal", autoRenew: false, trialEndDate: "2026-01-31",
+        paymentMethod: "PayPal", autoRenew: false, expired: true, trialEndDate: "2026-01-31",
         billingCycle: "monthly",
         startDate: "2026-01-24",
         nextBillingDate: "2026-12-24",
@@ -80,8 +80,8 @@ describe("CSV export formatting", () => {
 
     const lines = csv.slice(1).trim().split("\r\n");
     expect(lines).toEqual([
-      "名称,金额(元),周期,开始日期,下次扣费日,状态,分类,备注,服务商,币种,原币金额,支付方式,自动续费,试用截止日",
-      "iCloud+,21.00,月付,2026-01-24,2026-12-24,在用,数码,,Apple,USD,3.00,PayPal,否,2026-01-31",
+      "名称,金额(元),周期,开始日期,下次扣费日/到期日,状态,分类,备注,服务商,币种,原币金额,支付方式,自动续费,试用截止日",
+      "iCloud+,21.00,月付,2026-01-24,2026-12-24,已到期,数码,,Apple,USD,3.00,PayPal,否,2026-01-31",
       "视频 VIP,198.00,年付,2025-05-01,2026-05-01,已取消,娱乐,已停用,,CNY,198.00,,是,",
     ]);
   });

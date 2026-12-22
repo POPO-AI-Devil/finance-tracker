@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   calculateNextBillingDate,
+  subscriptionStatusLabel,
   formatCentsForInput,
   formatCentsToYuan,
   getTodayDateString,
@@ -299,7 +300,7 @@ export function SubscriptionsClient({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">订阅管理</h1>
           <p className="text-sm text-slate-500 mt-1">
-            跟踪周期性会员与服务扣费，自动推算下次扣费日并预警 7 天内扣费项
+            跟踪会员与服务，查看未来 7 天的扣费、试用结束和到期提醒
           </p>
         </div>
 
@@ -360,7 +361,7 @@ export function SubscriptionsClient({
         >
           <div className="flex items-center justify-between text-xs font-medium">
             <span className={dueSoonCount > 0 ? "text-amber-800" : "text-slate-500"}>
-              7 天内即将扣费
+              7 天内订阅提醒
             </span>
             <AlertTriangle
               className={`w-4 h-4 ${
@@ -381,8 +382,8 @@ export function SubscriptionsClient({
             }`}
           >
             {dueSoonCount > 0
-              ? "已在下方列表高亮标出，请留意扣款账户余额"
-              : "未来 7 天暂无待扣费订阅"}
+              ? "下方列表已标出扣费、试用结束和到期提醒"
+              : "未来 7 天暂无订阅提醒"}
           </div>
         </div>
       </div>
@@ -394,7 +395,7 @@ export function SubscriptionsClient({
           [
             { key: "all", label: `全部 (${items.length})` },
             { key: "active", label: `在用 (${activeCount})` },
-            { key: "dueSoon", label: `7天内即将扣费 (${dueSoonCount})` },
+            { key: "dueSoon", label: `7 天内订阅提醒 (${dueSoonCount})` },
             { key: "cancelled", label: `已取消 (${cancelledCount})` },
           ] as Array<{ key: StatusFilter; label: string }>
         ).map((tab) => (
@@ -428,7 +429,7 @@ export function SubscriptionsClient({
               <th className="px-4 py-3.5 w-24">分类</th>
               <th className="px-4 py-3.5 w-32">金额 / 周期</th>
               <th className="px-4 py-3.5 w-28">开始日期</th>
-              <th className="px-4 py-3.5 w-36">扣费 / 到期日</th>
+              <th className="px-4 py-3.5 w-36">下次提醒日期</th>
               <th className="px-4 py-3.5 w-20">状态</th>
               <th className="px-4 py-3.5 w-32 text-right">操作</th>
             </tr>
@@ -503,11 +504,11 @@ export function SubscriptionsClient({
                             item.dueSoon ? "text-amber-950" : "text-slate-700"
                           }`}
                         >
-                          {item.inTrial ? `试用至 ${item.trialEndDate}` : item.nextBillingDate}
+                          {item.reminderKind === "trial" ? `试用至 ${item.trialEndDate}` : item.nextBillingDate}
                         </span>
                         {item.dueSoon && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">
-                            {item.inTrial ? "试用即将结束" : !item.autoRenew ? "即将到期" : item.daysUntilNextBilling === 0
+                            {item.reminderKind === "trial" ? "试用即将结束" : item.reminderKind === "expiry" ? "到期不续" : item.daysUntilNextBilling === 0
                               ? "今日扣费"
                               : `${item.daysUntilNextBilling}天后扣费`}
                           </span>
@@ -525,12 +526,12 @@ export function SubscriptionsClient({
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          item.status === "active"
+                          item.status === "active" && !item.expired
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             : "bg-slate-100 text-slate-500 border border-slate-200"
                         }`}
                       >
-                        {isCancelled ? "已取消" : item.expired ? "已到期" : item.inTrial ? "试用中" : "在用"}
+                        {subscriptionStatusLabel(item)}
                       </span>
                     </td>
 

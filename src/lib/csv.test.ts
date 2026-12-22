@@ -9,6 +9,29 @@ describe("CSV export formatting", () => {
     expect(escapeCsvCell("第一行\n第二行")).toBe('"第一行\n第二行"');
   });
 
+  it("neutralizes spreadsheet formula injection prefixes including after leading whitespace", () => {
+    expect(escapeCsvCell("=1+1")).toBe("'=1+1");
+    expect(escapeCsvCell(" =1+1")).toBe("' =1+1");
+    expect(escapeCsvCell("@SUM(1,1)")).toBe('"\'@SUM(1,1)"');
+    expect(escapeCsvCell("-100+20")).toBe("'-100+20");
+    expect(escapeCsvCell("+cmd|' /C calc'!A0,1")).toBe('"\'+cmd|\' /C calc\'!A0,1"');
+    expect(escapeCsvCell("\t=HYPERLINK()")).toBe("'\t=HYPERLINK()");
+    expect(escapeCsvCell("\r=1+1")).toBe('"\'\r=1+1"');
+
+    const csv = formatPurchasesCsv([
+      {
+        name: "=1+1",
+        amountCents: 1234,
+        categoryName: "餐饮",
+        purchaseDate: "2026-12-22",
+        channel: "@SUM(1,1)",
+        note: "+cmd|' /C calc'!A0,1",
+      },
+    ]);
+    const lines = csv.slice(1).trim().split("\r\n");
+    expect(lines[1]).toBe('\'=1+1,12.34,餐饮,2026-12-22,"\'@SUM(1,1)","\'+cmd|\' /C calc\'!A0,1"');
+  });
+
   it("formats purchases CSV with UTF-8 BOM and Chinese headers", () => {
     const csv = formatPurchasesCsv([
       {

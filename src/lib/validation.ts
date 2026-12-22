@@ -6,6 +6,9 @@ import {
   type SubscriptionStatus,
 } from "./finance";
 
+/** Maximum allowed single transaction / subscription amount: 100,000,000.00 CNY (1 亿元) */
+export const MAX_AMOUNT_CENTS = 10_000_000_000;
+
 export interface PurchasePayload {
   name: string;
   amountCents: number;
@@ -30,9 +33,16 @@ export type ValidationResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
+function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
+  return Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
+}
+
 function resolveAmountCents(body: Record<string, unknown>): number | null {
-  if (typeof body.amountCents === "number" && Number.isInteger(body.amountCents)) {
-    return body.amountCents;
+  if ("amountCents" in body && body.amountCents !== undefined) {
+    if (typeof body.amountCents === "number" && Number.isSafeInteger(body.amountCents)) {
+      return body.amountCents;
+    }
+    return null;
   }
   if (typeof body.amountYuan === "string" || typeof body.amountYuan === "number") {
     return parseYuanToCents(body.amountYuan);
@@ -43,11 +53,20 @@ function resolveAmountCents(body: Record<string, unknown>): number | null {
   return null;
 }
 
+function isValidAmountCents(cents: number | null): cents is number {
+  return (
+    cents !== null &&
+    Number.isSafeInteger(cents) &&
+    cents > 0 &&
+    cents <= MAX_AMOUNT_CENTS
+  );
+}
+
 export function validatePurchasePayload(raw: unknown): ValidationResult<PurchasePayload> {
-  if (!raw || typeof raw !== "object") {
+  if (!isPlainRecord(raw)) {
     return { ok: false, error: "请求体格式无效" };
   }
-  const body = raw as Record<string, unknown>;
+  const body = raw;
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) {
@@ -58,12 +77,15 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
   }
 
   const amountCents = resolveAmountCents(body);
-  if (amountCents === null || amountCents <= 0) {
-    return { ok: false, error: "请输入大于 0 的有效金额（最多两位小数）" };
+  if (!isValidAmountCents(amountCents)) {
+    return {
+      ok: false,
+      error: "请输入大于 0 且不超过 100,000,000.00 的有效金额（最多两位小数）",
+    };
   }
 
   const categoryId = Number(body.categoryId);
-  if (!Number.isInteger(categoryId) || categoryId <= 0) {
+  if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
     return { ok: false, error: "请选择有效的分类" };
   }
 
@@ -96,10 +118,10 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
 }
 
 export function validateSubscriptionPayload(raw: unknown): ValidationResult<SubscriptionPayload> {
-  if (!raw || typeof raw !== "object") {
+  if (!isPlainRecord(raw)) {
     return { ok: false, error: "请求体格式无效" };
   }
-  const body = raw as Record<string, unknown>;
+  const body = raw;
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) {
@@ -110,8 +132,11 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   }
 
   const amountCents = resolveAmountCents(body);
-  if (amountCents === null || amountCents <= 0) {
-    return { ok: false, error: "请输入大于 0 的有效金额（最多两位小数）" };
+  if (!isValidAmountCents(amountCents)) {
+    return {
+      ok: false,
+      error: "请输入大于 0 且不超过 100,000,000.00 的有效金额（最多两位小数）",
+    };
   }
 
   const billingCycle = body.billingCycle;
@@ -132,6 +157,9 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   if (!isValidDateString(nextBillingDate)) {
     return { ok: false, error: "下次扣费日格式无效（YYYY-MM-DD）" };
   }
+  if (nextBillingDate < startDate) {
+    return { ok: false, error: "下次扣费日不能早于开始日期" };
+  }
 
   const status = body.status === undefined ? "active" : body.status;
   if (status !== "active" && status !== "cancelled") {
@@ -139,7 +167,7 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   }
 
   const categoryId = Number(body.categoryId);
-  if (!Number.isInteger(categoryId) || categoryId <= 0) {
+  if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
     return { ok: false, error: "请选择有效的分类" };
   }
 
@@ -164,10 +192,10 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
 }
 
 export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: string; color: string }> {
-  if (!raw || typeof raw !== "object") {
+  if (!isPlainRecord(raw)) {
     return { ok: false, error: "请求体格式无效" };
   }
-  const body = raw as Record<string, unknown>;
+  const body = raw;
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) {
     return { ok: false, error: "请输入分类名称" };

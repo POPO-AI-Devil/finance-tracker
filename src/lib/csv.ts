@@ -1,7 +1,21 @@
 import { formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
 
+const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
+
+/**
+ * Neutralizes spreadsheet formula injection (CWE-1236) by prefixing a single quote
+ * before values starting with =, +, -, @, Tab, CR, or LF (even after whitespace).
+ */
+export function neutralizeCsvFormula(str: string): string {
+  if (FORMULA_INJECTION_RE.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 export function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? "" : String(value);
+  const raw = value === null || value === undefined ? "" : String(value);
+  const str = neutralizeCsvFormula(raw);
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

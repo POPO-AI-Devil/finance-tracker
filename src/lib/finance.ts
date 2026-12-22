@@ -295,10 +295,13 @@ export function calculateActiveMonthlyTotalCents(
 
 /**
  * Determines whether an active subscription has a billing occurrence in the given YYYY-MM month.
+ * Anchors on effective nextBillingDate so manual nextBillingDate overrides align between
+ * the dashboard monthly due totals and the 7-day due-soon reminder.
  */
 export function isSubscriptionDueInMonth(
-  sub: Pick<SubscriptionSummaryInput, "startDate" | "billingCycle" | "status">,
+  sub: Pick<SubscriptionSummaryInput, "startDate" | "nextBillingDate" | "billingCycle" | "status">,
   yearMonth: string,
+  referenceDate: string = getTodayDateString(),
 ): boolean {
   if (sub.status !== "active") return false;
   if (!isValidYearMonth(yearMonth) || !isValidDateString(sub.startDate)) return false;
@@ -306,14 +309,46 @@ export function isSubscriptionDueInMonth(
   const startMonth = sub.startDate.slice(0, 7);
   if (yearMonth < startMonth) return false;
 
+  const effectiveNext = isValidDateString(sub.nextBillingDate)
+    ? resolveEffectiveNextBillingDate(
+        {
+          startDate: sub.startDate,
+          nextBillingDate: sub.nextBillingDate,
+          billingCycle: sub.billingCycle,
+          status: sub.status,
+        },
+        referenceDate,
+      )
+    : calculateNextBillingDate(sub.startDate, sub.billingCycle, referenceDate);
+
+  const anchorMonth = effectiveNext.slice(0, 7);
+  const refMonth = referenceDate.slice(0, 7);
+
+  if (yearMonth < anchorMonth) {
+    if (sub.startDate > referenceDate) {
+      return false;
+    }
+    if (yearMonth > refMonth) {
+      return false;
+    }
+    const cycleMonths = sub.billingCycle === "monthly" ? 1 : 12;
+    if (
+      yearMonth === refMonth &&
+      startMonth === refMonth &&
+      anchorMonth > shiftYearMonth(refMonth, cycleMonths)
+    ) {
+      return false;
+    }
+  }
+
   if (sub.billingCycle === "monthly") {
     return true;
   }
 
-  const start = parseYearMonthParts(startMonth);
+  const anchor = parseYearMonthParts(anchorMonth);
   const target = parseYearMonthParts(yearMonth);
-  const monthDiff = (target.year - start.year) * 12 + (target.month - start.month);
-  return monthDiff >= 0 && monthDiff % 12 === 0;
+  const monthDiff = (target.year - anchor.year) * 12 + (target.month - anchor.month);
+  return monthDiff % 12 === 0;
 }
 
 export function calculateMonthlyDashboardSummary(params: {
@@ -322,8 +357,16 @@ export function calculateMonthlyDashboardSummary(params: {
   subscriptions: SubscriptionSummaryInput[];
   categories: CategorySummaryInput[];
   trendMonths?: number;
+  referenceDate?: string;
 }): MonthlyDashboardSummary {
-  const { targetMonth, purchases, subscriptions, categories, trendMonths = 12 } = params;
+  const {
+    targetMonth,
+    purchases,
+    subscriptions,
+    categories,
+    trendMonths = 12,
+    referenceDate = getTodayDateString(),
+  } = params;
   if (!isValidYearMonth(targetMonth)) {
     throw new Error(`Invalid targetMonth: ${targetMonth}`);
   }
@@ -347,7 +390,7 @@ export function calculateMonthlyDashboardSummary(params: {
     }
 
     for (const s of subscriptions) {
-      if (isSubscriptionDueInMonth(s, month)) {
+      if (isSubscriptionDueInMonth(s, month, referenceDate)) {
         subscriptionTotalCents += s.amountCents;
         dueSubscriptionCount += 1;
       }
@@ -392,7 +435,7 @@ export function calculateMonthlyDashboardSummary(params: {
   }
 
   for (const s of subscriptions) {
-    if (isSubscriptionDueInMonth(s, targetMonth)) {
+    if (isSubscriptionDueInMonth(s, targetMonth, referenceDate)) {
       ensureBucket(s.categoryId).subscriptionCents += s.amountCents;
     }
   }

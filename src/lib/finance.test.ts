@@ -197,20 +197,71 @@ describe("monthly dashboard aggregation", () => {
   ];
 
   it("checks whether subscriptions are due in a specific month", () => {
-    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-09")).toBe(false);
-    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-10")).toBe(true);
-    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-12")).toBe(true);
+    const refDate = "2026-12-22";
+    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-09", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-10", refDate)).toBe(true);
+    expect(isSubscriptionDueInMonth(subscriptions[0], "2026-12", refDate)).toBe(true);
 
-    // Yearly subscription due only on anniversary month (December)
-    expect(isSubscriptionDueInMonth(subscriptions[1], "2026-11")).toBe(false);
-    expect(isSubscriptionDueInMonth(subscriptions[1], "2026-12")).toBe(true);
+    // Yearly subscription due only on anniversary month (December), even after rolling to 2027-12-15
+    expect(isSubscriptionDueInMonth(subscriptions[1], "2026-11", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(subscriptions[1], "2026-12", refDate)).toBe(true);
 
     // Yearly subscription started 2026-06 is not due in 2026-12
-    expect(isSubscriptionDueInMonth(subscriptions[2], "2026-12")).toBe(false);
-    expect(isSubscriptionDueInMonth(subscriptions[2], "2026-06")).toBe(true);
+    expect(isSubscriptionDueInMonth(subscriptions[2], "2026-12", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(subscriptions[2], "2026-06", refDate)).toBe(true);
 
     // Cancelled subscription never due
-    expect(isSubscriptionDueInMonth(subscriptions[3], "2026-12")).toBe(false);
+    expect(isSubscriptionDueInMonth(subscriptions[3], "2026-12", refDate)).toBe(false);
+  });
+
+  it("aligns monthly due calculation with manual nextBillingDate overrides", () => {
+    const refDate = "2026-12-22";
+
+    // Yearly subscription started in June but manually overridden to bill on 2026-12-25
+    const manualYearly = {
+      id: 99,
+      amountCents: 10000,
+      billingCycle: "yearly" as const,
+      startDate: "2026-06-01",
+      nextBillingDate: "2026-12-25",
+      status: "active" as const,
+      categoryId: 2,
+    };
+    expect(isSubscriptionDueSoon(manualYearly, refDate)).toBe(true);
+    expect(isSubscriptionDueInMonth(manualYearly, "2026-12", refDate)).toBe(true);
+    expect(isSubscriptionDueInMonth(manualYearly, "2026-06", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(manualYearly, "2027-12", refDate)).toBe(true);
+
+    const summary = calculateMonthlyDashboardSummary({
+      targetMonth: "2026-12",
+      purchases: [],
+      subscriptions: [manualYearly],
+      categories,
+      referenceDate: refDate,
+    });
+    expect(summary.subscriptionTotalCents).toBe(10000);
+    expect(summary.dueSubscriptionCount).toBe(1);
+
+    // Deferred monthly trial: started 2026-12-01, first billing manually set to 2027-02-15
+    const deferredMonthly = {
+      startDate: "2026-12-01",
+      nextBillingDate: "2027-02-15",
+      billingCycle: "monthly" as const,
+      status: "active" as const,
+    };
+    expect(isSubscriptionDueInMonth(deferredMonthly, "2026-12", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(deferredMonthly, "2027-01", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(deferredMonthly, "2027-02", refDate)).toBe(true);
+
+    // Future start date does not bill before startDate/nextBillingDate
+    const futureSub = {
+      startDate: "2027-01-05",
+      nextBillingDate: "2027-01-05",
+      billingCycle: "monthly" as const,
+      status: "active" as const,
+    };
+    expect(isSubscriptionDueInMonth(futureSub, "2026-12", refDate)).toBe(false);
+    expect(isSubscriptionDueInMonth(futureSub, "2027-01", refDate)).toBe(true);
   });
 
   it("computes total spend, category breakdown, type split, and 12-month trend", () => {
@@ -220,6 +271,7 @@ describe("monthly dashboard aggregation", () => {
       subscriptions,
       categories,
       trendMonths: 12,
+      referenceDate: "2026-12-22",
     });
 
     // Purchases in 2026-12: 6800 + 18900 = 25700

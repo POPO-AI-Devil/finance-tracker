@@ -120,6 +120,18 @@ describe("global keyboard shortcut matcher", () => {
       matchGlobalShortcut({ key: "?", shiftKey: true, target: buttonTarget }, { hasOpenModal: false }),
     ).toBe("openHelp");
     expect(
+      matchGlobalShortcut(
+        { key: "?", shiftKey: true, target: buttonTarget },
+        { hasOpenModal: true, helpOpen: true },
+      ),
+    ).toBe("closeHelp");
+    expect(
+      matchGlobalShortcut(
+        { key: "?", shiftKey: true, target: buttonTarget },
+        { hasOpenModal: true, helpOpen: false },
+      ),
+    ).toBeNull();
+    expect(
       matchGlobalShortcut({ key: "Escape", target: { tagName: "INPUT" } }, { hasOpenModal: true }),
     ).toBe("closeModal");
     expect(

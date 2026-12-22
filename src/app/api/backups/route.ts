@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import {
+  createSnapshot,
+  getBackupKeepCount,
+  getDisplayBackupsDir,
+  isAutoBackupEnabled,
+  listSnapshots,
+  MAX_SMALL_BODY_BYTES,
+  readJsonBodyWithLimit,
+  toPublicSnapshotInfo,
+} from "@/lib/backup";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const snapshots = listSnapshots().map(toPublicSnapshotInfo);
+  return NextResponse.json({
+    snapshots,
+    backupsDir: getDisplayBackupsDir(),
+    autoBackupEnabled: isAutoBackupEnabled(),
+    keepCount: getBackupKeepCount(),
+  });
+}
+
+export async function POST(request: Request) {
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
+  }
+
+  if (
+    !bodyRes.empty &&
+    (!bodyRes.data || typeof bodyRes.data !== "object" || Array.isArray(bodyRes.data))
+  ) {
+    return NextResponse.json({ error: "请求体格式无效" }, { status: 400 });
+  }
+
+  try {
+    const result = await createSnapshot();
+    return NextResponse.json(
+      {
+        snapshot: toPublicSnapshotInfo(result.snapshot),
+        verification: result.verification,
+        prunedCount: result.prunedFilenames.length,
+      },
+      { status: 201 },
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "创建数据库快照失败";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

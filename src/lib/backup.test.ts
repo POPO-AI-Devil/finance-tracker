@@ -1,4 +1,6 @@
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -26,6 +28,7 @@ import {
   pruneSnapshots,
   readJsonBodyWithLimit,
   restoreFromJsonBackup,
+  tryReclaimStaleLock,
   validateJsonBackup,
   verifySnapshotFile,
   withBackupLock,
@@ -217,16 +220,67 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
     }
   });
 
-  it("enforces cross-process O_EXCL file lock with timeout and stale lock cleanup", async () => {
+  it("enforces cross-process O_EXCL file lock: respects live PID, refreshes heartbeat mtime, and allows only one concurrent stale-lock reclaimer", async () => {
     getDb();
     const backupsDir = getBackupsDir();
     fs.mkdirSync(backupsDir, { recursive: true });
     const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
 
-    // 1. Fresh lock held by another process causes timeout
+    // 1. Live process on same host MUST NOT be preempted even if lock age > 121s
+    const oldTime = new Date(Date.now() - 200_000);
+    const livePayload = JSON.stringify({
+      pid: process.pid,
+      hostname: os.hostname(),
+      token: "alive-holder",
+      createdAt: oldTime.getTime(),
+    });
+    fs.writeFileSync(lockPath, livePayload);
+    fs.utimesSync(lockPath, oldTime, oldTime);
+
+    await expect(
+      withBackupLock(async () => "unreachable", {
+        backupsDir,
+        timeoutMs: 100,
+        staleMs: 50,
+        pollIntervalMs: 15,
+      }),
+    ).rejects.toThrow(/超时/);
+    expect(fs.readFileSync(lockPath, "utf-8")).toBe(livePayload);
+    fs.unlinkSync(lockPath);
+
+    // 2. Dead process on same host IS stale and reclaimed safely
+    const deadChild = spawnSync(process.execPath, ["-e", "process.exit(0)"]);
+    const deadPid = deadChild.pid;
+    expect(deadPid).toBeGreaterThan(0);
+
     fs.writeFileSync(
       lockPath,
-      JSON.stringify({ pid: 99999, token: "active-holder", acquiredAt: Date.now() }),
+      JSON.stringify({
+        pid: deadPid,
+        hostname: os.hostname(),
+        token: "dead-holder",
+        createdAt: Date.now(),
+      }),
+    );
+
+    const ran = await withBackupLock(async () => "recovered", {
+      backupsDir,
+      timeoutMs: 500,
+      staleMs: 60_000,
+      pollIntervalMs: 15,
+    });
+    expect(ran).toBe("recovered");
+    expect(fs.existsSync(lockPath)).toBe(false);
+
+    // 3. Different host falls back to mtime timeout, while active holder heartbeat refreshes mtime
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({
+        pid: 99999,
+        hostname: "other-host.local",
+        token: "remote-fresh",
+        createdAt: Date.now() - 200_000,
+      }),
     );
     await expect(
       withBackupLock(async () => "unreachable", {
@@ -236,26 +290,96 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
         pollIntervalMs: 15,
       }),
     ).rejects.toThrow(/超时/);
-    fs.unlinkSync(lockPath);
-
-    // 2. Stale lock is cleaned up automatically and new lock is acquired & released
-    fs.writeFileSync(
-      lockPath,
-      JSON.stringify({ pid: 99999, token: "dead-holder", acquiredAt: Date.now() - 10_000 }),
-    );
-    const past = new Date(Date.now() - 10_000);
-    fs.utimesSync(lockPath, past, past);
-
-    const ran = await withBackupLock(async () => "recovered", {
+    fs.utimesSync(lockPath, oldTime, oldTime);
+    const remoteRecovered = await withBackupLock(async () => "remote-recovered", {
       backupsDir,
       timeoutMs: 500,
       staleMs: 100,
       pollIntervalMs: 15,
     });
-    expect(ran).toBe("recovered");
+    expect(remoteRecovered).toBe("remote-recovered");
+
+    // Heartbeat updates lock mtime while held
+    const releaseHeartbeat = await acquireBackupFileLock({
+      backupsDir,
+      staleMs: 120,
+      heartbeatIntervalMs: 25,
+    });
+    const mtimeBefore = fs.statSync(lockPath).mtimeMs;
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    const mtimeAfter = fs.statSync(lockPath).mtimeMs;
+    expect(mtimeAfter).toBeGreaterThan(mtimeBefore);
+    releaseHeartbeat();
     expect(fs.existsSync(lockPath)).toBe(false);
 
-    // 3. Waiter succeeds once active holder releases the O_EXCL lock
+    // 4. Only ONE process wins concurrent stale-lock reclamation (two real child processes racing)
+    const staleRaw = JSON.stringify({
+      pid: deadPid,
+      hostname: os.hostname(),
+      token: "race-stale-token",
+      createdAt: oldTime.getTime(),
+    });
+    fs.writeFileSync(lockPath, staleRaw);
+    fs.utimesSync(lockPath, oldTime, oldTime);
+
+    const tsxBin = path.resolve(process.cwd(), "node_modules", ".bin", "tsx");
+    const candidateJson = JSON.stringify({
+      raw: staleRaw,
+      token: "race-stale-token",
+      pid: deadPid,
+      hostname: os.hostname(),
+      createdAt: oldTime.getTime(),
+    });
+    const raceWorkerScript = `
+      import { tryReclaimStaleLock } from "./src/lib/backup";
+      const [lockPath, backupsDir, candidateRaw] = process.argv.slice(1);
+      const won = tryReclaimStaleLock(lockPath, backupsDir, JSON.parse(candidateRaw));
+      process.stdout.write(won ? "WON" : "LOST");
+    `;
+
+    const runRacer = () =>
+      new Promise<string>((resolve, reject) => {
+        const child = spawn(tsxBin, ["-e", raceWorkerScript, lockPath, backupsDir, candidateJson], {
+          cwd: process.cwd(),
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => {
+          stdout += String(d);
+        });
+        child.stderr.on("data", (d) => {
+          stderr += String(d);
+        });
+        child.on("close", (code) => {
+          if (code !== 0) reject(new Error(stderr || `exit ${code}`));
+          else resolve(stdout.trim());
+        });
+      });
+
+    const raceResults = await Promise.all([runRacer(), runRacer()]);
+    expect(raceResults.sort()).toEqual(["LOST", "WON"]);
+    expect(fs.existsSync(lockPath)).toBe(false);
+
+    // Also verify tryReclaimStaleLock refuses to delete if lock changed before rename
+    const newerLockRaw = JSON.stringify({
+      pid: process.pid,
+      hostname: os.hostname(),
+      token: "brand-new-live-token",
+      createdAt: Date.now(),
+    });
+    fs.writeFileSync(lockPath, newerLockRaw);
+    const reclaimedMismatch = tryReclaimStaleLock(lockPath, backupsDir, {
+      raw: staleRaw,
+      token: "race-stale-token",
+      pid: deadPid,
+      hostname: os.hostname(),
+      createdAt: oldTime.getTime(),
+    });
+    expect(reclaimedMismatch).toBe(false);
+    expect(fs.readFileSync(lockPath, "utf-8")).toBe(newerLockRaw);
+    fs.unlinkSync(lockPath);
+
+    // 5. Waiter succeeds once active holder releases the O_EXCL lock
     const release = await acquireBackupFileLock({ backupsDir });
     setTimeout(release, 60);
     const order: string[] = [];

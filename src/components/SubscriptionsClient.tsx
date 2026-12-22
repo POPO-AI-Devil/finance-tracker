@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   formatCentsForInput,
   formatOriginalAmount,
   formatCentsToYuan,
+  getSubscriptionEmptyState,
   getTodayDateString,
   isValidDateString,
   matchesSubscriptionFilter,
@@ -291,6 +293,13 @@ export function SubscriptionsClient({
     provider,
     status: statusFilter,
   });
+  const hasFilters = Boolean(provider || statusFilter !== "all");
+  const emptyState = getSubscriptionEmptyState(records.length, filteredItems.length);
+
+  function clearFilters() {
+    setProvider("");
+    setStatusFilter("all");
+  }
 
   const active = items.filter(item => item.status === "active" && !item.expired);
   const activeCount = provider ? active.length : allActiveCount;
@@ -440,10 +449,58 @@ export function SubscriptionsClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filteredItems.length === 0 ? (
+            {emptyState !== "none" ? (
               <tr>
-                <td colSpan={7} className="px-5 py-14 text-center text-slate-400">
-                  暂无符合条件的订阅记录
+                <td colSpan={7} className="px-5 py-14 text-center">
+                  {emptyState === "no_subscriptions" ? (
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium text-slate-700">还没有订阅记录</p>
+                        <p className="text-xs text-slate-400">
+                          添加会员、云服务或周期扣费项目，自动汇总月均花费与 7 天提醒
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={openAddModal}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>新增订阅</span>
+                        </button>
+                        {hasFilters && (
+                          <button
+                            type="button"
+                            onClick={clearFilters}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>清除筛选</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium text-slate-700">
+                          没有符合当前筛选条件的订阅记录
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          尝试调整服务商或状态筛选条件，或清除筛选查看全部订阅
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>清除筛选</span>
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (

@@ -10,6 +10,8 @@ import {
   formatCentsForInput,
   formatCentsToYuan,
   getRecentYearMonths,
+  getSubscriptionEmptyState,
+  isDashboardEmpty,
   isSubscriptionDueInMonth,
   isSubscriptionDueSoon,
   isValidDateString,
@@ -307,5 +309,41 @@ describe("monthly dashboard aggregation", () => {
     expect(june?.subscriptionCents).toBe(30000);
     // Recent months helper sanity check across year boundary
     expect(getRecentYearMonths("2026-02", 4)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+  });
+
+  it("distinguishes empty subscriptions from empty filter matches and detects empty dashboard", () => {
+    expect(getSubscriptionEmptyState(0, 0)).toBe("no_subscriptions");
+    expect(getSubscriptionEmptyState(3, 0)).toBe("no_matches");
+    expect(getSubscriptionEmptyState(3, 1)).toBe("none");
+
+    expect(
+      isDashboardEmpty({
+        hasAnyRecords: false,
+        totalCents: 0,
+        previousMonthTotalCents: 0,
+        activeMonthlyTotalCents: 0,
+        dueSoonCount: 0,
+        monthlyTrend: [{ totalCents: 0 }],
+      }),
+    ).toBe(true);
+    expect(
+      isDashboardEmpty({
+        hasAnyRecords: true,
+        totalCents: 0,
+        previousMonthTotalCents: 0,
+        activeMonthlyTotalCents: 0,
+        dueSoonCount: 0,
+        monthlyTrend: [{ totalCents: 0 }],
+      }),
+    ).toBe(false);
+    expect(
+      isDashboardEmpty({
+        totalCents: 0,
+        previousMonthTotalCents: 0,
+        activeMonthlyTotalCents: 0,
+        dueSoonCount: 0,
+        monthlyTrend: [{ totalCents: 0 }, { totalCents: 100 }],
+      }),
+    ).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as createCategory } from "@/app/api/categories/route";
+import { GET as getDashboard } from "@/app/api/dashboard/route";
 import { GET as listPurchases, POST as createPurchase } from "@/app/api/purchases/route";
 import { PATCH as patchPurchase } from "@/app/api/purchases/[id]/route";
 import { getDb } from "@/db";
@@ -26,6 +27,12 @@ afterAll(() => {
 });
 
 describe("purchases and categories strict validation API tests", () => {
+  it("reports hasAnyRecords=false on an empty database and true after adding a purchase", async () => {
+    const emptyRes = await getDashboard(new Request("http://localhost/api/dashboard?month=2026-12"));
+    expect(emptyRes.status).toBe(200);
+    expect((await emptyRes.json()).hasAnyRecords).toBe(false);
+  });
+
   it("returns 400 on PATCH when categoryId is boolean/non-integer or note/channel is non-string, preserving stored values", async () => {
     const db = getDb();
     const cats = db.select().from(categories).all();
@@ -125,5 +132,9 @@ describe("purchases and categories strict validation API tests", () => {
     );
     expect(okRes.status).toBe(201);
     expect((await okRes.json()).category.color).toBe("#2563eb");
+
+    const nonEmptyRes = await getDashboard(new Request("http://localhost/api/dashboard?month=2026-12"));
+    expect(nonEmptyRes.status).toBe(200);
+    expect((await nonEmptyRes.json()).hasAnyRecords).toBe(true);
   });
 });

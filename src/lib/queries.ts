@@ -290,5 +290,6 @@ export function getDashboardData(requestedMonth?: string) {
     dueSoonSubscriptions,
     activeMonthlyTotalCents,
     availableMonths,
+    hasAnyRecords: allPurchases.length > 0 || allSubscriptions.length > 0,
   };
 }

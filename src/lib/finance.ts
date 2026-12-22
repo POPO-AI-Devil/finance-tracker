@@ -50,6 +50,36 @@ export function buildSubscriptionsExportUrl(filters: {
   return `/api/export/subscriptions${qs ? `?${qs}` : ""}`;
 }
 
+export type SubscriptionEmptyState = "none" | "no_subscriptions" | "no_matches";
+
+export function getSubscriptionEmptyState(
+  totalSubscriptions: number,
+  filteredSubscriptions: number,
+): SubscriptionEmptyState {
+  if (filteredSubscriptions > 0) return "none";
+  return totalSubscriptions === 0 ? "no_subscriptions" : "no_matches";
+}
+
+export function isDashboardEmpty(params: {
+  hasAnyRecords?: boolean;
+  totalCents: number;
+  previousMonthTotalCents: number;
+  activeMonthlyTotalCents: number;
+  dueSoonCount: number;
+  monthlyTrend: Array<{ totalCents: number }>;
+}): boolean {
+  if (params.hasAnyRecords !== undefined) {
+    return !params.hasAnyRecords;
+  }
+  return (
+    params.totalCents === 0 &&
+    params.previousMonthTotalCents === 0 &&
+    params.activeMonthlyTotalCents === 0 &&
+    params.dueSoonCount === 0 &&
+    params.monthlyTrend.every((point) => point.totalCents === 0)
+  );
+}
+
 export interface CategorySummaryInput {
   id: number;
   name: string;

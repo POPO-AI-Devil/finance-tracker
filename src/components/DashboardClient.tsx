@@ -13,6 +13,7 @@ import {
   ShoppingBag,
   TrendingDown,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import {
   Bar,
@@ -30,6 +31,7 @@ import {
 import {
   formatCentsToYuan,
   getCurrentYearMonth,
+  isDashboardEmpty,
   shiftYearMonth,
   type MonthlyDashboardSummary,
 } from "@/lib/finance";
@@ -41,6 +43,7 @@ interface DashboardPayload {
   dueSoonSubscriptions: SubscriptionItem[];
   activeMonthlyTotalCents: number;
   availableMonths: string[];
+  hasAnyRecords?: boolean;
 }
 
 function useIsClient(): boolean {
@@ -93,6 +96,15 @@ export function DashboardClient({
   const monthOptions = Array.from(new Set([selectedMonth, ...availableMonths])).sort((a, b) =>
     b.localeCompare(a),
   );
+  const hasAnyTrendData = summary.monthlyTrend.some((m) => m.totalCents > 0);
+  const dashboardEmpty = isDashboardEmpty({
+    hasAnyRecords: data.hasAnyRecords,
+    totalCents: summary.totalCents,
+    previousMonthTotalCents: summary.previousMonthTotalCents,
+    activeMonthlyTotalCents,
+    dueSoonCount: dueSoonSubscriptions.length,
+    monthlyTrend: summary.monthlyTrend,
+  });
 
   const deltaCents = summary.totalCents - summary.previousMonthTotalCents;
   const deltaPct =
@@ -309,27 +321,66 @@ export function DashboardClient({
         </div>
       </div>
 
-      {/* Pie Charts Row */}
-      <div className="grid grid-cols-2 gap-6">
-        {/* Category Pie Chart */}
-        <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">分类占比</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                汇总当月购物记录与应扣订阅的分类支出分布
+      {dashboardEmpty ? (
+        <section className="bg-white border border-slate-200 rounded-xl p-10 shadow-2xs text-center">
+          <div className="mx-auto max-w-md flex flex-col items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <Wallet className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-semibold text-slate-900">还没有记账数据</h2>
+              <p className="text-sm text-slate-500">
+                记录你的第一笔日常购物或添加周期订阅后，这里会自动展示月度总支出、分类占比与近 12 个月消费趋势。
               </p>
             </div>
-            <span className="text-xs font-medium text-slate-400">
-              {summary.categoryBreakdown.length} 个活跃分类
-            </span>
-          </div>
-
-          {summary.categoryBreakdown.length === 0 ? (
-            <div className="h-72 flex flex-col items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
-              <span>{formatMonthLabel(summary.month)} 暂无分类支出</span>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                href="/purchases?new=1"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>记第一笔</span>
+              </Link>
+              <Link
+                href="/subscriptions?new=1"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>新增订阅</span>
+              </Link>
             </div>
-          ) : (
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Pie Charts Row */}
+          <div className="grid grid-cols-2 gap-6">
+            {/* Category Pie Chart */}
+            <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">分类占比</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    汇总当月购物记录与应扣订阅的分类支出分布
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-slate-400">
+                  {summary.categoryBreakdown.length} 个活跃分类
+                </span>
+              </div>
+
+              {summary.categoryBreakdown.length === 0 ? (
+                <div className="h-72 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                  <span>{formatMonthLabel(summary.month)} 暂无分类支出</span>
+                  <Link
+                    href="/purchases?new=1"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>记一笔购物</span>
+                  </Link>
+                </div>
+              ) : (
             <div className="grid grid-cols-12 gap-4 items-center">
               <div className="col-span-6 h-72 min-w-0">
                 {isClient ? (
@@ -399,8 +450,24 @@ export function DashboardClient({
           </div>
 
           {typeChartData.length === 0 ? (
-            <div className="h-72 flex flex-col items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
+            <div className="h-72 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
               <span>{formatMonthLabel(summary.month)} 暂无支出数据</span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/purchases?new=1"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>记一笔购物</span>
+                </Link>
+                <Link
+                  href="/subscriptions?new=1"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200/70"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>新增订阅</span>
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-12 gap-4 items-center">
@@ -507,6 +574,18 @@ export function DashboardClient({
           </div>
         </div>
 
+        {!hasAnyTrendData ? (
+          <div className="h-80 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
+            <span>近 12 个月暂无支出记录</span>
+            <Link
+              href="/purchases?new=1"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>记一笔购物</span>
+            </Link>
+          </div>
+        ) : (
         <div className="h-80 w-full min-w-0">
           {isClient ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -571,7 +650,10 @@ export function DashboardClient({
             </div>
           )}
         </div>
+        )}
       </section>
+        </>
+      )}
     </div>
   );
 }

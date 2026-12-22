@@ -44,11 +44,11 @@ export type ChannelSendOutcome =
 export function redactSecrets(message: string, secrets: string[]): string {
   let sanitized = message;
   for (const secret of secrets) {
-    if (secret) {
+    if (secret && secret.length >= 3) {
       sanitized = sanitized.split(secret).join("***");
     }
     const trimmed = secret.trim();
-    if (trimmed) {
+    if (trimmed && trimmed.length >= 3) {
       sanitized = sanitized
         .split(trimmed)
         .join("***")
@@ -430,6 +430,7 @@ export async function sendEmailNotification(
 ): Promise<ChannelSendOutcome> {
   const secrets = [
     config.password,
+    config.password ? Buffer.from(config.password, "utf8").toString("base64") : "",
     config.user && config.password
       ? Buffer.from(`${config.user}:${config.password}`, "utf8").toString("base64")
       : "",

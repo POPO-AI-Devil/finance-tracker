@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkWriteRequest, guardWriteRequest, parseAllowedOrigins } from "./request-guard";
+import {
+  checkWriteRequest,
+  DEFAULT_CSV_IMPORT_MAX_MB,
+  getCsvImportMaxBytes,
+  guardWriteRequest,
+  parseAllowedOrigins,
+  readJsonBodyWithLimit,
+} from "./request-guard";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -199,5 +206,55 @@ describe("write request CSRF and Content-Type guard", () => {
       }),
     );
     expect(crossSiteAllowedOrigin).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("parses configurable CSV import request size limits and rejects oversized bodies", async () => {
+    expect(getCsvImportMaxBytes(undefined)).toBe(DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024);
+    expect(getCsvImportMaxBytes("0")).toBe(DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024);
+    expect(getCsvImportMaxBytes("-2")).toBe(DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024);
+    expect(getCsvImportMaxBytes("abc")).toBe(DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024);
+    expect(getCsvImportMaxBytes("2")).toBe(2 * 1024 * 1024);
+    vi.stubEnv("CSV_IMPORT_MAX_MB", "0.0009765625");
+    expect(getCsvImportMaxBytes()).toBe(1024);
+
+    const okRes = await readJsonBodyWithLimit(
+      new Request("http://127.0.0.1:3000/api/import/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hello: "world" }),
+      }),
+      1024,
+    );
+    expect(okRes).toEqual({ ok: true, empty: false, data: { hello: "world" } });
+
+    const headerTooBig = await readJsonBodyWithLimit(
+      new Request("http://127.0.0.1:3000/api/import/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Content-Length": "2048" },
+        body: "{}",
+      }),
+      1024,
+    );
+    expect(headerTooBig).toMatchObject({ ok: false, status: 413 });
+
+    const streamTooBig = await readJsonBodyWithLimit(
+      new Request("http://127.0.0.1:3000/api/import/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pad: "x".repeat(1200) }),
+      }),
+      1024,
+    );
+    expect(streamTooBig).toMatchObject({ ok: false, status: 413 });
+
+    const badJson = await readJsonBodyWithLimit(
+      new Request("http://127.0.0.1:3000/api/import/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not-json",
+      }),
+      1024,
+    );
+    expect(badJson).toMatchObject({ ok: false, status: 400 });
   });
 });

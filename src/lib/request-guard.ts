@@ -218,3 +218,96 @@ export function guardWriteRequest(
   }
   return null;
 }
+
+export const DEFAULT_CSV_IMPORT_MAX_MB = 10;
+
+export function getCsvImportMaxBytes(
+  raw: string | undefined = process.env.CSV_IMPORT_MAX_MB ?? process.env.IMPORT_CSV_MAX_MB,
+): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024;
+  }
+  const mb = Number(trimmed);
+  if (!Number.isFinite(mb) || mb <= 0 || mb > 1024) {
+    return DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024;
+  }
+  const bytes = Math.floor(mb * 1024 * 1024);
+  return bytes >= 1 ? bytes : DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024;
+}
+
+export type ReadJsonBodyResult =
+  | { ok: true; empty: boolean; data: unknown }
+  | { ok: false; status: 400 | 413; error: string };
+
+function formatLimitLabel(maxBytes: number): string {
+  if (maxBytes >= 1024 * 1024) {
+    const mb = maxBytes / (1024 * 1024);
+    return Number.isInteger(mb) ? `${mb} MB` : `${mb.toFixed(2)} MB`;
+  }
+  if (maxBytes >= 1024) {
+    return `${Math.ceil(maxBytes / 1024)} KB`;
+  }
+  return `${maxBytes} B`;
+}
+
+export async function readJsonBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<ReadJsonBodyResult> {
+  const limitLabel = formatLimitLabel(maxBytes);
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: `请求体过大，最大允许 ${limitLabel}`,
+      };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, empty: true, data: undefined };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return {
+          ok: false,
+          status: 413,
+          error: `请求体过大，最大允许 ${limitLabel}`,
+        };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    return { ok: true, empty: true, data: undefined };
+  }
+
+  const text = Buffer.concat(chunks, totalBytes).toString("utf-8").trim();
+  if (!text) {
+    return { ok: true, empty: true, data: undefined };
+  }
+
+  try {
+    return { ok: true, empty: false, data: JSON.parse(text) };
+  } catch {
+    return { ok: false, status: 400, error: "请求体不是有效的 JSON" };
+  }
+}

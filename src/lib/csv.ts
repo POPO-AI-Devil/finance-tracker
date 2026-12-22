@@ -2,6 +2,36 @@ import { cycleLabel, formatOriginalAmount, subscriptionStatusLabel, formatCentsF
 
 const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
 
+export const PURCHASE_CSV_HEADERS = [
+  "名称",
+  "金额(元)",
+  "分类",
+  "日期",
+  "购买渠道",
+  "备注",
+  "服务商",
+  "币种",
+  "原币金额",
+  "支付方式",
+] as const;
+
+export const SUBSCRIPTION_CSV_HEADERS = [
+  "名称",
+  "金额(元)",
+  "周期",
+  "开始日期",
+  "下次扣费日/到期日",
+  "状态",
+  "分类",
+  "备注",
+  "服务商",
+  "币种",
+  "原币金额",
+  "支付方式",
+  "自动续费",
+  "试用截止日",
+] as const;
+
 /**
  * Neutralizes spreadsheet formula injection (CWE-1236) by prefixing a single quote
  * before values starting with =, +, -, @, Tab, CR, or LF (even after whitespace).
@@ -9,6 +39,16 @@ const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
 export function neutralizeCsvFormula(str: string): string {
   if (FORMULA_INJECTION_RE.test(str)) {
     return `'${str}`;
+  }
+  return str;
+}
+
+/**
+ * Reverses `neutralizeCsvFormula` when importing CSV files previously exported by this app.
+ */
+export function unneutralizeCsvFormula(str: string): string {
+  if (str.startsWith("'") && FORMULA_INJECTION_RE.test(str.slice(1))) {
+    return str.slice(1);
   }
   return str;
 }
@@ -68,7 +108,7 @@ export interface SubscriptionCsvRecord extends PaymentCsv {
 }
 
 export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
-  const headers = ["名称", "金额(元)", "分类", "日期", "购买渠道", "备注", "服务商", "币种", "原币金额", "支付方式"];
+  const headers = [...PURCHASE_CSV_HEADERS];
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),
@@ -85,7 +125,7 @@ export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
 }
 
 export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string {
-  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日/到期日", "状态", "分类", "备注", "服务商", "币种", "原币金额", "支付方式", "自动续费", "试用截止日"];
+  const headers = [...SUBSCRIPTION_CSV_HEADERS];
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),

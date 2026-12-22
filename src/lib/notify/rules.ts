@@ -156,20 +156,24 @@ export function calculateDueReminders(params: {
 
     const candidates: Array<{ eventType: "billing" | "trial"; dueDate: string }> = [];
 
-    if (
-      rules.trialEnabled &&
-      sub.trialEndDate &&
-      isValidDateString(sub.trialEndDate) &&
-      sub.trialEndDate >= currentDate
-    ) {
-      candidates.push({ eventType: "trial", dueDate: sub.trialEndDate });
+    const hasTrialEndDate =
+      Boolean(sub.trialEndDate) && isValidDateString(sub.trialEndDate!);
+    const trialActive = hasTrialEndDate && sub.trialEndDate! >= currentDate;
+
+    if (rules.trialEnabled && trialActive) {
+      candidates.push({ eventType: "trial", dueDate: sub.trialEndDate! });
     }
 
-    // Only emit billing reminders outside the free trial window.
+    // Only emit billing reminders outside the free trial window, and merge a charge
+    // immediately following trial end (nextBillingDate - 1 day <= trialEndDate) into
+    // the active trial reminder so both events do not fire separately.
     const insideTrialWindow =
-      Boolean(sub.trialEndDate) &&
-      isValidDateString(sub.trialEndDate!) &&
-      effectiveNextBillingDate <= sub.trialEndDate!;
+      hasTrialEndDate &&
+      isValidDateString(effectiveNextBillingDate) &&
+      (effectiveNextBillingDate <= sub.trialEndDate! ||
+        (rules.trialEnabled &&
+          trialActive &&
+          shiftCalendarDate(effectiveNextBillingDate, -1) <= sub.trialEndDate!));
 
     if (
       !insideTrialWindow &&

@@ -118,3 +118,53 @@ it("uses SMTP credentials and sends a plain text message", async () => {
   }));
   expect(sendMail).toHaveBeenCalledWith({ from, to, subject: "标题", text: "正文" });
 });
+
+it("does not duplicate billing alert after merged trial+1-day reminder, but catches up if trial was missed", async () => {
+  expect(updateNotifySettings({ ntfy, rules: { leadDays: [3], trialEnabled: true, sendTime: "09:00" } }).ok).toBe(true);
+  const nowIso = "2025-03-01T00:00:00.000Z";
+  getDb().insert(subscriptions).values({
+    name: "Pro Tool",
+    categoryId: 1,
+    amountCents: 2900,
+    originalAmountCents: 2900,
+    billingCycle: "monthly",
+    startDate: "2025-03-01",
+    trialEndDate: "2025-03-08",
+    nextBillingDate: "2025-03-09",
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }).run();
+
+  const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
+  const deps = { fetchImpl };
+
+  // 2025-03-05 09:00 Asia/Shanghai (01:00Z): sends single merged trial reminder
+  await runNotificationCheck({ now: new Date("2025-03-05T01:00:00Z"), deps });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  const payload = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+  expect(payload.message).toContain("试用到期日：2025-03-08（还剩 3 天），扣费日：2025-03-09");
+
+  // 2025-03-06 and 2025-03-09: must not emit a duplicate billing reminder
+  await runNotificationCheck({ now: new Date("2025-03-06T01:00:00Z"), deps });
+  await runNotificationCheck({ now: new Date("2025-03-09T01:00:00Z"), deps });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+  // If a second subscription missed the entire trial window (downtime), catch-up fires on 2025-03-09
+  getDb().insert(subscriptions).values({
+    name: "Missed Trial Tool",
+    categoryId: 1,
+    amountCents: 1900,
+    originalAmountCents: 1900,
+    billingCycle: "monthly",
+    startDate: "2025-03-01",
+    trialEndDate: "2025-03-08",
+    nextBillingDate: "2025-03-09",
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }).run();
+  await runNotificationCheck({ now: new Date("2025-03-09T01:00:00Z"), deps });
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  const catchUpPayload = JSON.parse(String(fetchImpl.mock.calls[1][1]?.body));
+  expect(catchUpPayload.message).toContain("Missed Trial Tool");
+  expect(catchUpPayload.message).not.toContain("Pro Tool");
+});

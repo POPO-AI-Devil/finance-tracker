@@ -1,6 +1,7 @@
-import { and, desc, eq, gte, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, or } from "drizzle-orm";
 import { getDb, getDbFilePath } from "@/db";
 import { acquireBackupSqliteLock } from "@/lib/backup";
+import { isValidDateString } from "@/lib/finance";
 import { notificationLog, subscriptions } from "@/db/schema";
 import { sendToChannel, type ChannelDeliveryDeps } from "./channels";
 import {
@@ -18,7 +19,7 @@ import {
   readStoredNotifySettings,
   validateChannelConfigForDelivery,
 } from "./settings";
-import { getDateTimePartsInTz } from "./timezone";
+import { getDateTimePartsInTz, shiftCalendarDate } from "./timezone";
 import type {
   ChannelDispatchResult,
   DueReminderItem,
@@ -65,11 +66,22 @@ export function listNotificationLogs(limit = 20): NotificationLogItem[] {
     .all();
 }
 
-function loadSentDedupKeys(currentDate: string): Set<string> {
+interface SentReminderState {
+  dedupKeys: Set<string>;
+  sentTrialMinLead: Map<string, number>;
+}
+
+function buildTrialSentKey(subscriptionId: number, trialEndDate: string, channel: NotifyChannel): string {
+  return `${subscriptionId}|${trialEndDate}|${channel}`;
+}
+
+function loadSentReminderState(currentDate: string): SentReminderState {
   const db = getDb();
+  const prevDate = shiftCalendarDate(currentDate, -1);
   const rows = db
     .select({
       subscriptionId: notificationLog.subscriptionId,
+      eventType: notificationLog.eventType,
       dueDate: notificationLog.dueDate,
       leadDays: notificationLog.leadDays,
       channel: notificationLog.channel,
@@ -78,16 +90,25 @@ function loadSentDedupKeys(currentDate: string): Set<string> {
     .where(
       and(
         eq(notificationLog.status, "sent"),
-        gte(notificationLog.dueDate, currentDate),
         isNotNull(notificationLog.subscriptionId),
+        or(
+          gte(notificationLog.dueDate, currentDate),
+          and(
+            eq(notificationLog.eventType, "trial"),
+            gte(notificationLog.dueDate, prevDate),
+          ),
+        ),
       ),
     )
     .all();
 
-  const keys = new Set<string>();
+  const dedupKeys = new Set<string>();
+  const sentTrialMinLead = new Map<string, number>();
+
   for (const row of rows) {
-    if (row.subscriptionId !== null) {
-      keys.add(
+    if (row.subscriptionId === null) continue;
+    if (row.dueDate >= currentDate) {
+      dedupKeys.add(
         buildReminderDedupKey(
           row.subscriptionId,
           row.dueDate,
@@ -96,8 +117,42 @@ function loadSentDedupKeys(currentDate: string): Set<string> {
         ),
       );
     }
+    if (row.eventType === "trial") {
+      const trialKey = buildTrialSentKey(row.subscriptionId, row.dueDate, row.channel);
+      const existingMin = sentTrialMinLead.get(trialKey);
+      if (existingMin === undefined || row.leadDays < existingMin) {
+        sentTrialMinLead.set(trialKey, row.leadDays);
+      }
+    }
   }
-  return keys;
+
+  return { dedupKeys, sentTrialMinLead };
+}
+
+function filterUnsentForChannelWithTrialMerge(
+  reminders: DueReminderItem[],
+  channel: NotifyChannel,
+  state: SentReminderState,
+): DueReminderItem[] {
+  return filterUnsentRemindersForChannel(reminders, channel, state.dedupKeys).filter((item) => {
+    if (
+      item.eventType === "billing" &&
+      item.subscription.trialEndDate &&
+      isValidDateString(item.subscription.trialEndDate) &&
+      shiftCalendarDate(item.dueDate, -1) <= item.subscription.trialEndDate
+    ) {
+      const trialKey = buildTrialSentKey(
+        item.subscription.id,
+        item.subscription.trialEndDate,
+        channel,
+      );
+      const sentLead = state.sentTrialMinLead.get(trialKey);
+      if (sentLead !== undefined && sentLead <= item.leadDays) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 function recordReminderBatchLogs(
@@ -205,11 +260,11 @@ export async function runNotificationCheck(options?: {
       };
     }
 
-    const sentDedupKeys = loadSentDedupKeys(currentDate);
+    const sentState = loadSentReminderState(currentDate);
     const channelResults: ChannelDispatchResult[] = [];
 
     for (const channel of enabledChannels) {
-      const unsent = filterUnsentRemindersForChannel(dueReminders, channel, sentDedupKeys);
+      const unsent = filterUnsentForChannelWithTrialMerge(dueReminders, channel, sentState);
       if (unsent.length === 0) {
         channelResults.push({
           channel,
@@ -227,9 +282,16 @@ export async function runNotificationCheck(options?: {
       if (outcome.ok) {
         recordReminderBatchLogs(unsent, channel, "sent", "", sentAtIso);
         for (const item of unsent) {
-          sentDedupKeys.add(
+          sentState.dedupKeys.add(
             buildReminderDedupKey(item.subscription.id, item.dueDate, item.leadDays, channel),
           );
+          if (item.eventType === "trial") {
+            const trialKey = buildTrialSentKey(item.subscription.id, item.dueDate, channel);
+            const existingMin = sentState.sentTrialMinLead.get(trialKey);
+            if (existingMin === undefined || item.leadDays < existingMin) {
+              sentState.sentTrialMinLead.set(trialKey, item.leadDays);
+            }
+          }
         }
         channelResults.push({
           channel,

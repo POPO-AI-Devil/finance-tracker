@@ -1,5 +1,54 @@
 export type BillingCycle = "monthly" | "yearly";
 export type SubscriptionStatus = "active" | "cancelled";
+export type SubscriptionStatusFilter = "all" | "active" | "cancelled" | "dueSoon";
+
+export const SUBSCRIPTION_STATUS_FILTERS: readonly SubscriptionStatusFilter[] = [
+  "all",
+  "active",
+  "cancelled",
+  "dueSoon",
+];
+
+export function matchesSubscriptionFilter(
+  item: {
+    status: SubscriptionStatus;
+    expired?: boolean;
+    dueSoon?: boolean;
+    provider?: string;
+  },
+  filters: {
+    provider?: string;
+    status?: SubscriptionStatusFilter;
+  },
+): boolean {
+  if (filters.provider && item.provider !== filters.provider) {
+    return false;
+  }
+  switch (filters.status ?? "all") {
+    case "active":
+      return item.status === "active" && !item.expired;
+    case "cancelled":
+      return item.status === "cancelled";
+    case "dueSoon":
+      return Boolean(item.dueSoon);
+    case "all":
+      return true;
+  }
+}
+
+export function buildSubscriptionsExportUrl(filters: {
+  provider?: string;
+  status?: SubscriptionStatusFilter;
+}): string {
+  const params = new URLSearchParams();
+  const provider = filters.provider?.trim();
+  if (provider) params.set("provider", provider);
+  if (filters.status && filters.status !== "all") {
+    params.set("status", filters.status);
+  }
+  const qs = params.toString();
+  return `/api/export/subscriptions${qs ? `?${qs}` : ""}`;
+}
 
 export interface CategorySummaryInput {
   id: number;

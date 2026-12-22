@@ -4,8 +4,10 @@ import {
   isValidDateString,
   isValidYearMonth,
   parseYuanToCents,
+  SUBSCRIPTION_STATUS_FILTERS,
   type BillingCycle,
   type SubscriptionStatus,
+  type SubscriptionStatusFilter,
 } from "./finance";
 
 /** Maximum allowed single transaction / subscription amount: 100,000,000.00 CNY (1 亿元) */
@@ -325,6 +327,33 @@ export function parsePurchaseFilterParams(
       categoryId,
       provider: searchParams.get("provider")?.trim() || undefined,
       search,
+    },
+  };
+}
+
+export interface SubscriptionFilterParams {
+  provider?: string;
+  status?: SubscriptionStatusFilter;
+}
+
+export function parseSubscriptionFilterParams(
+  searchParams: URLSearchParams,
+): ValidationResult<SubscriptionFilterParams> {
+  const rawStatus = searchParams.get("status");
+  let status: SubscriptionStatusFilter | undefined;
+  if (rawStatus !== null && rawStatus !== "") {
+    const trimmed = rawStatus.trim();
+    if (!SUBSCRIPTION_STATUS_FILTERS.includes(trimmed as SubscriptionStatusFilter)) {
+      return { ok: false, error: "订阅状态筛选参数无效" };
+    }
+    status = trimmed as SubscriptionStatusFilter;
+  }
+
+  return {
+    ok: true,
+    data: {
+      provider: searchParams.get("provider")?.trim() || undefined,
+      status,
     },
   };
 }

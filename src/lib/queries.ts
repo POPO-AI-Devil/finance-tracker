@@ -11,7 +11,9 @@ import {
   getTodayDateString,
   isSubscriptionDueSoon,
   isValidYearMonth,
+  matchesSubscriptionFilter,
   resolveEffectiveNextBillingDate,
+  type SubscriptionStatusFilter,
 } from "./finance";
 
 export interface CategoryWithUsage {
@@ -163,12 +165,23 @@ export function listPurchases(filters?: {
   return rows;
 }
 
-export function listSubscriptions(referenceDate: string = getTodayDateString(), provider?: string): {
+export interface SubscriptionFilterOptions {
+  provider?: string;
+  status?: SubscriptionStatusFilter;
+}
+
+export function listSubscriptions(
+  referenceDate: string = getTodayDateString(),
+  filter?: string | SubscriptionFilterOptions,
+): {
   items: SubscriptionItem[];
   activeMonthlyTotalCents: number;
   activeCount: number;
   dueSoonCount: number;
 } {
+  const provider = typeof filter === "string" ? filter : filter?.provider;
+  const status = typeof filter === "string" ? undefined : filter?.status;
+
   const db = getDb();
   const rows = db
     .select({
@@ -181,9 +194,9 @@ export function listSubscriptions(referenceDate: string = getTodayDateString(), 
     .where(provider ? eq(subscriptions.provider, provider) : undefined)
     .all();
 
-  const items: SubscriptionItem[] = rows.map((row) => enrichSubscriptionRow(row, referenceDate));
+  const allItems: SubscriptionItem[] = rows.map((row) => enrichSubscriptionRow(row, referenceDate));
 
-  items.sort((a, b) => {
+  allItems.sort((a, b) => {
     if (a.status !== b.status) {
       return a.status === "active" ? -1 : 1;
     }
@@ -193,9 +206,13 @@ export function listSubscriptions(referenceDate: string = getTodayDateString(), 
     return b.id - a.id;
   });
 
-  const activeItems = items.filter((i) => i.status === "active" && !i.expired);
+  const activeItems = allItems.filter((i) => i.status === "active" && !i.expired);
   const activeMonthlyTotalCents = activeItems.reduce((sum, item) => sum + item.monthlyEquivalentCents, 0);
-  const dueSoonCount = items.filter((i) => i.dueSoon).length;
+  const dueSoonCount = allItems.filter((i) => i.dueSoon).length;
+  const items =
+    status && status !== "all"
+      ? allItems.filter((item) => matchesSubscriptionFilter(item, { status }))
+      : allItems;
 
   return {
     items,

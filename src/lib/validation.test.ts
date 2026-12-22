@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  buildSubscriptionsExportUrl,
+  matchesSubscriptionFilter,
+} from "./finance";
 import { escapeLikePattern } from "./queries";
 import {
   buildSafeCsvFilename,
@@ -6,6 +10,7 @@ import {
   mergeExpensePatch,
   parseMonthQueryParam,
   parsePurchaseFilterParams,
+  parseSubscriptionFilterParams,
   validateCategoryPayload,
   validatePurchasePayload,
   validateSubscriptionPayload,
@@ -120,4 +125,44 @@ it("preserves omitted fields on legacy PATCH and allows explicit changes", () =>
   expect(validatePurchasePayload(mergeExpensePatch(purchase, { amount: "8.20", originalAmount: "1.10" })))
     .toMatchObject({ data: { ...purchase, amountCents: 820, originalAmountCents: 110 } });
   expect(validatePurchasePayload(mergeExpensePatch(purchase, { currency: "EUR" })).ok).toBe(false);
+});
+
+it("parses subscription export filter parameters and builds export URLs", () => {
+  expect(parseSubscriptionFilterParams(new URLSearchParams())).toEqual({
+    ok: true,
+    data: { provider: undefined, status: undefined },
+  });
+  expect(
+    parseSubscriptionFilterParams(new URLSearchParams("provider=%20OpenAI%20&status=dueSoon")),
+  ).toEqual({
+    ok: true,
+    data: { provider: "OpenAI", status: "dueSoon" },
+  });
+  expect(
+    parseSubscriptionFilterParams(new URLSearchParams("status=expired")).ok,
+  ).toBe(false);
+
+  expect(buildSubscriptionsExportUrl({ provider: "", status: "all" })).toBe(
+    "/api/export/subscriptions",
+  );
+  expect(buildSubscriptionsExportUrl({ provider: "OpenAI", status: "cancelled" })).toBe(
+    "/api/export/subscriptions?provider=OpenAI&status=cancelled",
+  );
+  expect(buildSubscriptionsExportUrl({ provider: "", status: "dueSoon" })).toBe(
+    "/api/export/subscriptions?status=dueSoon",
+  );
+});
+
+it("matches subscription status filters consistently", () => {
+  const active = { status: "active" as const, expired: false, dueSoon: false, provider: "OpenAI" };
+  const dueSoon = { status: "active" as const, expired: false, dueSoon: true, provider: "OpenAI" };
+  const expired = { status: "active" as const, expired: true, dueSoon: false, provider: "OpenAI" };
+  const cancelled = { status: "cancelled" as const, expired: false, dueSoon: false, provider: "Apple" };
+
+  expect(matchesSubscriptionFilter(active, { status: "active" })).toBe(true);
+  expect(matchesSubscriptionFilter(expired, { status: "active" })).toBe(false);
+  expect(matchesSubscriptionFilter(dueSoon, { status: "dueSoon" })).toBe(true);
+  expect(matchesSubscriptionFilter(active, { status: "dueSoon" })).toBe(false);
+  expect(matchesSubscriptionFilter(cancelled, { status: "cancelled" })).toBe(true);
+  expect(matchesSubscriptionFilter(cancelled, { provider: "OpenAI", status: "all" })).toBe(false);
 });

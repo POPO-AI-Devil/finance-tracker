@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  buildSubscriptionsExportUrl,
   calculateNextBillingDate,
   subscriptionStatusLabel,
   formatCentsForInput,
@@ -20,9 +21,11 @@ import {
   formatCentsToYuan,
   getTodayDateString,
   isValidDateString,
+  matchesSubscriptionFilter,
   parseYuanToCents,
   type BillingCycle,
   type SubscriptionStatus,
+  type SubscriptionStatusFilter,
 } from "@/lib/finance";
 import type { CategoryWithUsage, SubscriptionItem } from "@/lib/queries";
 import { CategoryBadge } from "./CategoryBadge";
@@ -42,7 +45,7 @@ interface SubscriptionFormState extends PaymentForm {
   note: string;
 }
 
-type StatusFilter = "all" | "active" | "cancelled" | "dueSoon";
+type StatusFilter = SubscriptionStatusFilter;
 
 export function SubscriptionsClient({
   initialSubscriptions,
@@ -281,11 +284,12 @@ export function SubscriptionsClient({
     }
   }
 
-  const filteredItems = items.filter((item) => {
-    if (statusFilter === "active") return item.status === "active" && !item.expired;
-    if (statusFilter === "cancelled") return item.status === "cancelled";
-    if (statusFilter === "dueSoon") return item.dueSoon;
-    return true;
+  const filteredItems = items.filter((item) =>
+    matchesSubscriptionFilter(item, { status: statusFilter }),
+  );
+  const exportUrl = buildSubscriptionsExportUrl({
+    provider,
+    status: statusFilter,
   });
 
   const active = items.filter(item => item.status === "active" && !item.expired);
@@ -307,12 +311,12 @@ export function SubscriptionsClient({
 
         <div className="flex items-center gap-3">
           <a
-            href={`/api/export/subscriptions?provider=${encodeURIComponent(provider)}`}
+            href={exportUrl}
             download
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
           >
             <Download className="w-4 h-4 text-slate-500" />
-            <span>导出 CSV</span>
+            <span>导出 CSV（{filteredItems.length} 条）</span>
           </a>
           <button
             type="button"

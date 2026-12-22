@@ -8,6 +8,7 @@ import {
   listSnapshots,
   toPublicSnapshotInfo,
 } from "@/lib/backup";
+import { getPublicNotifySettings, listNotificationLogs } from "@/lib/notify";
 import { listCategoriesWithUsage } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +22,17 @@ export default function SettingsPage() {
     keepCount: getBackupKeepCount(),
     jsonMaxBytes: getJsonMaxBytes(),
   };
+  const initialNotifyState = {
+    settings: getPublicNotifySettings(),
+    logs: listNotificationLogs(20),
+  };
 
   return (
     <SettingsClient
       initialCategories={categories}
       dbPath={getDisplayDbPath()}
       initialBackupState={initialBackupState}
+      initialNotifyState={initialNotifyState}
     />
   );
 }

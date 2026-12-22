@@ -2,6 +2,7 @@ import { SettingsClient } from "@/components/SettingsClient";
 import { getDisplayDbPath } from "@/db";
 import {
   getBackupKeepCount,
+  getJsonMaxBytes,
   getDisplayBackupsDir,
   isAutoBackupEnabled,
   listSnapshots,
@@ -18,6 +19,7 @@ export default function SettingsPage() {
     backupsDir: getDisplayBackupsDir(),
     autoBackupEnabled: isAutoBackupEnabled(),
     keepCount: getBackupKeepCount(),
+    jsonMaxBytes: getJsonMaxBytes(),
   };
 
   return (

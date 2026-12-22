@@ -1040,3 +1040,40 @@ describe("JSON export, preview, transactional restore, and API validation", () =
     expect(getSqlite().open).toBe(true);
   });
 });
+
+it("guards snapshot restore, preserves a pre-restore copy and rolls back invalid schemas", async () => {
+  const { POST } = await import("@/app/api/backups/[filename]/restore/route");
+  const { snapshot } = await createSnapshot();
+  function restore(confirm: boolean, site = "same-origin") {
+    return POST(new Request("http://localhost", { method: "POST",
+      headers: { "Content-Type": "application/json", "Sec-Fetch-Site": site },
+      body: JSON.stringify({ confirm }) }), { params: Promise.resolve({ filename: snapshot.filename }) });
+  }
+  const db = getDb();
+  db.insert(categories).values({ name: "After", createdAt: new Date().toISOString() }).run();
+  expect((await restore(false)).status).toBe(400);
+  expect((await restore(true, "cross-site")).status).toBe(403);
+  const response = await restore(true);
+  const result = await response.json();
+  expect(result.preRestoreSnapshot.counts.categories).toBe(11);
+  expect(db.select().from(categories).all()).toHaveLength(10);
+
+  const damaged = new Database(snapshot.path);
+  damaged.exec("DROP TABLE subscription_charges");
+  damaged.close();
+  db.insert(categories).values({ name: "Retained", createdAt: new Date().toISOString() }).run();
+  expect((await (await restore(true)).json()).error).toContain("已回滚");
+  expect(db.select().from(categories).all().at(-1)?.name).toBe("Retained");
+  expect(exportJsonBackup().data.charges).toEqual([]);
+});
+
+it("honors configured JSON limits in export, preview and restore", async () => {
+  vi.stubEnv("BACKUP_JSON_MAX_MB", "0.0009765625");
+  expect((await exportJsonApi()).headers.get("X-Backup-Exceeds-Limit")).toBe("true");
+  for (const handler of [previewRestoreApi, restoreBackupApi]) {
+    const response = await handler(new Request("http://localhost", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "x".repeat(1025),
+    }));
+    expect(response.status).toBe(413);
+  }
+});

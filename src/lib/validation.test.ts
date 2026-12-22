@@ -232,7 +232,6 @@ it("strictly rejects non-numeric categoryId, non-string note/channel/nextBilling
   });
 });
 
-<<<<<<< HEAD
 describe("budget and dashboard/annual query validation", () => {
   it("validates single and batch budget payloads", () => {
     expect(validateBudgetPayload({ categoryId: null, month: null, amountYuan: "5,000.50" })).toEqual({

@@ -8,7 +8,6 @@ import {
   getTableColumns,
   gte,
   inArray,
-  like,
   lte,
   ne,
   sql,
@@ -31,7 +30,6 @@ import {
   isValidYearMonth,
   resolveEffectiveNextBillingDate,
   type MonthlyTrendPoint,
-  type SubscriptionStatusFilter,
   type SubscriptionSummaryInput,
 } from "./finance";
 import {

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const categories = sqliteTable("categories", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -47,7 +47,9 @@ export const subscriptions = sqliteTable(
     amountCents: integer("amount_cents").notNull(),
     autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(true),
     trialEndDate: text("trial_end_date"),
-    billingCycle: text("billing_cycle", { enum: ["monthly", "yearly"] }).notNull(),
+    billingCycle: text("billing_cycle", { enum: ["monthly", "yearly", "weekly", "quarterly", "custom"] }).notNull(),
+    intervalMonths: integer("interval_months").notNull().default(1),
+    generatedThrough: text("generated_through"),
     startDate: text("start_date").notNull(), // YYYY-MM-DD
     nextBillingDate: text("next_billing_date").notNull(), // YYYY-MM-DD
     status: text("status", { enum: ["active", "cancelled"] })
@@ -73,3 +75,22 @@ export type PurchaseRow = typeof purchases.$inferSelect;
 export type NewPurchaseRow = typeof purchases.$inferInsert;
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type NewSubscriptionRow = typeof subscriptions.$inferInsert;
+
+export const charges = sqliteTable("subscription_charges", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  subscriptionId: integer("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  dueDate: text("due_date").notNull(),
+  status: text("status", { enum: ["pending", "paid", "skipped"] }).notNull(),
+  currency: text("currency").notNull(),
+  originalAmountCents: integer("original_amount_cents").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  paidAt: text("paid_at"),
+  note: text("note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, table => [
+  uniqueIndex("subscription_due").on(table.subscriptionId, table.dueDate),
+  index("idx_charges_date").on(table.dueDate),
+]);
+
+export type Charge = typeof charges.$inferSelect;

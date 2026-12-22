@@ -15,6 +15,13 @@
       "when": 1797922558194,
       "tag": "0001_payment_details",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797926529453,
+      "tag": "0002_subscription_charges",
+      "breakpoints": true
     }
   ]
 }

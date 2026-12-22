@@ -1,7 +1,8 @@
+import { syncCharges } from "@/db/charges";
 import { getTableColumns, and, asc, desc, eq, like, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
-import { categories, purchases, subscriptions } from "@/db/schema";
+import { categories, purchases, subscriptions, charges } from "@/db/schema";
 import {
   calculateMonthlyDashboardSummary,
   calculateMonthlyEquivalentCents,
@@ -29,7 +30,8 @@ export interface CategoryWithUsage {
 
 type WithCategory = { categoryName: string; categoryColor: string };
 export type PurchaseItem = typeof purchases.$inferSelect & WithCategory;
-type SubscriptionRecord = typeof subscriptions.$inferSelect & WithCategory;
+type SubscriptionRecord = Omit<typeof subscriptions.$inferSelect, "generatedThrough" | "intervalMonths"> &
+  WithCategory & { intervalMonths?: number };
 export interface SubscriptionItem extends SubscriptionRecord {
   monthlyEquivalentCents: number;
   daysUntilNextBilling: number;
@@ -118,7 +120,7 @@ export function enrichSubscriptionRow(
     reminderKind,
     expired,
     nextBillingDate: effectiveNextBillingDate,
-    monthlyEquivalentCents: expired || trialEnd ? 0 : calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
+    monthlyEquivalentCents: expired || trialEnd ? 0 : calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle, row.intervalMonths),
     daysUntilNextBilling,
     dueSoon,
   };
@@ -183,6 +185,7 @@ export function listSubscriptions(
   const status = typeof filter === "string" ? undefined : filter?.status;
 
   const db = getDb();
+  syncCharges(db, referenceDate);
   const rows = db
     .select({
       ...getTableColumns(subscriptions),
@@ -250,32 +253,19 @@ export function getDashboardData(requestedMonth?: string) {
     .from(purchases)
     .all();
 
-  const allSubscriptions = db
-    .select({
-      id: subscriptions.id,
-      provider: subscriptions.provider,
-      amountCents: subscriptions.amountCents,
-      autoRenew: subscriptions.autoRenew,
-      trialEndDate: subscriptions.trialEndDate,
-      billingCycle: subscriptions.billingCycle,
-      startDate: subscriptions.startDate,
-      nextBillingDate: subscriptions.nextBillingDate,
-      status: subscriptions.status,
-      categoryId: subscriptions.categoryId,
-    })
-    .from(subscriptions)
-    .all();
-
+  const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
+  const allSubscriptions = db.select().from(subscriptions).all();
   const summary = calculateMonthlyDashboardSummary({
     targetMonth,
     purchases: allPurchases,
     subscriptions: allSubscriptions,
+    charges: db.select().from(charges).all(),
     categories: allCategories,
     trendMonths: 12,
     referenceDate: today,
   });
 
-  const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
+
   const dueSoonSubscriptions = subscriptionItems.filter((sub) => sub.dueSoon);
 
   const monthSet = new Set<string>(getRecentYearMonths(currentMonth, 12));

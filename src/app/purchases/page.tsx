@@ -1,5 +1,5 @@
 import { PurchasesClient } from "@/components/PurchasesClient";
-import { listCategoriesWithUsage, listPurchases } from "@/lib/queries";
+import { listProviders, listCategoriesWithUsage, listPurchases } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,7 @@ export default async function PurchasesPage({
     <PurchasesClient
       key={openNew ? "new" : "list"}
       initialPurchases={purchases}
+      initialProviders={listProviders()}
       categories={categories}
       initialOpenNew={openNew}
     />

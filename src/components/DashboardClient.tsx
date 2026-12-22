@@ -206,12 +206,14 @@ export function DashboardClient({
             </div>
             <div className="text-sm text-amber-950 min-w-0">
               <span className="font-semibold">
-                7 天内有 {dueSoonSubscriptions.length} 项订阅即将扣费：
+                7 天内有 {dueSoonSubscriptions.length} 项订阅提醒：
               </span>
               <span className="text-amber-900 ml-1">
                 {dueSoonSubscriptions
                   .map(
                     (s) =>
+                      s.inTrial ? `${s.name}（试用即将结束 · ${s.trialEndDate}）` :
+                      !s.autoRenew ? `${s.name}（到期不续 · ${s.nextBillingDate}）` :
                       `${s.name}（${
                         s.daysUntilNextBilling === 0
                           ? "今日扣费"
@@ -475,6 +477,24 @@ export function DashboardClient({
           )}
         </section>
       </div>
+
+      <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
+        <h2 className="font-semibold text-slate-900">按服务商汇总</h2>
+        <p className="mt-1 mb-3 text-xs text-slate-500">所选月份购物与应付订阅合计 · 前 10 名，不含未填写服务商的记录</p>
+        {summary.providerBreakdown.length === 0 ? (
+          <p className="py-4 text-sm text-slate-400">本月暂无服务商记录</p>
+        ) : (
+          <table className="w-full text-sm text-left">
+            <thead className="text-xs text-slate-500"><tr><th>服务商</th><th className="text-right">合计（人民币）</th></tr></thead>
+            <tbody>{summary.providerBreakdown.map(row => (
+              <tr key={row.provider} className="border-b border-slate-100 last:border-0">
+                <td className="py-2 break-all">{row.provider}</td>
+                <td className="text-right tabular-nums">{formatCentsToYuan(row.totalCents)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </section>
 
       {/* 12-Month Trend Bar Chart */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">

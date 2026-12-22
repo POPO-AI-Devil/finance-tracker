@@ -24,10 +24,13 @@ import {
 } from "@/lib/finance";
 import type { CategoryWithUsage, SubscriptionItem } from "@/lib/queries";
 import { CategoryBadge } from "./CategoryBadge";
+import { PaymentFields, ProviderFilter, emptyPayment, type PaymentForm } from "./PaymentFields";
 import { ConfirmModal } from "./ConfirmModal";
 
-interface SubscriptionFormState {
+interface SubscriptionFormState extends PaymentForm {
   name: string;
+  autoRenew: boolean;
+  trialEndDate: string;
   amountYuan: string;
   billingCycle: BillingCycle;
   startDate: string;
@@ -44,6 +47,7 @@ export function SubscriptionsClient({
   initialActiveMonthlyTotalCents,
   initialActiveCount,
   initialDueSoonCount,
+  initialProviders,
   categories,
   initialOpenNew = false,
 }: {
@@ -51,16 +55,20 @@ export function SubscriptionsClient({
   initialActiveMonthlyTotalCents: number;
   initialActiveCount: number;
   initialDueSoonCount: number;
+  initialProviders: string[];
   categories: CategoryWithUsage[];
   initialOpenNew?: boolean;
 }) {
   const router = useRouter();
-  const [items, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
-  const [activeMonthlyTotalCents, setActiveMonthlyTotalCents] = useState<number>(
+  const [provider, setProvider] = useState("");
+  const [records, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
+  const providers = Array.from(new Set([...initialProviders, ...records.map(item => item.provider), provider].filter(Boolean)));
+  const items = records.filter(item => !provider || item.provider === provider);
+  const [allActiveMonthlyTotalCents, setActiveMonthlyTotalCents] = useState<number>(
     initialActiveMonthlyTotalCents,
   );
-  const [activeCount, setActiveCount] = useState<number>(initialActiveCount);
-  const [dueSoonCount, setDueSoonCount] = useState<number>(initialDueSoonCount);
+  const [allActiveCount, setActiveCount] = useState<number>(initialActiveCount);
+  const [allDueSoonCount, setDueSoonCount] = useState<number>(initialDueSoonCount);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +78,9 @@ export function SubscriptionsClient({
     const today = getTodayDateString();
     return {
       name: "",
+      ...emptyPayment,
+      autoRenew: true,
+      trialEndDate: "",
       amountYuan: "",
       billingCycle: "monthly",
       startDate: today,
@@ -133,6 +144,12 @@ export function SubscriptionsClient({
     setManualNextDate(item.nextBillingDate !== autoDate);
     setForm({
       name: item.name,
+      autoRenew: item.autoRenew,
+      trialEndDate: item.trialEndDate ?? "",
+      provider: item.provider,
+      paymentMethod: item.paymentMethod,
+      currency: item.currency,
+      originalAmount: formatCentsForInput(item.originalAmountCents),
       amountYuan: formatCentsForInput(item.amountCents),
       billingCycle: item.billingCycle,
       startDate: item.startDate,
@@ -194,6 +211,12 @@ export function SubscriptionsClient({
         body: JSON.stringify({
           name: form.name,
           amountCents,
+          autoRenew: form.autoRenew,
+          trialEndDate: form.trialEndDate,
+          currency: form.currency,
+          originalAmount: form.originalAmount,
+          provider: form.provider,
+          paymentMethod: form.paymentMethod,
           billingCycle: form.billingCycle,
           startDate: form.startDate,
           nextBillingDate: form.nextBillingDate,
@@ -257,13 +280,17 @@ export function SubscriptionsClient({
   }
 
   const filteredItems = items.filter((item) => {
-    if (statusFilter === "active") return item.status === "active";
+    if (statusFilter === "active") return item.status === "active" && !item.expired;
     if (statusFilter === "cancelled") return item.status === "cancelled";
     if (statusFilter === "dueSoon") return item.dueSoon;
     return true;
   });
 
-  const cancelledCount = items.length - activeCount;
+  const active = items.filter(item => item.status === "active" && !item.expired);
+  const activeCount = provider ? active.length : allActiveCount;
+  const activeMonthlyTotalCents = provider ? active.reduce((sum, item) => sum + item.monthlyEquivalentCents, 0) : allActiveMonthlyTotalCents;
+  const dueSoonCount = provider ? items.filter(item => item.dueSoon).length : allDueSoonCount;
+  const cancelledCount = items.filter(item => item.status === "cancelled").length;
 
   return (
     <div className="space-y-6">
@@ -278,7 +305,7 @@ export function SubscriptionsClient({
 
         <div className="flex items-center gap-3">
           <a
-            href="/api/export/subscriptions"
+            href={`/api/export/subscriptions?provider=${encodeURIComponent(provider)}`}
             download
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
           >
@@ -361,7 +388,8 @@ export function SubscriptionsClient({
       </div>
 
       {/* Filter Pills */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <ProviderFilter values={providers} value={provider} onChange={setProvider} />
         {(
           [
             { key: "all", label: `全部 (${items.length})` },
@@ -400,7 +428,7 @@ export function SubscriptionsClient({
               <th className="px-4 py-3.5 w-24">分类</th>
               <th className="px-4 py-3.5 w-32">金额 / 周期</th>
               <th className="px-4 py-3.5 w-28">开始日期</th>
-              <th className="px-4 py-3.5 w-36">下次扣费日</th>
+              <th className="px-4 py-3.5 w-36">扣费 / 到期日</th>
               <th className="px-4 py-3.5 w-20">状态</th>
               <th className="px-4 py-3.5 w-32 text-right">操作</th>
             </tr>
@@ -433,7 +461,11 @@ export function SubscriptionsClient({
                         }`}
                       >
                         {item.name}
+                        <div className="text-xs font-normal text-slate-500 mt-1 break-all">
+                          {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
+                        </div>
                       </div>
+                      {!item.autoRenew && <div className="text-xs text-amber-700">到期不续</div>}
                       {item.note && (
                         <div className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
                           {item.note}
@@ -452,6 +484,7 @@ export function SubscriptionsClient({
                           / {item.billingCycle === "monthly" ? "月" : "年"}
                         </span>
                       </div>
+                      {item.currency !== "CNY" && <div className="text-xs text-slate-500">{item.currency} {formatCentsForInput(item.originalAmountCents)}</div>}
                       {item.billingCycle === "yearly" && (
                         <div className="text-xs text-slate-400">
                           折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
@@ -470,11 +503,11 @@ export function SubscriptionsClient({
                             item.dueSoon ? "text-amber-950" : "text-slate-700"
                           }`}
                         >
-                          {item.nextBillingDate}
+                          {item.inTrial ? `试用至 ${item.trialEndDate}` : item.nextBillingDate}
                         </span>
                         {item.dueSoon && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">
-                            {item.daysUntilNextBilling === 0
+                            {item.inTrial ? "试用即将结束" : !item.autoRenew ? "即将到期" : item.daysUntilNextBilling === 0
                               ? "今日扣费"
                               : `${item.daysUntilNextBilling}天后扣费`}
                           </span>
@@ -497,7 +530,7 @@ export function SubscriptionsClient({
                             : "bg-slate-100 text-slate-500 border border-slate-200"
                         }`}
                       >
-                        {item.status === "active" ? "在用" : "已取消"}
+                        {isCancelled ? "已取消" : item.expired ? "已到期" : item.inTrial ? "试用中" : "在用"}
                       </span>
                     </td>
 
@@ -544,7 +577,7 @@ export function SubscriptionsClient({
           aria-modal="true"
           aria-labelledby="sub-modal-title"
         >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[94dvh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <h2 id="sub-modal-title" className="text-lg font-semibold text-slate-900">
                 {editingId === null ? "新增订阅" : "编辑订阅"}
@@ -581,10 +614,12 @@ export function SubscriptionsClient({
                 />
               </div>
 
+              <PaymentFields form={form} suggestions={providers} update={fields => setForm(f => ({ ...f, ...fields }))} />
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="sub-amount" className="block text-xs font-medium text-slate-700 mb-1">
-                    金额（元） <span className="text-rose-500">*</span>
+                    实付人民币金额（元） <span className="text-rose-500">*</span>
                   </label>
                   <input
                     id="sub-amount"
@@ -616,6 +651,19 @@ export function SubscriptionsClient({
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={form.autoRenew}
+                    onChange={e => setForm(f => ({ ...f, autoRenew: e.target.checked }))} />
+                  自动续费{!form.autoRenew && "（到期不续）"}
+                </label>
+                <label>试用截止日
+                  <input type="date" min={form.startDate} value={form.trialEndDate}
+                    className="w-full h-10 mt-1 px-3 text-sm border border-slate-300 rounded-lg"
+                    onChange={e => setForm(f => ({ ...f, trialEndDate: e.target.value }))} />
+                </label>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="sub-start-date" className="block text-xs font-medium text-slate-700 mb-1">
@@ -634,7 +682,7 @@ export function SubscriptionsClient({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label htmlFor="sub-next-date" className="block text-xs font-medium text-slate-700">
-                      下次扣费日
+                      {form.autoRenew ? "下次扣费日" : "到期日"}
                     </label>
                     <button
                       type="button"

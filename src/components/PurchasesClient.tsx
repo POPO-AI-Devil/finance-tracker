@@ -22,9 +22,10 @@ import {
 } from "@/lib/finance";
 import type { CategoryWithUsage, PurchaseItem } from "@/lib/queries";
 import { CategoryBadge } from "./CategoryBadge";
+import { PaymentFields, ProviderFilter, emptyPayment, type PaymentForm } from "./PaymentFields";
 import { ConfirmModal } from "./ConfirmModal";
 
-interface PurchaseFormState {
+interface PurchaseFormState extends PaymentForm {
   name: string;
   amountYuan: string;
   categoryId: number;
@@ -35,15 +36,20 @@ interface PurchaseFormState {
 
 export function PurchasesClient({
   initialPurchases,
+  initialProviders,
   categories,
   initialOpenNew = false,
 }: {
   initialPurchases: PurchaseItem[];
+  initialProviders: string[];
   categories: CategoryWithUsage[];
   initialOpenNew?: boolean;
 }) {
   const router = useRouter();
-  const [items, setItems] = useState<PurchaseItem[]>(initialPurchases);
+  const [provider, setProvider] = useState("");
+  const [records, setItems] = useState<PurchaseItem[]>(initialPurchases);
+  const providers = Array.from(new Set([...initialProviders, ...records.map(item => item.provider), provider].filter(Boolean)));
+  const items = records.filter(item => !provider || item.provider === provider);
   const [monthFilter, setMonthFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [searchInput, setSearchInput] = useState<string>("");
@@ -60,6 +66,7 @@ export function PurchasesClient({
 
   const createEmptyForm = (): PurchaseFormState => ({
     name: "",
+    ...emptyPayment,
     amountYuan: "",
     categoryId: defaultCategoryId,
     purchaseDate: getTodayDateString(),
@@ -170,6 +177,10 @@ export function PurchasesClient({
     setEditingId(item.id);
     setForm({
       name: item.name,
+      provider: item.provider,
+      paymentMethod: item.paymentMethod,
+      currency: item.currency,
+      originalAmount: formatCentsForInput(item.originalAmountCents),
       amountYuan: formatCentsForInput(item.amountCents),
       categoryId: item.categoryId,
       purchaseDate: item.purchaseDate,
@@ -202,6 +213,10 @@ export function PurchasesClient({
         body: JSON.stringify({
           name: form.name,
           amountCents,
+          currency: form.currency,
+          originalAmount: form.originalAmount,
+          provider: form.provider,
+          paymentMethod: form.paymentMethod,
           categoryId: Number(form.categoryId),
           purchaseDate: form.purchaseDate,
           channel: form.channel,
@@ -252,9 +267,10 @@ export function PurchasesClient({
   }
 
   const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
-  const hasFilters = Boolean(monthFilter || categoryFilter || searchInput.trim());
+  const hasFilters = Boolean(provider || monthFilter || categoryFilter || searchInput.trim());
 
   const exportParams = new URLSearchParams();
+  if (provider) exportParams.set("provider", provider);
   if (monthFilter) exportParams.set("month", monthFilter);
   if (categoryFilter) exportParams.set("categoryId", categoryFilter);
   if (searchInput.trim()) exportParams.set("search", searchInput.trim());
@@ -346,10 +362,12 @@ export function PurchasesClient({
           />
         </div>
 
+        <ProviderFilter values={providers} value={provider} onChange={setProvider} />
         {hasFilters && (
           <button
             type="button"
             onClick={() => {
+              setProvider("");
               setMonthFilter("");
               setCategoryFilter("");
               setSearchInput("");
@@ -399,7 +417,12 @@ export function PurchasesClient({
                   <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
                     {item.purchaseDate}
                   </td>
-                  <td className="px-4 py-3.5 font-medium text-slate-900">{item.name}</td>
+                  <td className="px-4 py-3.5 font-medium text-slate-900">
+                    {item.name}
+                    <div className="text-xs font-normal text-slate-500 mt-1 break-all">
+                      {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
+                    </div>
+                  </td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                   </td>
@@ -408,6 +431,7 @@ export function PurchasesClient({
                   </td>
                   <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                     {formatCentsToYuan(item.amountCents)}
+                    {item.currency !== "CNY" && <div className="text-xs font-normal text-slate-500">{item.currency} {formatCentsForInput(item.originalAmountCents)}</div>}
                   </td>
                   <td className="px-4 py-3.5 text-slate-500 max-w-xs truncate">
                     {item.note || <span className="text-slate-300">-</span>}
@@ -447,7 +471,7 @@ export function PurchasesClient({
           aria-modal="true"
           aria-labelledby="purchase-modal-title"
         >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[94dvh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <h2 id="purchase-modal-title" className="text-lg font-semibold text-slate-900">
                 {editingId === null ? "新增购物记录" : "编辑购物记录"}
@@ -484,10 +508,12 @@ export function PurchasesClient({
                 />
               </div>
 
+              <PaymentFields form={form} suggestions={providers} update={fields => setForm(f => ({ ...f, ...fields }))} />
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="purchase-amount" className="block text-xs font-medium text-slate-700 mb-1">
-                    金额（元） <span className="text-rose-500">*</span>
+                    实付人民币金额（元） <span className="text-rose-500">*</span>
                   </label>
                   <input
                     id="purchase-amount"

@@ -1,5 +1,5 @@
 import { SubscriptionsClient } from "@/components/SubscriptionsClient";
-import { listCategoriesWithUsage, listSubscriptions } from "@/lib/queries";
+import { listProviders, listCategoriesWithUsage, listSubscriptions } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,7 @@ export default async function SubscriptionsPage({
       initialActiveMonthlyTotalCents={subData.activeMonthlyTotalCents}
       initialActiveCount={subData.activeCount}
       initialDueSoonCount={subData.dueSoonCount}
+      initialProviders={listProviders()}
       categories={categories}
       initialOpenNew={openNew}
     />

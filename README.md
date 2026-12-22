@@ -144,6 +144,26 @@ tar -tf "$backup" &&
   2. **恢复数据库**：停止应用，将备份文件覆盖回 `./data/finance.db` 后重新启动。
   3. **表格导出备份**：可在「购物记录」「订阅管理」或「分类与设置」页面分别导出 UTF-8（含 BOM）格式的 CSV 文件，用 Excel 或 Numbers 打开。
 
+## 备份与恢复
+
+系统内置 SQLite 在线快照与全量 JSON 备份恢复功能，可在「分类与设置」（`/settings`）页面的「备份与恢复」区域直接操作。
+
+- **SQLite 在线快照**：
+  - 点击「立即备份」（`POST /api/backups`）或由服务端自动触发，通过 `better-sqlite3` 的在线备份 API（`db.backup`）生成带时间戳的一致性快照，存放在数据目录下的 `backups/` 子目录中（本机默认 `./data/backups/`）。
+  - 快照生成后会自动执行 `PRAGMA integrity_check` 并比对 `categories`、`purchases`、`subscriptions` 三张主要表的行数，确认无误后才会落盘。
+  - 在「已有快照」列表中可查看每份快照的时间、文件大小与校验状态，并点击下载（`GET /api/backups/<filename>`）。
+- **自动快照与保留策略**：
+  - 服务端启动后（`src/instrumentation.ts`，仅在 Node.js 运行时生效，不会在 `next build` 或测试环境触发）每 24 小时自动创建一次快照；若启动时距上次有效快照超过 24 小时（或尚无快照），会立即补做一次。
+  - 环境变量 `BACKUP_KEEP` 控制保留最近 N 份快照，默认 `14`。
+  - 环境变量 `BACKUP_ENABLED=false` 可关闭自动快照。
+- **Docker Compose 部署中的数据卷位置**：
+  - 容器内 `FINANCE_DB_PATH` 默认指向 `/app/data/finance.db`，因此自动与手动生成的快照均存放在命名数据卷 `finance-data` 下的 `/app/data/backups/` 目录中。容器重启或执行 `docker compose down`（不带 `-v`）后快照仍保存在数据卷内。
+  - 如需调整保留份数或关闭自动快照，可在 `docker-compose.yml` 的 `environment` 中配置 `BACKUP_KEEP` 或 `BACKUP_ENABLED`。
+- **JSON 全量导出与事务级恢复**：
+  - 点击「导出 JSON 全量数据」（`GET /api/export/json`）可导出带 `schemaVersion: 1` 的全量分类、购物记录和订阅数据。
+  - 「从 JSON 恢复」会先校验文件大小（最大 10 MB）、`schemaVersion` 与数据字段，并预览即将导入和将被替换的记录数（`POST /api/backups/restore/preview`）；若 `schemaVersion` 不匹配会直接拒绝导入。
+  - 用户确认后（`POST /api/backups/restore` 需显式携带 `confirm: true`），系统会先自动生成一份当前数据库的 SQLite 快照，再在单个事务内替换全部分类、购物与订阅数据并保持分类映射一致。
+
 ## License
 
 本项目采用 [MIT 许可证](./LICENSE)。

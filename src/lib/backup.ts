@@ -23,7 +23,15 @@ import {
   ensurePrivateDir,
   verifySqliteFileHeaderSync,
 } from "./fs-security";
-import { SECRET_SETTING_KEYS, getEffectiveNotifySettings } from "./notify/settings";
+import {
+  filterBackupSettingsForExport,
+  validateBackupSettingsForRestore,
+} from "./notify/backup-guard";
+import {
+  SECRET_SETTING_KEYS,
+  getEffectiveNotifySettings,
+  readStoredNotifySettings,
+} from "./notify/settings";
 import type { NotifyChannel } from "./notify/types";
 import {
   validateBudgetPayload,
@@ -1116,11 +1124,13 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
       })),
-      settings: settingRows.map((s) => ({
-        key: s.key,
-        value: s.value,
-        updatedAt: s.updatedAt,
-      })),
+      settings: filterBackupSettingsForExport(
+        settingRows.map((s) => ({
+          key: s.key,
+          value: s.value,
+          updatedAt: s.updatedAt,
+        })),
+      ),
       budgets: budgetRows.map((b) => ({
         id: b.id,
         budgetKey: b.budgetKey,
@@ -1161,6 +1171,21 @@ function parseOptionalTimestamp(raw: unknown, fallback: string, label: string): 
     return { ok: true, data: fallback };
   }
   return parseRequiredTimestamp(raw, label);
+}
+
+function tryReadCurrentNotifySettings() {
+  try {
+    const dbPath = getDbFilePath();
+    if (
+      !globalThis.__financeDb &&
+      !fs.existsSync(dbPath)
+    ) {
+      return undefined;
+    }
+    return readStoredNotifySettings();
+  } catch {
+    return undefined;
+  }
 }
 
 export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJsonBackup> {
@@ -1513,7 +1538,6 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
         error: `备份设置项数量超过上限（最多 ${BACKUP_TABLE_LIMITS.settings} 条）`,
       };
     }
-    const seenSettingKeys = new Set<string>();
     for (let i = 0; i < raw.data.settings.length; i += 1) {
       const item = raw.data.settings[i];
       if (!isPlainRecord(item)) {
@@ -1521,37 +1545,19 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       }
       const settingKeysCheck = assertAllowedKeys(item, BACKUP_SETTING_KEYS, `第 ${i + 1} 条设置项`);
       if (!settingKeysCheck.ok) return settingKeysCheck;
-      if (
-        typeof item.key !== "string" ||
-        !item.key.trim() ||
-        item.key.length > 256 ||
-        /[\r\n\0]/.test(item.key)
-      ) {
-        return { ok: false, error: `第 ${i + 1} 条设置项的 key 无效` };
-      }
-      const key = item.key.trim();
-      if (seenSettingKeys.has(key)) {
-        return { ok: false, error: `设置项 key=${key} 重复` };
-      }
-      seenSettingKeys.add(key);
-
-      if (typeof item.value !== "string" || item.value.length > 4096 || item.value.includes("\0")) {
-        return { ok: false, error: `设置项「${key}」的 value 无效` };
-      }
-      const updatedAt = parseOptionalTimestamp(item.updatedAt, nowIso, `设置项「${key}」`);
+      const updatedAt = parseOptionalTimestamp(item.updatedAt, nowIso, `设置项第 ${i + 1} 条`);
       if (!updatedAt.ok) return updatedAt;
-
-      // Encrypted credentials must never be imported from JSON backups.
-      if (SECRET_SETTING_KEYS.has(key)) {
-        continue;
-      }
-
-      validatedSettings.push({
-        key,
-        value: item.value,
-        updatedAt: updatedAt.data,
-      });
     }
+
+    const settingsGuard = validateBackupSettingsForRestore(raw.data.settings, {
+      nowIso,
+      env: process.env,
+      currentSettings: tryReadCurrentNotifySettings(),
+    });
+    if (!settingsGuard.ok) {
+      return settingsGuard;
+    }
+    validatedSettings.push(...settingsGuard.data);
   }
 
   const validatedBudgets: BackupBudgetRecord[] = [];
@@ -1712,6 +1718,15 @@ export async function restoreValidatedJsonBackup(
     const db = getDb();
     const sqlite = getSqlite();
 
+    const currentSettings = readStoredNotifySettings();
+    const settingsGuard = validateBackupSettingsForRestore(validated.settings, {
+      env: process.env,
+      currentSettings,
+    });
+    if (!settingsGuard.ok) {
+      throw new Error(settingsGuard.error);
+    }
+
     // Ensure pre-restore snapshot succeeds before mutating any data.
     const preRestore = await createSnapshotInternal({
       now: options?.now,
@@ -1811,7 +1826,7 @@ export async function restoreValidatedJsonBackup(
       if (validated.schemaVersion === 1) fillCharges(tx, getTodayDateString(), true);
       else insertChargeBatches(tx, validated.charges);
 
-      for (const item of validated.settings) {
+      for (const item of settingsGuard.data) {
         tx.insert(settings)
           .values({
             key: item.key,
@@ -1848,7 +1863,7 @@ export async function restoreValidatedJsonBackup(
           purchases: validated.purchases.length,
           subscriptions: validated.subscriptions.length,
         },
-        importedSettingsCount: validated.settings.length,
+        importedSettingsCount: settingsGuard.data.length,
         importedBudgetsCount: validated.budgets.length,
       };
     });
@@ -1864,7 +1879,7 @@ export async function restoreValidatedJsonBackup(
     }
 
     const notifyCredentialChannels: NotifyChannel[] = [];
-    if (validated.settings.length > 0) {
+    if (settingsGuard.data.length > 0) {
       const { settings: effectiveNotify, envOverrides } = getEffectiveNotifySettings();
       if (
         (effectiveNotify.ntfy.enabled || effectiveNotify.ntfy.topic.trim().length > 0) &&

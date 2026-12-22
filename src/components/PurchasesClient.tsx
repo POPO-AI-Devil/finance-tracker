@@ -22,6 +22,11 @@ import {
   parseYuanToCents,
 } from "@/lib/finance";
 import type { CategoryWithUsage, PurchaseItem } from "@/lib/queries";
+import {
+  buildPurchasesApiQuery,
+  createPurchaseFilterCoordinator,
+  type PurchaseFilterCoordinator,
+} from "@/lib/purchase-filter-request";
 import { CategoryBadge } from "./CategoryBadge";
 import { PaymentFields, ProviderFilter, emptyPayment, type PaymentForm } from "./PaymentFields";
 import { ConfirmModal } from "./ConfirmModal";
@@ -56,12 +61,40 @@ export function PurchasesClient({
   const [searchInput, setSearchInput] = useState<string>("");
   const [loadingList, setLoadingList] = useState<boolean>(false);
   const [listError, setListError] = useState<string | null>(null);
-  const lastFetchedFiltersRef = useRef({
-    month: "",
-    categoryId: "",
-    search: "",
-  });
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const coordinatorRef = useRef<PurchaseFilterCoordinator | null>(null);
+
+  function getCoordinator(): PurchaseFilterCoordinator {
+    if (!coordinatorRef.current) {
+      coordinatorRef.current = createPurchaseFilterCoordinator<PurchaseItem>({
+        initialFilters: { month: "", categoryId: "", search: "" },
+        debounceMs: 180,
+        fetchPurchases: async (nextFilters, signal) => {
+          const res = await fetch(buildPurchasesApiQuery(nextFilters), {
+            cache: "no-store",
+            signal,
+          });
+          if (!res.ok) {
+            throw new Error("获取购物记录失败");
+          }
+          if (signal.aborted) {
+            throw new DOMException("Aborted", "AbortError");
+          }
+          const data = (await res.json()) as { purchases: PurchaseItem[] };
+          return data.purchases;
+        },
+        onSuccess: (purchases) => {
+          setItems(purchases);
+        },
+        onError: (msg) => {
+          setListError(msg);
+        },
+        onLoadingChange: (loading) => {
+          setLoadingList(loading);
+        },
+      });
+    }
+    return coordinatorRef.current;
+  }
 
   const defaultCategoryId = categories[0]?.id ?? 1;
 
@@ -99,64 +132,26 @@ export function PurchasesClient({
     categoryId: string;
     search: string;
   }) {
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    setLoadingList(true);
-    setListError(null);
-    try {
-      const params = new URLSearchParams();
-      if (nextFilters.month) params.set("month", nextFilters.month);
-      if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
-      if (nextFilters.search.trim()) params.set("search", nextFilters.search.trim());
-      const qs = params.toString();
-      const res = await fetch(`/api/purchases${qs ? `?${qs}` : ""}`, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        throw new Error("获取购物记录失败");
-      }
-      const data = (await res.json()) as { purchases: PurchaseItem[] };
-      lastFetchedFiltersRef.current = nextFilters;
-      setItems(data.purchases);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
-      }
-      setListError(err instanceof Error ? err.message : "获取购物记录失败");
-    } finally {
-      if (abortControllerRef.current === controller) {
-        setLoadingList(false);
-      }
-    }
+    await getCoordinator().fetchNow(nextFilters);
   }
 
   // Skip initial SSR-hydrated render (even under Strict Mode double-mount);
-  // debounce search and abort stale requests when filters actually change.
+  // immediately abort stale requests on filter changes and verify request sequence.
   useEffect(() => {
-    const last = lastFetchedFiltersRef.current;
-    if (
-      last.month === monthFilter &&
-      last.categoryId === categoryFilter &&
-      last.search === searchInput
-    ) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      void fetchPurchases({
-        month: monthFilter,
-        categoryId: categoryFilter,
-        search: searchInput,
-      });
-    }, 180);
-    return () => clearTimeout(timer);
+    const coordinator = getCoordinator();
+    coordinator.schedule({
+      month: monthFilter,
+      categoryId: categoryFilter,
+      search: searchInput,
+    });
+    return () => {
+      coordinator.cancelPending();
+    };
   }, [monthFilter, categoryFilter, searchInput]);
 
   useEffect(() => {
     return () => {
-      abortControllerRef.current?.abort();
+      coordinatorRef.current?.dispose();
     };
   }, []);
 

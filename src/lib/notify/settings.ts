@@ -45,6 +45,12 @@ export const SETTING_KEYS = {
   emailTo: "notify.email.to",
 } as const;
 
+export const SECRET_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
+  SETTING_KEYS.ntfyToken,
+  SETTING_KEYS.telegramBotToken,
+  SETTING_KEYS.emailPassword,
+]);
+
 const ALL_SETTING_KEYS = Object.values(SETTING_KEYS);
 
 function isPlainRecord(raw: unknown): raw is Record<string, unknown> {

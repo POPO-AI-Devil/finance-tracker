@@ -3,15 +3,19 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listBackupsApi, POST as createBackupApi } from "@/app/api/backups/route";
 import { GET as downloadBackupApi } from "@/app/api/backups/[filename]/route";
 import { POST as previewRestoreApi } from "@/app/api/backups/restore/preview/route";
 import { POST as restoreBackupApi } from "@/app/api/backups/restore/route";
 import { GET as exportJsonApi } from "@/app/api/export/json/route";
+import { NotifySettingsSection } from "@/components/NotifySettingsSection";
 import { getDb, getSqlite } from "@/db";
-import { categories, purchases, subscriptions } from "@/db/schema";
+import { categories, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
+import { getPublicNotifySettings, updateNotifySettings } from "./notify/settings";
 import {
   AUTO_BACKUP_INTERVAL_MS,
   BACKUP_LOCK_FILENAME,
@@ -1085,4 +1089,134 @@ it("honors configured JSON limits in export, preview and restore", async () => {
     }));
     expect(response.status).toBe(413);
   }
+});
+
+it("exports non-sensitive settings in JSON v2, excludes credentials and notification_log, and prompts re-entry on restore", async () => {
+  const db = getDb();
+  expect(updateNotifySettings({
+    rules: { leadDays: "7,3,1", trialEnabled: false, sendTime: "08:30" },
+    ntfy: { enabled: true, serverUrl: "https://ntfy.example.org", topic: "my-topic", token: "ntfy-secret" },
+    telegram: { enabled: true, botToken: "123:tg-secret", chatId: "-1001" },
+    email: {
+      enabled: true,
+      host: "smtp.example.org",
+      port: 465,
+      user: "mailer",
+      password: "mail-secret",
+      from: "from@example.org",
+      to: "to@example.org",
+    },
+  }).ok).toBe(true);
+
+  db.insert(notificationLog).values({
+    subscriptionId: null,
+    subscriptionName: "历史测试",
+    eventType: "test",
+    dueDate: "2026-12-22",
+    leadDays: 0,
+    channel: "ntfy",
+    status: "sent",
+    errorMessage: "",
+    sentAt: "2026-12-22T01:00:00.000Z",
+  }).run();
+
+  const exportRes = await exportJsonApi();
+  expect(exportRes.status).toBe(200);
+  const exportedText = await exportRes.text();
+  const exportedJson = JSON.parse(exportedText);
+
+  expect(exportedJson.schemaVersion).toBe(2);
+  expect(exportedJson.data.notificationLog).toBeUndefined();
+  expect(exportedJson.data.notification_log).toBeUndefined();
+  expect(exportedText).not.toContain("ntfy-secret");
+  expect(exportedText).not.toContain("123:tg-secret");
+  expect(exportedText).not.toContain("mail-secret");
+  expect(exportedText).not.toContain("notify.ntfy.token");
+  expect(exportedText).not.toContain("notify.telegram.botToken");
+  expect(exportedText).not.toContain("notify.email.password");
+  expect(exportedText).not.toContain("历史测试");
+
+  const exportedKeys = exportedJson.data.settings.map((s: { key: string }) => s.key);
+  expect(exportedKeys).toContain("notify.leadDays");
+  expect(exportedKeys).toContain("notify.ntfy.topic");
+  expect(exportedKeys).toContain("notify.telegram.chatId");
+  expect(exportedKeys).toContain("notify.email.host");
+
+  // Also ensure manually injected secret keys in an imported backup are ignored and never persisted
+  const tamperedBackup = structuredClone(exportedJson);
+  tamperedBackup.data.settings.push({
+    key: "notify.ntfy.token",
+    value: "injected-secret",
+    updatedAt: "2026-12-22T01:00:00.000Z",
+  });
+
+  // Wipe settings & logs before restoring
+  db.delete(settings).run();
+  db.delete(notificationLog).run();
+
+  const previewRes = await previewRestoreApi(
+    new Request("http://localhost/api/backups/restore/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ backup: tamperedBackup }),
+    }),
+  );
+  expect(previewRes.status).toBe(200);
+  const previewBody = await previewRes.json();
+  expect(previewBody.willImport.settings).toBe(exportedJson.data.settings.length);
+
+  const restoreRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: tamperedBackup }),
+    }),
+  );
+  expect(restoreRes.status).toBe(200);
+  const restoreBody = await restoreRes.json();
+  expect(restoreBody.importedSettingsCount).toBe(exportedJson.data.settings.length);
+  expect(restoreBody.notifyCredentialChannels).toEqual(["ntfy", "telegram", "email"]);
+
+  const restoredSettings = getPublicNotifySettings();
+  expect(restoredSettings).toMatchObject({
+    rules: { leadDays: [7, 3, 1], trialEnabled: false, sendTime: "08:30" },
+    ntfy: {
+      enabled: true,
+      serverUrl: "https://ntfy.example.org",
+      topic: "my-topic",
+      tokenConfigured: false,
+      tokenUnreadable: false,
+      tokenDisplay: "未设置",
+    },
+    telegram: {
+      enabled: true,
+      botTokenConfigured: false,
+      botTokenUnreadable: false,
+      botTokenDisplay: "未设置",
+      chatId: "-1001",
+    },
+    email: {
+      enabled: true,
+      host: "smtp.example.org",
+      port: 465,
+      user: "mailer",
+      passwordConfigured: false,
+      passwordUnreadable: false,
+      passwordDisplay: "未设置",
+      from: "from@example.org",
+      to: "to@example.org",
+    },
+  });
+  expect(db.select().from(notificationLog).all()).toEqual([]);
+
+  const html = renderToStaticMarkup(
+    createElement(NotifySettingsSection, {
+      initialState: { settings: restoredSettings, logs: [] },
+      restoredCredentialChannels: restoreBody.notifyCredentialChannels,
+    }),
+  );
+  expect(html).toContain("请重新填写以下凭据");
+  expect(html).toContain("ntfy（Token，如有）");
+  expect(html).toContain("Telegram Bot（Bot Token）");
+  expect(html).toContain("邮件（SMTP 密码）");
 });

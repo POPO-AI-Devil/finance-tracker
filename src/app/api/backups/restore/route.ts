@@ -53,6 +53,8 @@ export async function POST(request: Request) {
       preRestoreSnapshot: toPublicSnapshotInfo(result.preRestoreSnapshot),
       imported: result.imported,
       replaced: result.replaced,
+      importedSettingsCount: result.importedSettingsCount,
+      notifyCredentialChannels: result.notifyCredentialChannels,
     });
   } catch (err) {
     if (err instanceof BackupLockBusyError) {

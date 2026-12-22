@@ -2,11 +2,21 @@ import { fillCharges, insertChargeBatches, syncCharges } from "@/db/charges";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { asc, sql } from "drizzle-orm";
+import { asc, notInArray, sql } from "drizzle-orm";
 import { getDb, getDbFilePath, getSqlite, runMigrations } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
-import { categories, purchases, subscriptions, charges, type Charge } from "@/db/schema";
+import {
+  categories,
+  charges,
+  notificationLog,
+  purchases,
+  settings,
+  subscriptions,
+  type Charge,
+} from "@/db/schema";
 import { missingChargeDates, getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { SECRET_SETTING_KEYS, getEffectiveNotifySettings } from "./notify/settings";
+import type { NotifyChannel } from "./notify/types";
 import {
   validatePayment,
   validateCategoryPayload,
@@ -143,6 +153,12 @@ export interface BackupSubscriptionRecord {
   updatedAt: string;
 }
 
+export interface BackupSettingRecord {
+  key: string;
+  value: string;
+  updatedAt: string;
+}
+
 export interface JsonBackupPayload {
   schemaVersion: number;
   app: string;
@@ -152,6 +168,7 @@ export interface JsonBackupPayload {
     purchases: Array<BackupPurchaseRecord & { id: number; categoryName: string }>;
     charges: Charge[];
     subscriptions: Array<BackupSubscriptionRecord & { id: number; categoryName: string }>;
+    settings: BackupSettingRecord[];
   };
 }
 
@@ -162,20 +179,23 @@ export interface ValidatedJsonBackup {
   purchases: BackupPurchaseRecord[];
   subscriptions: BackupSubscriptionRecord[];
   charges: Charge[];
+  settings: BackupSettingRecord[];
 }
 
 export interface JsonRestorePreview {
   valid: true;
   schemaVersion: number;
   exportedAt: string;
-  willImport: TableRowCounts & { charges: number };
-  currentCounts: TableRowCounts & { charges: number };
+  willImport: TableRowCounts & { charges: number; settings: number };
+  currentCounts: TableRowCounts & { charges: number; settings: number };
 }
 
 export interface JsonRestoreResult {
   preRestoreSnapshot: SnapshotInfo;
   imported: TableRowCounts;
   replaced: TableRowCounts;
+  importedSettingsCount: number;
+  notifyCredentialChannels: NotifyChannel[];
 }
 
 declare global {
@@ -684,6 +704,8 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
       getDb().select().from(charges).limit(1).all();
       getDb().select().from(purchases).limit(1).all();
       getDb().select().from(categories).limit(1).all();
+      getDb().select().from(settings).limit(1).all();
+      getDb().select().from(notificationLog).limit(1).all();
       return { preRestoreSnapshot: snapshot, imported: readTableRowCounts(sqlite) };
     } catch (error) {
       try {
@@ -784,6 +806,12 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
 
   const purchaseRows = db.select().from(purchases).orderBy(asc(purchases.id)).all();
   const subscriptionRows = db.select().from(subscriptions).orderBy(asc(subscriptions.id)).all();
+  const settingRows = db
+    .select()
+    .from(settings)
+    .where(notInArray(settings.key, Array.from(SECRET_SETTING_KEYS)))
+    .orderBy(asc(settings.key))
+    .all();
 
   return {
     schemaVersion: JSON_BACKUP_SCHEMA_VERSION,
@@ -836,6 +864,11 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         categoryName: categoryNameById.get(s.categoryId) ?? "",
         note: s.note,
         createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      })),
+      settings: settingRows.map((s) => ({
+        key: s.key,
+        value: s.value,
         updatedAt: s.updatedAt,
       })),
     },
@@ -1117,6 +1150,50 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       currency, amountCents, originalAmountCents });
   }
 
+  const validatedSettings: BackupSettingRecord[] = [];
+  if (raw.data.settings !== undefined) {
+    if (!Array.isArray(raw.data.settings)) {
+      return { ok: false, error: "备份 settings 字段必须为数组" };
+    }
+    const seenSettingKeys = new Set<string>();
+    for (let i = 0; i < raw.data.settings.length; i += 1) {
+      const item = raw.data.settings[i];
+      if (!isPlainRecord(item)) {
+        return { ok: false, error: `第 ${i + 1} 条设置项格式无效` };
+      }
+      if (
+        typeof item.key !== "string" ||
+        !item.key.trim() ||
+        item.key.length > 256 ||
+        /[\r\n\0]/.test(item.key)
+      ) {
+        return { ok: false, error: `第 ${i + 1} 条设置项的 key 无效` };
+      }
+      const key = item.key.trim();
+      if (seenSettingKeys.has(key)) {
+        return { ok: false, error: `设置项 key=${key} 重复` };
+      }
+      seenSettingKeys.add(key);
+
+      if (typeof item.value !== "string" || item.value.length > 4096 || item.value.includes("\0")) {
+        return { ok: false, error: `设置项「${key}」的 value 无效` };
+      }
+      const updatedAt = parseOptionalTimestamp(item.updatedAt, nowIso, `设置项「${key}」`);
+      if (!updatedAt.ok) return updatedAt;
+
+      // Encrypted credentials must never be imported from JSON backups.
+      if (SECRET_SETTING_KEYS.has(key)) {
+        continue;
+      }
+
+      validatedSettings.push({
+        key,
+        value: item.value,
+        updatedAt: updatedAt.data,
+      });
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -1126,6 +1203,7 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       purchases: validatedPurchases,
       subscriptions: validatedSubscriptions,
       charges: validatedCharges,
+      settings: validatedSettings,
     },
   };
 }
@@ -1153,8 +1231,13 @@ export function previewJsonRestore(raw: unknown): ValidationResult<JsonRestorePr
           ? validated.data.subscriptions.reduce((sum, sub) => sum +
             missingChargeDates({ ...sub, generatedThrough: "" }, getTodayDateString()).length, 0)
           : validated.data.charges.length,
+        settings: validated.data.settings.length,
       },
-      currentCounts: { ...currentCounts, charges: Number(sqlite.prepare("SELECT count(*) FROM subscription_charges").pluck().get()) },
+      currentCounts: {
+        ...currentCounts,
+        charges: Number(sqlite.prepare("SELECT count(*) FROM subscription_charges").pluck().get()),
+        settings: Number(sqlite.prepare("SELECT count(*) FROM settings").pluck().get()),
+      },
     },
   };
 }
@@ -1188,6 +1271,8 @@ export async function restoreValidatedJsonBackup(
         subscriptions: Number(oldSubCount),
       };
 
+      tx.delete(notificationLog).run();
+      tx.delete(settings).run();
       tx.delete(subscriptions).run();
       tx.delete(purchases).run();
       tx.delete(categories).run();
@@ -1267,6 +1352,16 @@ export async function restoreValidatedJsonBackup(
       if (validated.schemaVersion === 1) fillCharges(tx, getTodayDateString(), true);
       else insertChargeBatches(tx, validated.charges);
 
+      for (const item of validated.settings) {
+        tx.insert(settings)
+          .values({
+            key: item.key,
+            value: item.value,
+            updatedAt: item.updatedAt,
+          })
+          .run();
+      }
+
       return {
         replaced,
         imported: {
@@ -1274,6 +1369,7 @@ export async function restoreValidatedJsonBackup(
           purchases: validated.purchases.length,
           subscriptions: validated.subscriptions.length,
         },
+        importedSettingsCount: validated.settings.length,
       };
     });
 
@@ -1287,10 +1383,40 @@ export async function restoreValidatedJsonBackup(
       throw new Error("恢复后的表行数校验不一致");
     }
 
+    const notifyCredentialChannels: NotifyChannel[] = [];
+    if (validated.settings.length > 0) {
+      const { settings: effectiveNotify, envOverrides } = getEffectiveNotifySettings();
+      if (
+        (effectiveNotify.ntfy.enabled || effectiveNotify.ntfy.topic.trim().length > 0) &&
+        !effectiveNotify.ntfy.token.trim() &&
+        !envOverrides.ntfyToken
+      ) {
+        notifyCredentialChannels.push("ntfy");
+      }
+      if (
+        (effectiveNotify.telegram.enabled || effectiveNotify.telegram.chatId.trim().length > 0) &&
+        !effectiveNotify.telegram.botToken.trim() &&
+        !envOverrides.telegramBotToken
+      ) {
+        notifyCredentialChannels.push("telegram");
+      }
+      if (
+        (effectiveNotify.email.enabled ||
+          effectiveNotify.email.host.trim().length > 0 ||
+          effectiveNotify.email.user.trim().length > 0) &&
+        !effectiveNotify.email.password.trim() &&
+        !envOverrides.emailPassword
+      ) {
+        notifyCredentialChannels.push("email");
+      }
+    }
+
     return {
       preRestoreSnapshot: preRestore.snapshot,
       imported: result.imported,
       replaced: result.replaced,
+      importedSettingsCount: result.importedSettingsCount,
+      notifyCredentialChannels,
     };
   });
 }

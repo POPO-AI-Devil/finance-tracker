@@ -1,0 +1,17 @@
+**/node_modules
+**/.next
+**/data
+**/.git
+**/.env*
+**/*.db
+**/*.db-*
+**/*.db.bak
+**/*.sqlite*
+**/*.csv
+**/*.log
+**/*.tsbuildinfo
+coverage
+build
+out
+next-env.d.ts
+.DS_Store

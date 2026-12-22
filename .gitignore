@@ -11,3 +11,8 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+/data/
+*.csv
+*.db.bak
+*.sqlite*

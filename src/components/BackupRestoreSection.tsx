@@ -353,6 +353,7 @@ export function BackupRestoreSection({
                 {restorePreview.willImport.purchases} 笔购物记录 ·{" "}
                 {restorePreview.willImport.subscriptions} 项订阅 · {restorePreview.willImport.charges} 笔扣款
                 {restorePreview.willImport.settings > 0 ? ` · ${restorePreview.willImport.settings} 项设置` : ""}
+                {restorePreview.willImport.budgets > 0 ? ` · ${restorePreview.willImport.budgets} 条预算` : ""}
               </div>
             </div>
             <div className="rounded-lg bg-white border border-slate-200 p-3 space-y-1">
@@ -362,6 +363,7 @@ export function BackupRestoreSection({
                 {restorePreview.currentCounts.purchases} 笔购物记录 ·{" "}
                 {restorePreview.currentCounts.subscriptions} 项订阅 · {restorePreview.currentCounts.charges} 笔扣款
                 {restorePreview.currentCounts.settings > 0 ? ` · ${restorePreview.currentCounts.settings} 项设置` : ""}
+                {restorePreview.currentCounts.budgets > 0 ? ` · ${restorePreview.currentCounts.budgets} 条预算` : ""}
               </div>
             </div>
           </div>

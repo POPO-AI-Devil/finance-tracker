@@ -6,6 +6,7 @@ import { asc, notInArray, sql } from "drizzle-orm";
 import { getDb, getDbFilePath, getSqlite, runMigrations } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import {
+  budgets,
   categories,
   charges,
   notificationLog,
@@ -14,10 +15,12 @@ import {
   subscriptions,
   type Charge,
 } from "@/db/schema";
+import { budgetKeyFor } from "./budgets";
 import { missingChargeDates, getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
 import { SECRET_SETTING_KEYS, getEffectiveNotifySettings } from "./notify/settings";
 import type { NotifyChannel } from "./notify/types";
 import {
+  validateBudgetPayload,
   validatePayment,
   validateCategoryPayload,
   validatePurchasePayload,
@@ -159,6 +162,17 @@ export interface BackupSettingRecord {
   updatedAt: string;
 }
 
+export interface BackupBudgetRecord {
+  id?: number;
+  budgetKey?: string;
+  categoryId: number | null;
+  categoryName?: string;
+  month: string | null;
+  amountCents: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface JsonBackupPayload {
   schemaVersion: number;
   app: string;
@@ -169,6 +183,7 @@ export interface JsonBackupPayload {
     charges: Charge[];
     subscriptions: Array<BackupSubscriptionRecord & { id: number; categoryName: string }>;
     settings: BackupSettingRecord[];
+    budgets: Array<BackupBudgetRecord & { id: number; budgetKey: string; categoryName: string }>;
   };
 }
 
@@ -180,14 +195,15 @@ export interface ValidatedJsonBackup {
   subscriptions: BackupSubscriptionRecord[];
   charges: Charge[];
   settings: BackupSettingRecord[];
+  budgets: BackupBudgetRecord[];
 }
 
 export interface JsonRestorePreview {
   valid: true;
   schemaVersion: number;
   exportedAt: string;
-  willImport: TableRowCounts & { charges: number; settings: number };
-  currentCounts: TableRowCounts & { charges: number; settings: number };
+  willImport: TableRowCounts & { charges: number; settings: number; budgets: number };
+  currentCounts: TableRowCounts & { charges: number; settings: number; budgets: number };
 }
 
 export interface JsonRestoreResult {
@@ -195,6 +211,7 @@ export interface JsonRestoreResult {
   imported: TableRowCounts;
   replaced: TableRowCounts;
   importedSettingsCount: number;
+  importedBudgetsCount: number;
   notifyCredentialChannels: NotifyChannel[];
 }
 
@@ -706,6 +723,7 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
       getDb().select().from(categories).limit(1).all();
       getDb().select().from(settings).limit(1).all();
       getDb().select().from(notificationLog).limit(1).all();
+      getDb().select().from(budgets).limit(1).all();
       return { preRestoreSnapshot: snapshot, imported: readTableRowCounts(sqlite) };
     } catch (error) {
       try {
@@ -812,6 +830,7 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
     .where(notInArray(settings.key, Array.from(SECRET_SETTING_KEYS)))
     .orderBy(asc(settings.key))
     .all();
+  const budgetRows = db.select().from(budgets).orderBy(asc(budgets.id)).all();
 
   return {
     schemaVersion: JSON_BACKUP_SCHEMA_VERSION,
@@ -870,6 +889,16 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         key: s.key,
         value: s.value,
         updatedAt: s.updatedAt,
+      })),
+      budgets: budgetRows.map((b) => ({
+        id: b.id,
+        budgetKey: b.budgetKey,
+        categoryId: b.categoryId,
+        categoryName: b.categoryId !== null ? (categoryNameById.get(b.categoryId) ?? "") : "",
+        month: b.month,
+        amountCents: b.amountCents,
+        createdAt: b.createdAt,
+        updatedAt: b.updatedAt,
       })),
     },
   };
@@ -1194,6 +1223,86 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     }
   }
 
+  const validatedBudgets: BackupBudgetRecord[] = [];
+  if (raw.data.budgets !== undefined) {
+    if (!Array.isArray(raw.data.budgets)) {
+      return { ok: false, error: "备份 budgets 字段必须为数组" };
+    }
+    const budgetIds = new Set<number>();
+    const seenBudgetKeys = new Set<string>();
+    for (let i = 0; i < raw.data.budgets.length; i += 1) {
+      const item = raw.data.budgets[i];
+      if (!isPlainRecord(item)) {
+        return { ok: false, error: `第 ${i + 1} 条预算记录格式无效` };
+      }
+
+      const idRes = parseOptionalPositiveId(item.id, `第 ${i + 1} 条预算记录`);
+      if (!idRes.ok) return idRes;
+      if (idRes.data !== undefined) {
+        if (budgetIds.has(idRes.data)) {
+          return { ok: false, error: `预算记录 id=${idRes.data} 重复` };
+        }
+        budgetIds.add(idRes.data);
+      }
+
+      const parsedBudget = validateBudgetPayload(item);
+      if (!parsedBudget.ok) {
+        return { ok: false, error: `第 ${i + 1} 条预算记录无效：${parsedBudget.error}` };
+      }
+
+      let expectedCategoryName = "";
+      if (parsedBudget.data.categoryId !== null) {
+        const cat = categoryById.get(parsedBudget.data.categoryId);
+        if (!cat) {
+          return {
+            ok: false,
+            error: `第 ${i + 1} 条预算记录引用的分类 ID ${parsedBudget.data.categoryId} 不存在于备份分类列表中`,
+          };
+        }
+        expectedCategoryName = cat.name;
+      }
+
+      if (
+        typeof item.categoryName === "string" &&
+        item.categoryName.trim() &&
+        item.categoryName.trim() !== expectedCategoryName
+      ) {
+        return {
+          ok: false,
+          error: `第 ${i + 1} 条预算记录的分类名称（${item.categoryName}）与分类 ID 不一致`,
+        };
+      }
+
+      const canonicalKey = budgetKeyFor(parsedBudget.data.categoryId, parsedBudget.data.month);
+      if (
+        item.budgetKey !== undefined &&
+        (typeof item.budgetKey !== "string" || item.budgetKey !== canonicalKey)
+      ) {
+        return { ok: false, error: `第 ${i + 1} 条预算记录的 budgetKey 无效` };
+      }
+      if (seenBudgetKeys.has(canonicalKey)) {
+        return { ok: false, error: `预算记录 ${canonicalKey} 重复` };
+      }
+      seenBudgetKeys.add(canonicalKey);
+
+      const createdAt = parseOptionalTimestamp(item.createdAt, nowIso, `第 ${i + 1} 条预算记录`);
+      if (!createdAt.ok) return createdAt;
+      const updatedAt = parseOptionalTimestamp(item.updatedAt, createdAt.data, `第 ${i + 1} 条预算记录`);
+      if (!updatedAt.ok) return updatedAt;
+
+      validatedBudgets.push({
+        id: idRes.data,
+        budgetKey: canonicalKey,
+        categoryId: parsedBudget.data.categoryId,
+        categoryName: expectedCategoryName,
+        month: parsedBudget.data.month,
+        amountCents: parsedBudget.data.amountCents,
+        createdAt: createdAt.data,
+        updatedAt: updatedAt.data,
+      });
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -1204,6 +1313,7 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       subscriptions: validatedSubscriptions,
       charges: validatedCharges,
       settings: validatedSettings,
+      budgets: validatedBudgets,
     },
   };
 }
@@ -1232,11 +1342,13 @@ export function previewJsonRestore(raw: unknown): ValidationResult<JsonRestorePr
             missingChargeDates({ ...sub, generatedThrough: "" }, getTodayDateString()).length, 0)
           : validated.data.charges.length,
         settings: validated.data.settings.length,
+        budgets: validated.data.budgets.length,
       },
       currentCounts: {
         ...currentCounts,
         charges: Number(sqlite.prepare("SELECT count(*) FROM subscription_charges").pluck().get()),
         settings: Number(sqlite.prepare("SELECT count(*) FROM settings").pluck().get()),
+        budgets: Number(sqlite.prepare("SELECT count(*) FROM budgets").pluck().get()),
       },
     },
   };
@@ -1273,6 +1385,7 @@ export async function restoreValidatedJsonBackup(
 
       tx.delete(notificationLog).run();
       tx.delete(settings).run();
+      tx.delete(budgets).run();
       tx.delete(subscriptions).run();
       tx.delete(purchases).run();
       tx.delete(categories).run();
@@ -1362,6 +1475,26 @@ export async function restoreValidatedJsonBackup(
           .run();
       }
 
+      for (const item of validated.budgets) {
+        const mappedCategoryId =
+          item.categoryId === null ? null : categoryIdMap.get(item.categoryId);
+        if (item.categoryId !== null && mappedCategoryId === undefined) {
+          throw new Error(`无法映射预算记录的分类 ID ${item.categoryId}`);
+        }
+        const resolvedCatId = mappedCategoryId ?? null;
+        tx.insert(budgets)
+          .values({
+            ...(item.id !== undefined ? { id: item.id } : {}),
+            budgetKey: budgetKeyFor(resolvedCatId, item.month),
+            categoryId: resolvedCatId,
+            month: item.month,
+            amountCents: item.amountCents,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          })
+          .run();
+      }
+
       return {
         replaced,
         imported: {
@@ -1370,6 +1503,7 @@ export async function restoreValidatedJsonBackup(
           subscriptions: validated.subscriptions.length,
         },
         importedSettingsCount: validated.settings.length,
+        importedBudgetsCount: validated.budgets.length,
       };
     });
 
@@ -1416,6 +1550,7 @@ export async function restoreValidatedJsonBackup(
       imported: result.imported,
       replaced: result.replaced,
       importedSettingsCount: result.importedSettingsCount,
+      importedBudgetsCount: result.importedBudgetsCount,
       notifyCredentialChannels,
     };
   });

@@ -90,3 +90,14 @@ it("locks in the old price before editing and never bills a cancellation gap", a
   backup.data.charges.push(backup.data.charges[0]);
   expect(validateJsonBackup(backup).ok).toBe(false);
 });
+
+it("retains a manual 31st anchor across a short month and price-only form submission", async () => {
+  const { id } = insertSubscription();
+  await patch(changeSubscription, id, { billingCycle: "monthly", nextBillingDate: "2027-01-31" });
+  vi.setSystemTime(new Date(2027, 1, 2, 12));
+  expect(listSubscriptions().items[0].nextBillingDate).toBe("2027-02-28");
+  await patch(changeSubscription, id, { amountCents: 901, nextBillingDate: "2027-02-28" });
+  await patch(changeSubscription, id, { note: "unchanged schedule" });
+  vi.setSystemTime(new Date(2027, 2, 1, 12));
+  expect(listSubscriptions().items[0].nextBillingDate).toBe("2027-03-31");
+});

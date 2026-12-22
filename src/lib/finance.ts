@@ -118,6 +118,7 @@ export interface SubscriptionSummaryInput {
   amountCents: number;
   billingCycle: BillingCycle;
   intervalMonths?: number;
+  billingAnchor?: string | null;
   startDate: string; // YYYY-MM-DD
   nextBillingDate: string; // YYYY-MM-DD
   status: SubscriptionStatus;
@@ -342,9 +343,10 @@ export function calculateNextBillingDate(
 }
 
 type Schedule = Pick<SubscriptionSummaryInput, "startDate" | "nextBillingDate" | "billingCycle" |
-  "status" | "autoRenew" | "trialEndDate" | "intervalMonths">;
+  "status" | "autoRenew" | "trialEndDate" | "intervalMonths" | "billingAnchor">;
 
-function scheduleAnchor(sub: Schedule) {
+export function scheduleAnchor(sub: Schedule) {
+  if (sub.billingAnchor) return sub.billingAnchor;
   const aligned = calculateNextBillingDate(sub.startDate, sub.billingCycle, sub.nextBillingDate, sub.intervalMonths);
   return sub.autoRenew === false || aligned === sub.nextBillingDate ? sub.startDate : sub.nextBillingDate;
 }
@@ -379,7 +381,7 @@ export function missingChargeDates(
     // The old schema has no cancellation timestamp. Use the last edit as an upper bound.
     const edited = getTodayDateString(new Date(sub.updatedAt));
     const end = sub.status === "cancelled" && edited < today ? edited : today;
-    return dueDates({ ...sub, status: "active", nextBillingDate: sub.autoRenew === false
+    return dueDates({ ...sub, billingAnchor: sub.startDate, status: "active", nextBillingDate: sub.autoRenew === false
       ? sub.nextBillingDate : sub.startDate }, sub.startDate, end);
   }
   let from = sub.generatedThrough ? addDays(sub.generatedThrough, 1) : sub.startDate;

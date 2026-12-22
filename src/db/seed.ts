@@ -63,6 +63,8 @@ function main() {
   const currentMonth = getCurrentYearMonth();
 
   const demoPurchases = [
+    { name: "API 额度充值", amountCents: 7200, originalAmountCents: 1000, currency: "USD", provider: "OpenAI", paymentMethod: "信用卡", category: "AI 服务", monthOffset: 0, day: 1, channel: "官网/App", note: "" },
+    { name: "对象存储流量包", amountCents: 3500, provider: "阿里云", paymentMethod: "支付宝", category: "云服务", monthOffset: 0, day: 1, channel: "官网/App", note: "" },
     // Current month (0)
     { name: "精品手冲咖啡豆 250g", amountCents: 6800, category: "餐饮", monthOffset: 0, day: 2, channel: "淘宝", note: "耶加雪菲日晒" },
     { name: "机械键盘 PBT 键帽", amountCents: 18900, category: "数码", monthOffset: 0, day: 5, channel: "京东", note: "更换办公键盘手感" },
@@ -113,6 +115,10 @@ function main() {
     .values(
       demoPurchases.map((item) => ({
         name: item.name,
+        originalAmountCents: item.originalAmountCents ?? item.amountCents,
+        provider: item.provider ?? "",
+        paymentMethod: item.paymentMethod ?? "",
+        currency: item.currency ?? "CNY",
         amountCents: item.amountCents,
         categoryId: catId(item.category),
         purchaseDate: dateInOffsetMonth(currentMonth, item.monthOffset, item.day, today),
@@ -136,12 +142,27 @@ function main() {
 
   const demoSubscriptions = [
     {
+      name: "GitHub Pro",
+      provider: "GitHub",
+      currency: "USD",
+      originalAmountCents: 400,
+      amountCents: 2900,
+      paymentMethod: "PayPal",
+      billingCycle: "monthly" as const,
+      startDate: today,
+      trialEndDate: dueIn5Days,
+      status: "active" as const,
+      category: "软件工具",
+      note: "",
+    },
+    {
       name: "iCloud+ 200GB 云存储",
+      provider: "Apple",
       amountCents: 2100,
       billingCycle: "monthly" as const,
       startDate: startForDue2,
       status: "active" as const,
-      category: "数码",
+      category: "云服务",
       note: "照片与设备自动备份",
     },
     {
@@ -159,7 +180,11 @@ function main() {
       billingCycle: "monthly" as const,
       startDate: startMonthlyPast,
       status: "active" as const,
-      category: "数码",
+      category: "AI 服务",
+      provider: "OpenAI",
+      currency: "USD",
+      originalAmountCents: 2000,
+      paymentMethod: "信用卡",
       note: "工作学习辅助",
     },
     {
@@ -177,7 +202,9 @@ function main() {
       billingCycle: "yearly" as const,
       startDate: startYearlyHalfYear,
       status: "active" as const,
-      category: "数码",
+      category: "云服务",
+      provider: "阿里云",
+      autoRenew: false,
       note: "年付服务器续费",
     },
     {
@@ -195,10 +222,16 @@ function main() {
     .values(
       demoSubscriptions.map((sub) => ({
         name: sub.name,
+        provider: sub.provider ?? "",
+        currency: sub.currency ?? "CNY",
+        originalAmountCents: sub.originalAmountCents ?? sub.amountCents,
+        paymentMethod: sub.paymentMethod ?? "",
+        autoRenew: sub.autoRenew ?? true,
+        trialEndDate: sub.trialEndDate ?? null,
         amountCents: sub.amountCents,
         billingCycle: sub.billingCycle,
         startDate: sub.startDate,
-        nextBillingDate: calculateNextBillingDate(sub.startDate, sub.billingCycle, today),
+        nextBillingDate: sub.trialEndDate ? addDays(sub.trialEndDate, 1) : calculateNextBillingDate(sub.startDate, sub.billingCycle, today),
         status: sub.status,
         categoryId: catId(sub.category),
         note: sub.note,

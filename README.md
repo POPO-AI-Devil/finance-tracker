@@ -121,3 +121,7 @@ tar -tf "$backup" &&
      ```
   2. **恢复数据库**：停止应用，将备份文件覆盖回 `./data/finance.db` 后重新启动。
   3. **表格导出备份**：可在「购物记录」「订阅管理」或「分类与设置」页面分别导出 UTF-8（含 BOM）格式的 CSV 文件，用 Excel 或 Numbers 打开。
+
+## License
+
+本项目采用 [MIT 许可证](./LICENSE)。

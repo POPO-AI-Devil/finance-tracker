@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   LayoutDashboard,
   CalendarDays,
   Repeat,
@@ -13,6 +14,7 @@ import {
 
 const NAV_ITEMS = [
   { href: "/", label: "统计看板", icon: LayoutDashboard },
+  { href: "/annual", label: "年度汇总", icon: BarChart3 },
   { href: "/purchases", label: "购物记录", icon: ShoppingBag },
   { href: "/subscriptions", label: "订阅管理", icon: Repeat },
   { href: "/calendar", label: "续费日历", icon: CalendarDays },

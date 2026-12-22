@@ -440,4 +440,136 @@ describe("CSV import preview, validation, category resolution, duplicates, and t
     expect(formatPurchasesCsv([])).toBeTruthy();
     expect(formatSubscriptionsCsv([])).toBeTruthy();
   });
+
+  it("maps weekly, quarterly, custom intervalMonths, and billingAnchor accurately from exported subscriptions CSV", async () => {
+    const db = getDb();
+    const allCats = db.select().from(categories).all();
+    const catId = allCats[0]!.id;
+    const now = new Date().toISOString();
+
+    db.insert(subscriptions)
+      .values([
+        {
+          name: "周付会员",
+          amountCents: 1500,
+          originalAmountCents: 1500,
+          currency: "CNY",
+          billingCycle: "weekly",
+          intervalMonths: 1,
+          startDate: "2026-12-01",
+          nextBillingDate: "2026-12-29",
+          billingAnchor: "2026-12-01",
+          autoRenew: true,
+          status: "active",
+          categoryId: catId,
+          note: "",
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          name: "季付云盘",
+          amountCents: 6000,
+          originalAmountCents: 6000,
+          currency: "CNY",
+          billingCycle: "quarterly",
+          intervalMonths: 1,
+          startDate: "2026-01-31",
+          nextBillingDate: "2027-01-31",
+          billingAnchor: "2026-01-31",
+          autoRenew: true,
+          status: "active",
+          categoryId: catId,
+          note: "",
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          name: "每4个月订阅",
+          amountCents: 24000,
+          originalAmountCents: 24000,
+          currency: "CNY",
+          billingCycle: "custom",
+          intervalMonths: 4,
+          startDate: "2026-01-05",
+          nextBillingDate: "2027-01-20",
+          billingAnchor: "2026-01-20",
+          autoRenew: true,
+          status: "active",
+          categoryId: catId,
+          note: "",
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          name: "月末锚点订阅",
+          amountCents: 3000,
+          originalAmountCents: 3000,
+          currency: "CNY",
+          billingCycle: "monthly",
+          intervalMonths: 1,
+          startDate: "2026-01-31",
+          nextBillingDate: "2026-12-31",
+          billingAnchor: "2026-01-31",
+          autoRenew: true,
+          status: "active",
+          categoryId: catId,
+          note: "",
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+      .run();
+
+    const exportedCsv = await (
+      await exportSubscriptionsApi(new Request("http://localhost/api/export/subscriptions"))
+    ).text();
+
+    db.delete(charges).run();
+    db.delete(subscriptions).run();
+
+    const preview = previewCsvImport({ csvText: exportedCsv });
+    expect(preview.sourceType).toBe("finance-subscriptions");
+    expect(preview.summary).toMatchObject({ totalRows: 4, readyCount: 4, errorCount: 0 });
+    expect(preview.rows.map((r) => [r.name, r.billingCycle, r.intervalMonths])).toEqual([
+      ["周付会员", "weekly", undefined],
+      ["月末锚点订阅", "monthly", undefined],
+      ["每4个月订阅", "custom", 4],
+      ["季付云盘", "quarterly", undefined],
+    ]);
+
+    const res = await executeCsvImport({ confirm: true, csvText: exportedCsv });
+    expect(res).toMatchObject({ ok: true, importedCount: 4, failedCount: 0 });
+    expect(db.select().from(charges).all()).toHaveLength(0);
+
+    const rows = db.select().from(subscriptions).all();
+    const byName = new Map(rows.map((r) => [r.name, r]));
+
+    expect(byName.get("周付会员")).toMatchObject({
+      billingCycle: "weekly",
+      intervalMonths: 1,
+      billingAnchor: "2026-12-01",
+    });
+    expect(byName.get("季付云盘")).toMatchObject({
+      billingCycle: "quarterly",
+      intervalMonths: 1,
+      billingAnchor: "2026-01-31",
+    });
+    expect(byName.get("每4个月订阅")).toMatchObject({
+      billingCycle: "custom",
+      intervalMonths: 4,
+      billingAnchor: "2027-01-20",
+      nextBillingDate: "2027-01-20",
+    });
+    expect(byName.get("月末锚点订阅")).toMatchObject({
+      billingCycle: "monthly",
+      intervalMonths: 1,
+      billingAnchor: "2026-01-31",
+    });
+
+    // Verify preserved 31st-day billingAnchor clamps to Feb 28 then restores Mar 31
+    const febItems = listSubscriptions("2027-02-05").items;
+    expect(febItems.find((i) => i.name === "月末锚点订阅")?.nextBillingDate).toBe("2027-02-28");
+    const marItems = listSubscriptions("2027-03-01").items;
+    expect(marItems.find((i) => i.name === "月末锚点订阅")?.nextBillingDate).toBe("2027-03-31");
+  });
 });

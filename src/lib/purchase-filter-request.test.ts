@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildPurchasesApiQuery,
   createPurchaseFilterCoordinator,
+  validatePurchaseFilterInputs,
   type PurchaseFilterState,
 } from "./purchase-filter-request";
 
@@ -187,5 +188,75 @@ describe("purchase filter request coordinator", () => {
     expect(
       buildPurchasesApiQuery({ month: "2026-12", categoryId: "3", search: " 咖啡 " }),
     ).toBe("/api/purchases?month=2026-12&categoryId=3&search=%E5%92%96%E5%95%A1");
+  });
+
+  it("drops search from URL immediately when clearing search before slow request resolves", async () => {
+    const pending: Array<{
+      signal: AbortSignal;
+      deferred: ReturnType<typeof createDeferred<string[]>>;
+    }> = [];
+    let items = ["全量 A", "全量 B"];
+    let currentQs = "";
+    const urlUpdates: Array<{ qs: string; mode: "push" | "replace" }> = [];
+    let validationError: string | null = null;
+
+    const coordinator = createPurchaseFilterCoordinator<string>({
+      initialFilters: { month: "", categoryId: "", search: "" },
+      debounceMs: 180,
+      fetchPurchases: (_filters, signal) => {
+        const deferred = createDeferred<string[]>();
+        pending.push({ signal, deferred });
+        return deferred.promise;
+      },
+      onSuccess: (nextItems) => {
+        items = nextItems;
+      },
+      onError: () => {},
+      onLoadingChange: () => {},
+      onUrlSync: (qs, mode) => {
+        currentQs = qs;
+        urlUpdates.push({ qs, mode });
+      },
+      onValidationError: (msg) => {
+        validationError = msg;
+      },
+    });
+
+    // Continuous search input uses replaceState immediately
+    coordinator.applyChange({ month: "", categoryId: "", search: "测试" }, "replace");
+    expect(currentQs).toBe("search=%E6%B5%8B%E8%AF%95");
+    expect(urlUpdates.at(-1)).toEqual({
+      qs: "search=%E6%B5%8B%E8%AF%95",
+      mode: "replace",
+    });
+
+    // Wait > 180ms so request fires and remains pending
+    await vi.advanceTimersByTimeAsync(180);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].signal.aborted).toBe(false);
+
+    // Clear search box before slow request returns: URL must immediately drop search param
+    coordinator.applyChange({ month: "", categoryId: "", search: "" }, "replace");
+    expect(currentQs).toBe("");
+    expect(urlUpdates.at(-1)).toEqual({ qs: "", mode: "replace" });
+    expect(pending[0].signal.aborted).toBe(true);
+
+    // Late resolution of stale slow request must neither change items nor re-introduce search in URL
+    pending[0].deferred.resolve(["仅测试"]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(items).toEqual(["全量 A", "全量 B"]);
+    expect(currentQs).toBe("");
+    expect(new URLSearchParams(currentQs).has("search")).toBe(false);
+
+    // Discrete controls use pushState; inverted range yields validation error and cancels pending
+    coordinator.applyChange({ month: "", categoryId: "2", search: "" }, "push");
+    expect(urlUpdates.at(-1)).toEqual({ qs: "categoryId=2", mode: "push" });
+    coordinator.applyChange(
+      { month: "", categoryId: "2", search: "", minAmount: "500", maxAmount: "100" },
+      "replace",
+    );
+    expect(validationError).toBe("最小金额不能大于最大金额");
+    expect(validatePurchaseFilterInputs({ month: "", categoryId: "", search: "", startDate: "2026-12-20", endDate: "2026-12-01" })).toBe("开始日期不能晚于结束日期");
   });
 });

@@ -315,6 +315,9 @@ describe("subscriptions extended filters and batch operations with request-guard
     expect(await delRes.json()).toMatchObject({ deletedCount: 2 });
     expect(db.select().from(purchases).all()).toHaveLength(0);
 
+    const afterDeleteList = await (await listPurchasesApi(new Request("http://localhost/api/purchases"))).json();
+    expect(afterDeleteList.latestPurchase).toBeNull();
+
     // Subscription batch delete preview counts cascade charges and rolls back on missing ID
     const [sub] = db
       .insert(subscriptions)

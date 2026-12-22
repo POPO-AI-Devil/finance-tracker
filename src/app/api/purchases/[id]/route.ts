@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, purchases } from "@/db/schema";
+import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
+import { guardWriteRequest } from "@/lib/request-guard";
 import { mergeExpensePatch, validatePurchasePayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -10,18 +12,23 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
   const { id } = await context.params;
   const purchaseId = Number(id);
   if (!Number.isInteger(purchaseId) || purchaseId <= 0) {
     return NextResponse.json({ error: "购物记录 ID 无效" }, { status: 400 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
   }
+  if (bodyRes.empty) {
+    return NextResponse.json({ error: "请求体不能为空" }, { status: 400 });
+  }
+  const body = bodyRes.data;
 
   const db = getDb();
   const existing = db.select().from(purchases).where(eq(purchases.id, purchaseId)).get();
@@ -63,9 +70,11 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const blocked = guardWriteRequest(request, { requireJsonContentType: false });
+  if (blocked) return blocked;
   const { id } = await context.params;
   const purchaseId = Number(id);
   if (!Number.isInteger(purchaseId) || purchaseId <= 0) {

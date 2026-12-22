@@ -2,29 +2,45 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
+import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
 import { scheduleAnchor, getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
 import { enrichSubscriptionRow, listSubscriptions } from "@/lib/queries";
-import { validateSubscriptionPayload } from "@/lib/validation";
+import { guardWriteRequest } from "@/lib/request-guard";
+import { parseSubscriptionFilterParams, validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const result = listSubscriptions(undefined, new URL(request.url).searchParams.get("provider")?.trim());
+  const { searchParams } = new URL(request.url);
+  const parsed = parseSubscriptionFilterParams(searchParams);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+
+  const result = listSubscriptions(undefined, parsed.data);
   return NextResponse.json({
     subscriptions: result.items,
     activeMonthlyTotalCents: result.activeMonthlyTotalCents,
     activeCount: result.activeCount,
     dueSoonCount: result.dueSoonCount,
+    expiredCount: result.expiredCount,
+    cancelledCount: result.cancelledCount,
+    counts: result.counts,
   });
 }
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
   }
+  if (bodyRes.empty) {
+    return NextResponse.json({ error: "请求体不能为空" }, { status: 400 });
+  }
+  const body = bodyRes.data;
 
   const parsed = validateSubscriptionPayload(body);
   if (!parsed.ok) {

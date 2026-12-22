@@ -2,37 +2,55 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, purchases } from "@/db/schema";
-import { listPurchases } from "@/lib/queries";
-import { parsePurchaseFilterParams, validatePurchasePayload } from "@/lib/validation";
+import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
+import { listPurchasesPage } from "@/lib/queries";
+import { guardWriteRequest } from "@/lib/request-guard";
+import {
+  parsePurchaseFilterParams,
+  parsePurchasePaginationParams,
+  validatePurchasePayload,
+} from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const parsed = parsePurchaseFilterParams(searchParams);
-  if (!parsed.ok) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const parsedFilters = parsePurchaseFilterParams(searchParams);
+  if (!parsedFilters.ok) {
+    return NextResponse.json({ error: parsedFilters.error }, { status: 400 });
   }
 
-  const items = listPurchases(parsed.data);
-  const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
+  const parsedPagination = parsePurchasePaginationParams(searchParams);
+  if (!parsedPagination.ok) {
+    return NextResponse.json({ error: parsedPagination.error }, { status: 400 });
+  }
+
+  const result = listPurchasesPage(parsedFilters.data, parsedPagination.data);
 
   return NextResponse.json({
-    purchases: items,
-    totalCents,
-    count: items.length,
+    purchases: result.items,
+    totalCents: result.totalCents,
+    count: result.totalCount,
+    totalCount: result.totalCount,
+    page: result.page,
+    pageSize: result.pageSize,
+    totalPages: result.totalPages,
   });
 }
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
+  }
+  if (bodyRes.empty) {
+    return NextResponse.json({ error: "请求体不能为空" }, { status: 400 });
   }
 
-  const parsed = validatePurchasePayload(body);
+  const parsed = validatePurchasePayload(bodyRes.data);
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }

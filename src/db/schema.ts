@@ -38,6 +38,10 @@ export const purchases = sqliteTable(
     index("idx_purchases_category").on(table.categoryId),
     index("idx_purchases_date_category").on(table.purchaseDate, table.categoryId),
     index("idx_purchases_date_amount").on(table.purchaseDate, table.amountCents),
+    index("idx_purchases_category_date").on(table.categoryId, table.purchaseDate),
+    index("idx_purchases_provider_date").on(table.provider, table.purchaseDate),
+    index("idx_purchases_payment_method_date").on(table.paymentMethod, table.purchaseDate),
+    index("idx_purchases_amount").on(table.amountCents),
   ],
 );
 

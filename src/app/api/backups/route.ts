@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  BackupLockBusyError,
   createSnapshot,
   getBackupKeepCount,
   getDisplayBackupsDir,
@@ -50,6 +51,9 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (err) {
+    if (err instanceof BackupLockBusyError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     const message = err instanceof Error ? err.message : "创建数据库快照失败";
     return NextResponse.json({ error: message }, { status: 500 });
   }

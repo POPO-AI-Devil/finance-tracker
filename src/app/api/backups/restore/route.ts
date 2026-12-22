@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  BackupLockBusyError,
   MAX_RESTORE_BODY_BYTES,
   readJsonBodyWithLimit,
   restoreValidatedJsonBackup,
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
       replaced: result.replaced,
     });
   } catch (err) {
+    if (err instanceof BackupLockBusyError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     const message = err instanceof Error ? err.message : "从 JSON 恢复数据失败";
     return NextResponse.json({ error: message }, { status: 500 });
   }

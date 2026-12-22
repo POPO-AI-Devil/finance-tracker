@@ -1,7 +1,9 @@
+import { DashboardClient } from "@/components/DashboardClient";
+import { getDashboardData } from "@/lib/queries";
+
+export const dynamic = "force-dynamic";
+
 export default function HomePage() {
-  return (
-    <main className="p-8">
-      <h1 className="text-2xl font-bold">个人记账工具初始化中</h1>
-    </main>
-  );
+  const initialData = getDashboardData();
+  return <DashboardClient initialData={initialData} />;
 }

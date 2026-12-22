@@ -1,0 +1,81 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Repeat,
+  Settings,
+  ShoppingBag,
+  Wallet,
+} from "lucide-react";
+
+const NAV_ITEMS = [
+  { href: "/", label: "统计看板", icon: LayoutDashboard },
+  { href: "/purchases", label: "购物记录", icon: ShoppingBag },
+  { href: "/subscriptions", label: "订阅管理", icon: Repeat },
+  { href: "/settings", label: "分类与设置", icon: Settings },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+      <aside className="w-64 shrink-0 border-r border-slate-200 bg-white flex flex-col justify-between sticky top-0 h-screen">
+        <div>
+          <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-base text-slate-900 leading-tight">
+                个人记账本
+              </div>
+              <div className="text-xs text-slate-500">Finance Tracker · CNY</div>
+            </div>
+          </div>
+
+          <nav className="p-3 space-y-1" aria-label="主导航">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname.startsWith(item.href);
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-indigo-50 text-indigo-700"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? "text-indigo-600" : "text-slate-400"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 m-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
+          <div className="font-medium text-slate-700">本机离线存储</div>
+          <div>数据文件: ./data/finance.db</div>
+          <div>金额精度: 整数分 · CNY (¥)</div>
+        </div>
+      </aside>
+
+      <main className="flex-1 min-w-0">
+        <div className="max-w-7xl mx-auto px-8 py-7">{children}</div>
+      </main>
+    </div>
+  );
+}

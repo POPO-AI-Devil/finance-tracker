@@ -1,12 +1,14 @@
+import { syncCharges } from "@/db/charges";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, sql } from "drizzle-orm";
 import { getDb, getDbFilePath, getSqlite } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
-import { categories, purchases, subscriptions } from "@/db/schema";
-import { isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { categories, purchases, subscriptions, charges, type Charge } from "@/db/schema";
+import { getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
 import {
+  validatePayment,
   validateCategoryPayload,
   validatePurchasePayload,
   validateSubscriptionPayload,
@@ -124,6 +126,8 @@ export interface BackupSubscriptionRecord {
   autoRenew: boolean;
   trialEndDate: string | null;
   billingCycle: BillingCycle;
+  intervalMonths?: number;
+  generatedThrough?: string | null;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;
@@ -141,6 +145,7 @@ export interface JsonBackupPayload {
   data: {
     categories: BackupCategoryRecord[];
     purchases: Array<BackupPurchaseRecord & { id: number; categoryName: string }>;
+    charges: Charge[];
     subscriptions: Array<BackupSubscriptionRecord & { id: number; categoryName: string }>;
   };
 }
@@ -151,6 +156,7 @@ export interface ValidatedJsonBackup {
   categories: BackupCategoryRecord[];
   purchases: BackupPurchaseRecord[];
   subscriptions: BackupSubscriptionRecord[];
+  charges: Charge[];
 }
 
 export interface JsonRestorePreview {
@@ -701,6 +707,7 @@ export function startAutoBackupScheduler(): void {
 
 export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
   const db = getDb();
+  syncCharges(db, getTodayDateString(now));
   const categoryRows = db
     .select()
     .from(categories)
@@ -741,6 +748,7 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,
       })),
+      charges: db.select().from(charges).orderBy(asc(charges.id)).all(),
       subscriptions: subscriptionRows.map((s) => ({
         id: s.id,
         name: s.name,
@@ -752,6 +760,8 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         autoRenew: Boolean(s.autoRenew),
         trialEndDate: s.trialEndDate,
         billingCycle: s.billingCycle,
+        intervalMonths: s.intervalMonths,
+        generatedThrough: s.generatedThrough,
         startDate: s.startDate,
         nextBillingDate: s.nextBillingDate,
         status: s.status,
@@ -991,13 +1001,42 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     const updatedAt = parseOptionalTimestamp(item.updatedAt, createdAt.data, `订阅记录「${parsed.data.name}」`);
     if (!updatedAt.ok) return updatedAt;
 
+    const generatedThrough = item.generatedThrough ?? null;
+    if (generatedThrough !== null && (typeof generatedThrough !== "string" || !isValidDateString(generatedThrough))) {
+      return { ok: false, error: "订阅扣款生成日期无效" };
+    }
     validatedSubscriptions.push({
+      generatedThrough,
       id: idRes.data,
       ...parsed.data,
       categoryName: cat.name,
       createdAt: createdAt.data,
       updatedAt: updatedAt.data,
     });
+  }
+
+  const rawCharges = raw.data.charges === undefined ? [] : raw.data.charges;
+  if (!Array.isArray(rawCharges)) return { ok: false, error: "扣款记录须为数组" };
+  const validatedCharges: Charge[] = [];
+  const ids = new Set<number>();
+  const dates = new Set<string>();
+  for (const item of rawCharges) {
+    const invalid = { ok: false as const, error: "扣款记录无效或重复" };
+    if (!isPlainRecord(item)) return invalid;
+    const { id, subscriptionId, dueDate, status, paidAt, note, createdAt, updatedAt } = item;
+    const payment = validatePayment(item);
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || ids.has(id) ||
+        typeof subscriptionId !== "number" || !subscriptionIds.has(subscriptionId) ||
+        typeof dueDate !== "string" || !isValidDateString(dueDate) || dates.has(subscriptionId + "/" + dueDate) ||
+        (status !== "paid" && status !== "pending" && status !== "skipped") ||
+        !(paidAt === null || typeof paidAt === "string") || (status === "paid") !== Boolean(paidAt) ||
+        typeof note !== "string" || typeof createdAt !== "string" || typeof updatedAt !== "string" ||
+        !payment.ok) return invalid;
+    ids.add(id);
+    dates.add(subscriptionId + "/" + dueDate);
+    const { currency, amountCents, originalAmountCents } = payment.data;
+    validatedCharges.push({ id, subscriptionId, dueDate, status, paidAt, note, createdAt, updatedAt,
+      currency, amountCents, originalAmountCents });
   }
 
   return {
@@ -1008,6 +1047,7 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       categories: validatedCategories,
       purchases: validatedPurchases,
       subscriptions: validatedSubscriptions,
+      charges: validatedCharges,
     },
   };
 }
@@ -1128,6 +1168,8 @@ export async function restoreValidatedJsonBackup(
             autoRenew: item.autoRenew,
             trialEndDate: item.trialEndDate,
             billingCycle: item.billingCycle,
+            intervalMonths: item.intervalMonths,
+            generatedThrough: item.generatedThrough,
             startDate: item.startDate,
             nextBillingDate: item.nextBillingDate,
             status: item.status,
@@ -1138,6 +1180,8 @@ export async function restoreValidatedJsonBackup(
           })
           .run();
       }
+
+      for (const charge of validated.charges) tx.insert(charges).values(charge).run();
 
       return {
         replaced,

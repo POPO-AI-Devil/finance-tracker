@@ -29,7 +29,7 @@ describe("CSV export formatting", () => {
       },
     ]);
     const lines = csv.slice(1).trim().split("\r\n");
-    expect(lines[1]).toBe('\'=1+1,12.34,餐饮,2026-12-22,"\'@SUM(1,1)","\'+cmd|\' /C calc\'!A0,1"');
+    expect(lines[1]).toBe('\'=1+1,12.34,餐饮,2026-12-22,"\'@SUM(1,1)","\'+cmd|\' /C calc\'!A0,1",,CNY,12.34,');
   });
 
   it("formats purchases CSV with UTF-8 BOM and Chinese headers", () => {
@@ -47,8 +47,8 @@ describe("CSV export formatting", () => {
     expect(csv.startsWith("\uFEFF")).toBe(true);
     const lines = csv.slice(1).trim().split("\r\n");
     expect(lines).toEqual([
-      "名称,金额(元),分类,日期,购买渠道,备注",
-      '精品咖啡豆,68.50,餐饮,2026-12-02,淘宝,"备注,含逗号"',
+      "名称,金额(元),分类,日期,购买渠道,备注,服务商,币种,原币金额,支付方式",
+      '精品咖啡豆,68.50,餐饮,2026-12-02,淘宝,"备注,含逗号",,CNY,68.50,',
     ]);
   });
 
@@ -57,6 +57,8 @@ describe("CSV export formatting", () => {
       {
         name: "iCloud+",
         amountCents: 2100,
+        provider: "Apple", currency: "USD", originalAmountCents: 300,
+        paymentMethod: "PayPal", autoRenew: false, trialEndDate: "2026-01-31",
         billingCycle: "monthly",
         startDate: "2026-01-24",
         nextBillingDate: "2026-12-24",
@@ -78,9 +80,9 @@ describe("CSV export formatting", () => {
 
     const lines = csv.slice(1).trim().split("\r\n");
     expect(lines).toEqual([
-      "名称,金额(元),周期,开始日期,下次扣费日,状态,分类,备注",
-      "iCloud+,21.00,月付,2026-01-24,2026-12-24,在用,数码,",
-      "视频 VIP,198.00,年付,2025-05-01,2026-05-01,已取消,娱乐,已停用",
+      "名称,金额(元),周期,开始日期,下次扣费日,状态,分类,备注,服务商,币种,原币金额,支付方式,自动续费,试用截止日",
+      "iCloud+,21.00,月付,2026-01-24,2026-12-24,在用,数码,,Apple,USD,3.00,PayPal,否,2026-01-31",
+      "视频 VIP,198.00,年付,2025-05-01,2026-05-01,已取消,娱乐,已停用,,CNY,198.00,,是,",
     ]);
   });
 });

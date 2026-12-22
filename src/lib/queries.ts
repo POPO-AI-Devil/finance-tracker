@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, like, sql } from "drizzle-orm";
+import { getTableColumns, and, asc, desc, eq, like, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions } from "@/db/schema";
@@ -13,8 +13,7 @@ import {
   isSubscriptionDueSoon,
   isValidYearMonth,
   resolveEffectiveNextBillingDate,
-  type BillingCycle,
-  type SubscriptionStatus,
+
 } from "./finance";
 
 export interface CategoryWithUsage {
@@ -28,37 +27,22 @@ export interface CategoryWithUsage {
   subscriptionCount: number;
 }
 
-export interface PurchaseItem {
-  id: number;
-  name: string;
-  amountCents: number;
-  categoryId: number;
-  categoryName: string;
-  categoryColor: string;
-  purchaseDate: string;
-  channel: string;
-  note: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SubscriptionItem {
-  id: number;
-  name: string;
-  amountCents: number;
-  billingCycle: BillingCycle;
-  startDate: string;
-  nextBillingDate: string;
-  status: SubscriptionStatus;
-  categoryId: number;
-  categoryName: string;
-  categoryColor: string;
-  note: string;
+type WithCategory = { categoryName: string; categoryColor: string };
+export type PurchaseItem = typeof purchases.$inferSelect & WithCategory;
+type SubscriptionRecord = typeof subscriptions.$inferSelect & WithCategory;
+export interface SubscriptionItem extends SubscriptionRecord {
   monthlyEquivalentCents: number;
   daysUntilNextBilling: number;
   dueSoon: boolean;
-  createdAt: string;
-  updatedAt: string;
+  inTrial: boolean;
+  expired: boolean;
+}
+
+export function listProviders() {
+  const db = getDb();
+  return db.select({ provider: purchases.provider }).from(purchases)
+    .union(db.select({ provider: subscriptions.provider }).from(subscriptions))
+    .all().map(row => row.provider).filter(Boolean);
 }
 
 export function listCategoriesWithUsage(): CategoryWithUsage[] {
@@ -107,45 +91,39 @@ export function escapeLikePattern(term: string): string {
 }
 
 export function enrichSubscriptionRow(
-  row: {
-    id: number;
-    name: string;
-    amountCents: number;
-    billingCycle: BillingCycle;
-    startDate: string;
-    nextBillingDate: string;
-    status: SubscriptionStatus;
-    categoryId: number;
-    categoryName: string;
-    categoryColor: string;
-    note: string;
-    createdAt: string;
-    updatedAt: string;
-  },
+  row: SubscriptionRecord,
   referenceDate: string = getTodayDateString(),
 ): SubscriptionItem {
   const effectiveNextBillingDate = resolveEffectiveNextBillingDate(row, referenceDate);
-  const daysUntilNextBilling = getDaysUntilNextBilling(effectiveNextBillingDate, referenceDate);
+  const expired = !row.autoRenew && effectiveNextBillingDate < referenceDate;
+  const inTrial = !!row.trialEndDate && row.startDate <= referenceDate &&
+    referenceDate <= row.trialEndDate && !expired && row.status === "active";
+  const reminderDate = inTrial && row.trialEndDate ? row.trialEndDate : effectiveNextBillingDate;
+  const daysUntilNextBilling = getDaysUntilNextBilling(reminderDate, referenceDate);
   const dueSoon = isSubscriptionDueSoon(
-    { nextBillingDate: effectiveNextBillingDate, status: row.status },
+    { nextBillingDate: reminderDate, status: row.status },
     referenceDate,
   );
   return {
     ...row,
+    inTrial,
+    expired,
     nextBillingDate: effectiveNextBillingDate,
-    monthlyEquivalentCents: calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
+    monthlyEquivalentCents: expired || inTrial ? 0 : calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
     daysUntilNextBilling,
     dueSoon,
   };
 }
 
 export function listPurchases(filters?: {
+  provider?: string;
   month?: string;
   categoryId?: number;
   search?: string;
 }): PurchaseItem[] {
   const db = getDb();
   const conditions = [];
+  if (filters?.provider) conditions.push(eq(purchases.provider, filters.provider));
 
   if (filters?.month && isValidYearMonth(filters.month)) {
     conditions.push(like(purchases.purchaseDate, `${filters.month}-%`));
@@ -160,17 +138,9 @@ export function listPurchases(filters?: {
 
   const baseQuery = db
     .select({
-      id: purchases.id,
-      name: purchases.name,
-      amountCents: purchases.amountCents,
-      categoryId: purchases.categoryId,
+      ...getTableColumns(purchases),
       categoryName: categories.name,
       categoryColor: categories.color,
-      purchaseDate: purchases.purchaseDate,
-      channel: purchases.channel,
-      note: purchases.note,
-      createdAt: purchases.createdAt,
-      updatedAt: purchases.updatedAt,
     })
     .from(purchases)
     .innerJoin(categories, eq(purchases.categoryId, categories.id));
@@ -186,7 +156,7 @@ export function listPurchases(filters?: {
   return rows;
 }
 
-export function listSubscriptions(referenceDate: string = getTodayDateString()): {
+export function listSubscriptions(referenceDate: string = getTodayDateString(), provider?: string): {
   items: SubscriptionItem[];
   activeMonthlyTotalCents: number;
   activeCount: number;
@@ -195,22 +165,13 @@ export function listSubscriptions(referenceDate: string = getTodayDateString()):
   const db = getDb();
   const rows = db
     .select({
-      id: subscriptions.id,
-      name: subscriptions.name,
-      amountCents: subscriptions.amountCents,
-      billingCycle: subscriptions.billingCycle,
-      startDate: subscriptions.startDate,
-      nextBillingDate: subscriptions.nextBillingDate,
-      status: subscriptions.status,
-      categoryId: subscriptions.categoryId,
+      ...getTableColumns(subscriptions),
       categoryName: categories.name,
       categoryColor: categories.color,
-      note: subscriptions.note,
-      createdAt: subscriptions.createdAt,
-      updatedAt: subscriptions.updatedAt,
     })
     .from(subscriptions)
     .innerJoin(categories, eq(subscriptions.categoryId, categories.id))
+    .where(provider ? eq(subscriptions.provider, provider) : undefined)
     .all();
 
   const items: SubscriptionItem[] = rows.map((row) => enrichSubscriptionRow(row, referenceDate));
@@ -225,8 +186,8 @@ export function listSubscriptions(referenceDate: string = getTodayDateString()):
     return b.id - a.id;
   });
 
-  const activeItems = items.filter((i) => i.status === "active");
-  const activeMonthlyTotalCents = calculateActiveMonthlyTotalCents(items);
+  const activeItems = items.filter((i) => i.status === "active" && !i.expired);
+  const activeMonthlyTotalCents = calculateActiveMonthlyTotalCents(activeItems.filter(i => !i.inTrial));
   const dueSoonCount = items.filter((i) => i.dueSoon).length;
 
   return {
@@ -257,6 +218,7 @@ export function getDashboardData(requestedMonth?: string) {
   const allPurchases = db
     .select({
       id: purchases.id,
+      provider: purchases.provider,
       amountCents: purchases.amountCents,
       categoryId: purchases.categoryId,
       purchaseDate: purchases.purchaseDate,
@@ -267,7 +229,10 @@ export function getDashboardData(requestedMonth?: string) {
   const allSubscriptions = db
     .select({
       id: subscriptions.id,
+      provider: subscriptions.provider,
       amountCents: subscriptions.amountCents,
+      autoRenew: subscriptions.autoRenew,
+      trialEndDate: subscriptions.trialEndDate,
       billingCycle: subscriptions.billingCycle,
       startDate: subscriptions.startDate,
       nextBillingDate: subscriptions.nextBillingDate,

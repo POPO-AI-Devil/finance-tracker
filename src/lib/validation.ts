@@ -10,18 +10,28 @@ import {
 /** Maximum allowed single transaction / subscription amount: 100,000,000.00 CNY (1 亿元) */
 export const MAX_AMOUNT_CENTS = 10_000_000_000;
 
-export interface PurchasePayload {
-  name: string;
+export const CURRENCIES = ["CNY", "USD", "EUR", "HKD", "JPY", "GBP", "SGD", "AUD", "CAD", "TWD", "KRW"];
+
+export interface PaymentDetails {
+  provider: string;
+  paymentMethod: string;
+  currency: string;
+  originalAmountCents: number;
   amountCents: number;
+}
+
+export interface PurchasePayload extends PaymentDetails {
+  name: string;
   categoryId: number;
   purchaseDate: string;
   channel: string;
   note: string;
 }
 
-export interface SubscriptionPayload {
+export interface SubscriptionPayload extends PaymentDetails {
+  autoRenew: boolean;
+  trialEndDate: string | null;
   name: string;
-  amountCents: number;
   billingCycle: BillingCycle;
   startDate: string;
   nextBillingDate: string;
@@ -63,6 +73,32 @@ function isValidAmountCents(cents: number | null): cents is number {
   );
 }
 
+function validatePayment(body: Record<string, unknown>): ValidationResult<PaymentDetails> {
+  const { currency = "CNY", provider = "", paymentMethod = "" } = body;
+  if (typeof currency !== "string" || !CURRENCIES.includes(currency)) {
+    return { ok: false, error: "不支持该币种" };
+  }
+  if (typeof provider !== "string" || provider.trim().length > 60) {
+    return { ok: false, error: "服务商须为最多 60 个字符的文本" };
+  }
+  if (typeof paymentMethod !== "string" || paymentMethod.trim().length > 60) {
+    return { ok: false, error: "支付方式须为最多 60 个字符的文本" };
+  }
+  const amountCents = resolveAmountCents(body);
+  if (!isValidAmountCents(amountCents)) {
+    return { ok: false, error: "请输入大于 0 且不超过 100,000,000.00 的实付人民币金额（最多两位小数）" };
+  }
+  const originalAmountCents = currency === "CNY" ? amountCents : resolveAmountCents({
+    amountCents: body.originalAmountCents, amount: body.originalAmount,
+  });
+  if (!isValidAmountCents(originalAmountCents)) {
+    return { ok: false, error: "请输入有效的原币金额（最多两位小数）" };
+  }
+  return { ok: true, data: {
+    amountCents, originalAmountCents, currency, provider: provider.trim(), paymentMethod: paymentMethod.trim(),
+  } };
+}
+
 export function validatePurchasePayload(raw: unknown): ValidationResult<PurchasePayload> {
   if (!isPlainRecord(raw)) {
     return { ok: false, error: "请求体格式无效" };
@@ -77,13 +113,8 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
     return { ok: false, error: "商品名称不能超过 120 个字符" };
   }
 
-  const amountCents = resolveAmountCents(body);
-  if (!isValidAmountCents(amountCents)) {
-    return {
-      ok: false,
-      error: "请输入大于 0 且不超过 100,000,000.00 的有效金额（最多两位小数）",
-    };
-  }
+  const payment = validatePayment(body);
+  if (!payment.ok) return payment;
 
   const categoryId = Number(body.categoryId);
   if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
@@ -109,7 +140,7 @@ export function validatePurchasePayload(raw: unknown): ValidationResult<Purchase
     ok: true,
     data: {
       name,
-      amountCents,
+      ...payment.data,
       categoryId,
       purchaseDate,
       channel,
@@ -132,13 +163,8 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
     return { ok: false, error: "订阅名称不能超过 120 个字符" };
   }
 
-  const amountCents = resolveAmountCents(body);
-  if (!isValidAmountCents(amountCents)) {
-    return {
-      ok: false,
-      error: "请输入大于 0 且不超过 100,000,000.00 的有效金额（最多两位小数）",
-    };
-  }
+  const payment = validatePayment(body);
+  if (!payment.ok) return payment;
 
   const billingCycle = body.billingCycle;
   if (billingCycle !== "monthly" && billingCycle !== "yearly") {
@@ -148,6 +174,14 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   const startDate = typeof body.startDate === "string" ? body.startDate.trim() : "";
   if (!isValidDateString(startDate)) {
     return { ok: false, error: "请选择有效的开始日期（YYYY-MM-DD）" };
+  }
+
+  const { autoRenew = true } = body;
+  if (typeof autoRenew !== "boolean") return { ok: false, error: "自动续费须为布尔值" };
+  const trialEndDate = body.trialEndDate === "" ? null : body.trialEndDate ?? null;
+  if (trialEndDate !== null && (typeof trialEndDate !== "string" ||
+      !isValidDateString(trialEndDate) || trialEndDate < startDate)) {
+    return { ok: false, error: "试用截止日无效或早于开始日期" };
   }
 
   const rawNextBillingDate =
@@ -181,7 +215,9 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
     ok: true,
     data: {
       name,
-      amountCents,
+      ...payment.data,
+      autoRenew,
+      trialEndDate,
       billingCycle,
       startDate,
       nextBillingDate,
@@ -217,6 +253,7 @@ export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: 
 export interface PurchaseFilterParams {
   month?: string;
   categoryId?: number;
+  provider?: string;
   search?: string;
 }
 
@@ -264,6 +301,7 @@ export function parsePurchaseFilterParams(
     data: {
       month: monthResult.data.month,
       categoryId,
+      provider: searchParams.get("provider")?.trim() || undefined,
       search,
     },
   };

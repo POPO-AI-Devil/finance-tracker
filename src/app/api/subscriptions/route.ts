@@ -8,8 +8,8 @@ import { validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const result = listSubscriptions();
+export async function GET(request: Request) {
+  const result = listSubscriptions(undefined, new URL(request.url).searchParams.get("provider")?.trim());
   return NextResponse.json({
     subscriptions: result.items,
     activeMonthlyTotalCents: result.activeMonthlyTotalCents,
@@ -42,15 +42,7 @@ export async function POST(request: Request) {
   }
 
   const today = getTodayDateString();
-  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(
-    {
-      startDate: parsed.data.startDate,
-      nextBillingDate: parsed.data.nextBillingDate,
-      billingCycle: parsed.data.billingCycle,
-      status: parsed.data.status,
-    },
-    today,
-  );
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(parsed.data, today);
 
   const now = new Date().toISOString();
   const inserted = db

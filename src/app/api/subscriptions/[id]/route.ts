@@ -50,6 +50,7 @@ export async function PATCH(
       status === "active"
         ? resolveEffectiveNextBillingDate(
             {
+              autoRenew: existing.autoRenew,
               startDate: existing.startDate,
               nextBillingDate: existing.nextBillingDate,
               billingCycle: existing.billingCycle,
@@ -102,15 +103,7 @@ export async function PATCH(
     return NextResponse.json({ error: "所选分类不存在" }, { status: 400 });
   }
 
-  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(
-    {
-      startDate: parsed.data.startDate,
-      nextBillingDate: parsed.data.nextBillingDate,
-      billingCycle: parsed.data.billingCycle,
-      status: parsed.data.status,
-    },
-    today,
-  );
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(parsed.data, today);
 
   const updated = db
     .update(subscriptions)

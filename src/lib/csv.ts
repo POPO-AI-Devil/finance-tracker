@@ -34,7 +34,14 @@ export function buildCsv(
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
-export interface PurchaseCsvRecord {
+interface PaymentCsv {
+  provider?: string;
+  currency?: string;
+  originalAmountCents?: number;
+  paymentMethod?: string;
+}
+
+export interface PurchaseCsvRecord extends PaymentCsv {
   name: string;
   amountCents: number;
   categoryName: string;
@@ -43,7 +50,9 @@ export interface PurchaseCsvRecord {
   note: string;
 }
 
-export interface SubscriptionCsvRecord {
+export interface SubscriptionCsvRecord extends PaymentCsv {
+  autoRenew?: boolean;
+  trialEndDate?: string | null;
   name: string;
   amountCents: number;
   billingCycle: BillingCycle;
@@ -55,7 +64,7 @@ export interface SubscriptionCsvRecord {
 }
 
 export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
-  const headers = ["名称", "金额(元)", "分类", "日期", "购买渠道", "备注"];
+  const headers = ["名称", "金额(元)", "分类", "日期", "购买渠道", "备注", "服务商", "币种", "原币金额", "支付方式"];
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),
@@ -63,12 +72,16 @@ export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
     item.purchaseDate,
     item.channel,
     item.note,
+    item.provider,
+    item.currency ?? "CNY",
+    formatCentsForInput(item.originalAmountCents ?? item.amountCents),
+    item.paymentMethod,
   ]);
   return buildCsv(headers, rows);
 }
 
 export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string {
-  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日", "状态", "分类", "备注"];
+  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日", "状态", "分类", "备注", "服务商", "币种", "原币金额", "支付方式", "自动续费", "试用截止日"];
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),
@@ -78,6 +91,12 @@ export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string
     item.status === "active" ? "在用" : "已取消",
     item.categoryName,
     item.note,
+    item.provider,
+    item.currency ?? "CNY",
+    formatCentsForInput(item.originalAmountCents ?? item.amountCents),
+    item.paymentMethod,
+    item.autoRenew === false ? "否" : "是",
+    item.trialEndDate,
   ]);
   return buildCsv(headers, rows);
 }

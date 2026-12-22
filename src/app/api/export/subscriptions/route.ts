@@ -5,8 +5,8 @@ import { buildSafeCsvFilename } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const { items } = listSubscriptions();
+export async function GET(request: Request) {
+  const { items } = listSubscriptions(undefined, new URL(request.url).searchParams.get("provider")?.trim());
   const csv = formatSubscriptionsCsv(items);
   const filename = buildSafeCsvFilename("subscriptions", getTodayDateString());
 

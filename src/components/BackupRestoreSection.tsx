@@ -308,7 +308,7 @@ export function BackupRestoreSection({
               <div className="text-slate-600">
                 {restorePreview.willImport.categories} 个分类 ·{" "}
                 {restorePreview.willImport.purchases} 笔购物记录 ·{" "}
-                {restorePreview.willImport.subscriptions} 项订阅
+                {restorePreview.willImport.subscriptions} 项订阅 · {restorePreview.willImport.charges} 笔扣款
               </div>
             </div>
             <div className="rounded-lg bg-white border border-slate-200 p-3 space-y-1">
@@ -316,7 +316,7 @@ export function BackupRestoreSection({
               <div className="text-slate-600">
                 {restorePreview.currentCounts.categories} 个分类 ·{" "}
                 {restorePreview.currentCounts.purchases} 笔购物记录 ·{" "}
-                {restorePreview.currentCounts.subscriptions} 项订阅
+                {restorePreview.currentCounts.subscriptions} 项订阅 · {restorePreview.currentCounts.charges} 笔扣款
               </div>
             </div>
           </div>

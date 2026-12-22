@@ -1,6 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -14,9 +13,9 @@ import { getDb, getSqlite } from "@/db";
 import { categories, purchases, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
 import {
-  acquireBackupFileLock,
   AUTO_BACKUP_INTERVAL_MS,
   BACKUP_LOCK_FILENAME,
+  BackupLockBusyError,
   createSnapshot,
   ensureDailySnapshot,
   exportJsonBackup,
@@ -28,7 +27,6 @@ import {
   pruneSnapshots,
   readJsonBodyWithLimit,
   restoreFromJsonBackup,
-  tryReclaimStaleLock,
   validateJsonBackup,
   verifySnapshotFile,
   withBackupLock,
@@ -205,13 +203,19 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
       createdNames.push(res.snapshot.filename);
     }
 
-    // Only 2 newest managed snapshots remain; unrelated .db files stay untouched
+    // Only 2 newest managed snapshots remain; unrelated .db files and .lock.sqlite stay untouched
     expect(listSnapshots().map((s) => s.filename)).toEqual([createdNames[3], createdNames[2]]);
     expect(fs.existsSync(manualDbPath)).toBe(true);
     expect(fs.existsSync(customPrefixDbPath)).toBe(true);
+    expect(fs.existsSync(path.join(backupsDir, BACKUP_LOCK_FILENAME))).toBe(true);
 
-    // Download endpoint rejects non-managed filenames
-    for (const badName of ["manual-note.db", "finance-backup-manual.db", "finance-backup-20261301-120000-000.db"]) {
+    // Download endpoint rejects non-managed filenames and lock database
+    for (const badName of [
+      "manual-note.db",
+      "finance-backup-manual.db",
+      "finance-backup-20261301-120000-000.db",
+      BACKUP_LOCK_FILENAME,
+    ]) {
       const res = await downloadBackupApi(
         new Request(`http://localhost/api/backups/${badName}`),
         { params: Promise.resolve({ filename: badName }) },
@@ -220,177 +224,145 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
     }
   });
 
-  it("enforces cross-process O_EXCL file lock: respects live PID, refreshes heartbeat mtime, and allows only one concurrent stale-lock reclaimer", async () => {
+  it("serializes concurrent processes via SQLite BEGIN EXCLUSIVE lock, returns 409 on timeout, and releases immediately on SIGKILL", async () => {
     getDb();
     const backupsDir = getBackupsDir();
     fs.mkdirSync(backupsDir, { recursive: true });
     const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
 
-    // 1. Live process on same host MUST NOT be preempted even if lock age > 121s
-    const oldTime = new Date(Date.now() - 200_000);
-    const livePayload = JSON.stringify({
-      pid: process.pid,
-      hostname: os.hostname(),
-      token: "alive-holder",
-      createdAt: oldTime.getTime(),
-    });
-    fs.writeFileSync(lockPath, livePayload);
-    fs.utimesSync(lockPath, oldTime, oldTime);
-
-    await expect(
-      withBackupLock(async () => "unreachable", {
-        backupsDir,
-        timeoutMs: 100,
-        staleMs: 50,
-        pollIntervalMs: 15,
-      }),
-    ).rejects.toThrow(/超时/);
-    expect(fs.readFileSync(lockPath, "utf-8")).toBe(livePayload);
-    fs.unlinkSync(lockPath);
-
-    // 2. Dead process on same host IS stale and reclaimed safely
-    const deadChild = spawnSync(process.execPath, ["-e", "process.exit(0)"]);
-    const deadPid = deadChild.pid;
-    expect(deadPid).toBeGreaterThan(0);
-
-    fs.writeFileSync(
-      lockPath,
-      JSON.stringify({
-        pid: deadPid,
-        hostname: os.hostname(),
-        token: "dead-holder",
-        createdAt: Date.now(),
-      }),
-    );
-
-    const ran = await withBackupLock(async () => "recovered", {
-      backupsDir,
-      timeoutMs: 500,
-      staleMs: 60_000,
-      pollIntervalMs: 15,
-    });
-    expect(ran).toBe("recovered");
-    expect(fs.existsSync(lockPath)).toBe(false);
-
-    // 3. Different host falls back to mtime timeout, while active holder heartbeat refreshes mtime
-    fs.writeFileSync(
-      lockPath,
-      JSON.stringify({
-        pid: 99999,
-        hostname: "other-host.local",
-        token: "remote-fresh",
-        createdAt: Date.now() - 200_000,
-      }),
-    );
-    await expect(
-      withBackupLock(async () => "unreachable", {
-        backupsDir,
-        timeoutMs: 80,
-        staleMs: 60_000,
-        pollIntervalMs: 15,
-      }),
-    ).rejects.toThrow(/超时/);
-    fs.utimesSync(lockPath, oldTime, oldTime);
-    const remoteRecovered = await withBackupLock(async () => "remote-recovered", {
-      backupsDir,
-      timeoutMs: 500,
-      staleMs: 100,
-      pollIntervalMs: 15,
-    });
-    expect(remoteRecovered).toBe("remote-recovered");
-
-    // Heartbeat updates lock mtime while held
-    const releaseHeartbeat = await acquireBackupFileLock({
-      backupsDir,
-      staleMs: 120,
-      heartbeatIntervalMs: 25,
-    });
-    const mtimeBefore = fs.statSync(lockPath).mtimeMs;
-    await new Promise((resolve) => setTimeout(resolve, 90));
-    const mtimeAfter = fs.statSync(lockPath).mtimeMs;
-    expect(mtimeAfter).toBeGreaterThan(mtimeBefore);
-    releaseHeartbeat();
-    expect(fs.existsSync(lockPath)).toBe(false);
-
-    // 4. Only ONE process wins concurrent stale-lock reclamation (two real child processes racing)
-    const staleRaw = JSON.stringify({
-      pid: deadPid,
-      hostname: os.hostname(),
-      token: "race-stale-token",
-      createdAt: oldTime.getTime(),
-    });
-    fs.writeFileSync(lockPath, staleRaw);
-    fs.utimesSync(lockPath, oldTime, oldTime);
-
-    const tsxBin = path.resolve(process.cwd(), "node_modules", ".bin", "tsx");
-    const candidateJson = JSON.stringify({
-      raw: staleRaw,
-      token: "race-stale-token",
-      pid: deadPid,
-      hostname: os.hostname(),
-      createdAt: oldTime.getTime(),
-    });
-    const raceWorkerScript = `
-      import { tryReclaimStaleLock } from "./src/lib/backup";
-      const [lockPath, backupsDir, candidateRaw] = process.argv.slice(1);
-      const won = tryReclaimStaleLock(lockPath, backupsDir, JSON.parse(candidateRaw));
-      process.stdout.write(won ? "WON" : "LOST");
-    `;
-
-    const runRacer = () =>
-      new Promise<string>((resolve, reject) => {
-        const child = spawn(tsxBin, ["-e", raceWorkerScript, lockPath, backupsDir, candidateJson], {
-          cwd: process.cwd(),
-        });
-        let stdout = "";
+    const spawnHolder = (holdMs?: number): Promise<{ child: ChildProcess; exited: Promise<void> }> =>
+      new Promise((resolve, reject) => {
+        const script = holdMs !== undefined
+          ? `
+            const Database = require("better-sqlite3");
+            const db = new Database(process.argv[1], { timeout: 5000 });
+            db.exec("BEGIN EXCLUSIVE");
+            process.stdout.write("LOCKED\\n");
+            setTimeout(() => {
+              db.exec("COMMIT");
+              db.close();
+              process.exit(0);
+            }, Number(process.argv[2]));
+          `
+          : `
+            const Database = require("better-sqlite3");
+            const db = new Database(process.argv[1], { timeout: 5000 });
+            db.exec("BEGIN EXCLUSIVE");
+            process.stdout.write("LOCKED\\n");
+            setInterval(() => {}, 1000);
+          `;
+        const args = holdMs !== undefined ? ["-e", script, lockPath, String(holdMs)] : ["-e", script, lockPath];
+        const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
         let stderr = "";
-        child.stdout.on("data", (d) => {
-          stdout += String(d);
+        let settled = false;
+        const exited = new Promise<void>((res) => {
+          child.once("exit", () => res());
         });
         child.stderr.on("data", (d) => {
           stderr += String(d);
         });
-        child.on("close", (code) => {
-          if (code !== 0) reject(new Error(stderr || `exit ${code}`));
-          else resolve(stdout.trim());
+        child.stdout.on("data", (d) => {
+          if (!settled && String(d).includes("LOCKED")) {
+            settled = true;
+            resolve({ child, exited });
+          }
+        });
+        child.once("exit", (code) => {
+          if (!settled) {
+            settled = true;
+            reject(new Error(`holder exited prematurely (${code}): ${stderr}`));
+          }
         });
       });
 
-    const raceResults = await Promise.all([runRacer(), runRacer()]);
-    expect(raceResults.sort()).toEqual(["LOST", "WON"]);
-    expect(fs.existsSync(lockPath)).toBe(false);
+    // 1. Second process waits for holder to commit and then acquires the lock
+    const holder1 = await spawnHolder(180);
+    try {
+      const waitedStart = Date.now();
+      const result = await withBackupLock(async () => "acquired-after-commit", {
+        backupsDir,
+        timeoutMs: 2000,
+      });
+      expect(result).toBe("acquired-after-commit");
+      expect(Date.now() - waitedStart).toBeGreaterThanOrEqual(120);
+      await holder1.exited;
+    } finally {
+      if (holder1.child.exitCode === null && holder1.child.signalCode === null) {
+        holder1.child.kill("SIGKILL");
+        await holder1.exited;
+      }
+    }
 
-    // Also verify tryReclaimStaleLock refuses to delete if lock changed before rename
-    const newerLockRaw = JSON.stringify({
-      pid: process.pid,
-      hostname: os.hostname(),
-      token: "brand-new-live-token",
-      createdAt: Date.now(),
-    });
-    fs.writeFileSync(lockPath, newerLockRaw);
-    const reclaimedMismatch = tryReclaimStaleLock(lockPath, backupsDir, {
-      raw: staleRaw,
-      token: "race-stale-token",
-      pid: deadPid,
-      hostname: os.hostname(),
-      createdAt: oldTime.getTime(),
-    });
-    expect(reclaimedMismatch).toBe(false);
-    expect(fs.readFileSync(lockPath, "utf-8")).toBe(newerLockRaw);
-    fs.unlinkSync(lockPath);
+    // 2. While holder stays active, waiter times out with BackupLockBusyError and APIs return 409;
+    //    when holder is killed via SIGKILL, lock is released immediately.
+    const holder2 = await spawnHolder();
+    try {
+      await expect(
+        withBackupLock(async () => "unreachable", { backupsDir, timeoutMs: 60 }),
+      ).rejects.toBeInstanceOf(BackupLockBusyError);
 
-    // 5. Waiter succeeds once active holder releases the O_EXCL lock
-    const release = await acquireBackupFileLock({ backupsDir });
-    setTimeout(release, 60);
-    const order: string[] = [];
-    await withBackupLock(
-      async () => {
-        order.push("second");
-      },
-      { backupsDir, timeoutMs: 1000, staleMs: 60_000, pollIntervalMs: 15 },
-    );
-    expect(order).toEqual(["second"]);
-    expect(fs.existsSync(lockPath)).toBe(false);
+      vi.stubEnv("BACKUP_LOCK_TIMEOUT_MS", "60");
+      const validExport = exportJsonBackup();
+
+      const backupBusyRes = await createBackupApi(
+        new Request("http://127.0.0.1:3000/api/backups", {
+          method: "POST",
+          headers: {
+            Host: "127.0.0.1:3000",
+            Origin: "http://127.0.0.1:3000",
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        }),
+      );
+      expect(backupBusyRes.status).toBe(409);
+      expect((await backupBusyRes.json()).error).toContain("另一个备份或恢复操作正在进行");
+
+      const restoreBusyRes = await restoreBackupApi(
+        new Request("http://127.0.0.1:3000/api/backups/restore", {
+          method: "POST",
+          headers: {
+            Host: "127.0.0.1:3000",
+            Origin: "http://127.0.0.1:3000",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ confirm: true, backup: validExport }),
+        }),
+      );
+      expect(restoreBusyRes.status).toBe(409);
+      expect((await restoreBusyRes.json()).error).toContain("另一个备份或恢复操作正在进行");
+
+      // Kill holder abruptly with SIGKILL -> OS immediately releases SQLite exclusive lock
+      holder2.child.kill("SIGKILL");
+      await holder2.exited;
+
+      const immediateAfterKill = await withBackupLock(async () => "immediate-after-sigkill", {
+        backupsDir,
+        timeoutMs: 100,
+      });
+      expect(immediateAfterKill).toBe("immediate-after-sigkill");
+    } finally {
+      if (holder2.child.exitCode === null && holder2.child.signalCode === null) {
+        holder2.child.kill("SIGKILL");
+        await holder2.exited;
+      }
+    }
+
+    // 3. Error inside withBackupLock rolls back and closes cleanly so next lock succeeds
+    await expect(
+      withBackupLock(
+        async () => {
+          throw new Error("boom");
+        },
+        { backupsDir, timeoutMs: 200 },
+      ),
+    ).rejects.toThrow("boom");
+
+    const afterRollback = await withBackupLock(async () => "after-rollback", {
+      backupsDir,
+      timeoutMs: 100,
+    });
+    expect(afterRollback).toBe("after-rollback");
   });
 });
 

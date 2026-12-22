@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 export interface WriteRequestGuardOptions {
   /** Require `Content-Type: application/json` on write requests (default: true). */
   requireJsonContentType?: boolean;
+  /** Optional override for allowed origins; defaults to `process.env.ALLOWED_ORIGINS`. */
+  allowedOrigins?: string[];
 }
 
 export type WriteRequestGuardResult =
@@ -10,6 +12,45 @@ export type WriteRequestGuardResult =
   | { ok: false; status: 403 | 415; error: string };
 
 const ALLOWED_SEC_FETCH_SITES = new Set(["same-origin", "none"]);
+
+function normalizeAllowedOriginEntry(entry: string): string | null {
+  const trimmed = entry.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username ||
+      parsed.password ||
+      (parsed.pathname !== "/" && parsed.pathname !== "") ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function parseAllowedOrigins(
+  raw: string | undefined = process.env.ALLOWED_ORIGINS,
+): Set<string> {
+  const origins = new Set<string>();
+  if (!raw) {
+    return origins;
+  }
+  for (const part of raw.split(",")) {
+    const normalized = normalizeAllowedOriginEntry(part);
+    if (normalized) {
+      origins.add(normalized);
+    }
+  }
+  return origins;
+}
 
 function validateHostValue(rawHost: string): string | null {
   const trimmed = rawHost.trim();
@@ -27,6 +68,10 @@ function validateHostValue(rawHost: string): string | null {
   }
 }
 
+/**
+ * Resolves the target host from the `Host` header (ignoring untrusted `X-Forwarded-Host`),
+ * falling back to `request.url` only when synthetic `Request` objects omit `Host`.
+ */
 function resolveRequestHost(request: Request): string | null {
   const hostHeader = request.headers.get("host");
   if (hostHeader !== null) {
@@ -42,8 +87,8 @@ function resolveRequestHost(request: Request): string | null {
 
 /**
  * Validates same-origin and JSON Content-Type requirements for state-changing HTTP routes.
- * Rejects cross-site Fetch Metadata (`Sec-Fetch-Site`), mismatched `Origin` vs `Host`,
- * and non-JSON `Content-Type` payloads to prevent browser CSRF / CORS simple-request attacks.
+ * Rejects cross-site Fetch Metadata (`Sec-Fetch-Site`), mismatched `Origin` vs `Host`
+ * (unless `Origin` matches `ALLOWED_ORIGINS`), and non-JSON `Content-Type` payloads.
  */
 export function checkWriteRequest(
   request: Request,
@@ -93,49 +138,55 @@ export function checkWriteRequest(
       };
     }
 
-    const expectedHost = resolveRequestHost(request);
-    if (!expectedHost) {
-      return {
-        ok: false,
-        status: 403,
-        error: "无法校验请求 Host 来源",
-      };
-    }
+    const allowedOrigins = options.allowedOrigins
+      ? parseAllowedOrigins(options.allowedOrigins.join(","))
+      : parseAllowedOrigins();
 
-    const forwardedProto = request.headers
-      .get("x-forwarded-proto")
-      ?.split(",")[0]
-      ?.trim()
-      .toLowerCase();
-    if (
-      forwardedProto &&
-      (forwardedProto === "http" || forwardedProto === "https") &&
-      originUrl.protocol !== `${forwardedProto}:`
-    ) {
-      return {
-        ok: false,
-        status: 403,
-        error: "拒绝跨协议来源请求",
-      };
-    }
+    if (!allowedOrigins.has(originUrl.origin)) {
+      const expectedHost = resolveRequestHost(request);
+      if (!expectedHost) {
+        return {
+          ok: false,
+          status: 403,
+          error: "无法校验请求 Host 来源",
+        };
+      }
 
-    let expectedOrigin: URL;
-    try {
-      expectedOrigin = new URL(`${originUrl.protocol}//${expectedHost}`);
-    } catch {
-      return {
-        ok: false,
-        status: 403,
-        error: "请求 Host 头无效",
-      };
-    }
+      const forwardedProto = request.headers
+        .get("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase();
+      if (
+        forwardedProto &&
+        (forwardedProto === "http" || forwardedProto === "https") &&
+        originUrl.protocol !== `${forwardedProto}:`
+      ) {
+        return {
+          ok: false,
+          status: 403,
+          error: "拒绝跨协议来源请求",
+        };
+      }
 
-    if (originUrl.origin !== expectedOrigin.origin) {
-      return {
-        ok: false,
-        status: 403,
-        error: "拒绝跨源请求（Origin 与 Host 不一致）",
-      };
+      let expectedOrigin: URL;
+      try {
+        expectedOrigin = new URL(`${originUrl.protocol}//${expectedHost}`);
+      } catch {
+        return {
+          ok: false,
+          status: 403,
+          error: "请求 Host 头无效",
+        };
+      }
+
+      if (originUrl.origin !== expectedOrigin.origin) {
+        return {
+          ok: false,
+          status: 403,
+          error: "拒绝跨源请求（Origin 与 Host 不一致）",
+        };
+      }
     }
   }
 

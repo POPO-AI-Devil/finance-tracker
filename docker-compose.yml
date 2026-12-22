@@ -5,6 +5,8 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       TZ: "${TZ:-Asia/Shanghai}"
+      # 反向代理改写 Host 时可配置允许的 Origin 列表（逗号分隔完整 origin）
+      # ALLOWED_ORIGINS: "https://money.example.com"
     volumes:
       - finance-data:/app/data
     restart: unless-stopped

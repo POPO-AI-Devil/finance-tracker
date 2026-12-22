@@ -1,0 +1,69 @@
+import { formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = value === null || value === undefined ? "" : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildCsv(
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>,
+): string {
+  const lines = [
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((row) => row.map(escapeCsvCell).join(",")),
+  ];
+  // Prepend UTF-8 BOM so Excel / Numbers opens Chinese text without mojibake.
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+export interface PurchaseCsvRecord {
+  name: string;
+  amountCents: number;
+  categoryName: string;
+  purchaseDate: string;
+  channel: string;
+  note: string;
+}
+
+export interface SubscriptionCsvRecord {
+  name: string;
+  amountCents: number;
+  billingCycle: BillingCycle;
+  startDate: string;
+  nextBillingDate: string;
+  status: SubscriptionStatus;
+  categoryName: string;
+  note: string;
+}
+
+export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
+  const headers = ["名称", "金额(元)", "分类", "日期", "购买渠道", "备注"];
+  const rows = records.map((item) => [
+    item.name,
+    formatCentsForInput(item.amountCents),
+    item.categoryName,
+    item.purchaseDate,
+    item.channel,
+    item.note,
+  ]);
+  return buildCsv(headers, rows);
+}
+
+export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string {
+  const headers = ["名称", "金额(元)", "周期", "开始日期", "下次扣费日", "状态", "分类", "备注"];
+  const rows = records.map((item) => [
+    item.name,
+    formatCentsForInput(item.amountCents),
+    item.billingCycle === "monthly" ? "月付" : "年付",
+    item.startDate,
+    item.nextBillingDate,
+    item.status === "active" ? "在用" : "已取消",
+    item.categoryName,
+    item.note,
+  ]);
+  return buildCsv(headers, rows);
+}

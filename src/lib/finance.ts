@@ -1,0 +1,454 @@
+export type BillingCycle = "monthly" | "yearly";
+export type SubscriptionStatus = "active" | "cancelled";
+
+export interface CategorySummaryInput {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface PurchaseSummaryInput {
+  id: number;
+  amountCents: number;
+  categoryId: number;
+  purchaseDate: string; // YYYY-MM-DD
+}
+
+export interface SubscriptionSummaryInput {
+  id: number;
+  amountCents: number;
+  billingCycle: BillingCycle;
+  startDate: string; // YYYY-MM-DD
+  nextBillingDate: string; // YYYY-MM-DD
+  status: SubscriptionStatus;
+  categoryId: number;
+}
+
+export interface CategoryBreakdownItem {
+  categoryId: number;
+  categoryName: string;
+  color: string;
+  purchaseCents: number;
+  subscriptionCents: number;
+  totalCents: number;
+  percentage: number;
+}
+
+export interface MonthlyTrendPoint {
+  month: string; // YYYY-MM
+  label: string; // e.g. 26/01
+  purchaseCents: number;
+  subscriptionCents: number;
+  totalCents: number;
+}
+
+export interface MonthlyDashboardSummary {
+  month: string;
+  purchaseTotalCents: number;
+  purchaseCount: number;
+  subscriptionTotalCents: number;
+  dueSubscriptionCount: number;
+  totalCents: number;
+  previousMonthTotalCents: number;
+  categoryBreakdown: CategoryBreakdownItem[];
+  typeBreakdown: {
+    purchaseCents: number;
+    subscriptionCents: number;
+    purchasePercentage: number;
+    subscriptionPercentage: number;
+  };
+  monthlyTrend: MonthlyTrendPoint[];
+}
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_RE = /^(\d{4})-(\d{2})$/;
+
+export function getDaysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function isValidDateString(dateStr: string): boolean {
+  const match = DATE_RE.exec(dateStr);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  const maxDay = getDaysInMonth(year, month);
+  return day >= 1 && day <= maxDay;
+}
+
+export function isValidYearMonth(monthStr: string): boolean {
+  const match = MONTH_RE.exec(monthStr);
+  if (!match) return false;
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12;
+}
+
+function parseDateParts(dateStr: string): { year: number; month: number; day: number } {
+  if (!isValidDateString(dateStr)) {
+    throw new Error(`Invalid YYYY-MM-DD date string: ${dateStr}`);
+  }
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return { year: y, month: m, day: d };
+}
+
+function parseYearMonthParts(monthStr: string): { year: number; month: number } {
+  if (!isValidYearMonth(monthStr)) {
+    throw new Error(`Invalid YYYY-MM month string: ${monthStr}`);
+  }
+  const [y, m] = monthStr.split("-").map(Number);
+  return { year: y, month: m };
+}
+
+export function formatDateParts(year: number, month: number, day: number): string {
+  const y = String(year).padStart(4, "0");
+  const m = String(month).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatYearMonthParts(year: number, month: number): string {
+  const y = String(year).padStart(4, "0");
+  const m = String(month).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+export function getTodayDateString(now: Date = new Date()): string {
+  return formatDateParts(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
+
+export function getCurrentYearMonth(now: Date = new Date()): string {
+  return formatYearMonthParts(now.getFullYear(), now.getMonth() + 1);
+}
+
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const { year, month } = parseYearMonthParts(yearMonth);
+  const totalMonths = year * 12 + (month - 1) + deltaMonths;
+  const nextYear = Math.floor(totalMonths / 12);
+  const nextMonth = ((totalMonths % 12) + 12) % 12 + 1;
+  return formatYearMonthParts(nextYear, nextMonth);
+}
+
+export function getRecentYearMonths(endMonth: string, count = 12): string[] {
+  const result: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    result.push(shiftYearMonth(endMonth, -offset));
+  }
+  return result;
+}
+
+/**
+ * Adds months to an anchor date while preserving the anchor day-of-month
+ * (clamped to the target month's last day, e.g. Jan 31 + 1 month -> Feb 28, + 2 months -> Mar 31).
+ */
+export function addMonthsAnchored(anchorDate: string, monthsToAdd: number): string {
+  const { year, month, day } = parseDateParts(anchorDate);
+  const totalMonths = year * 12 + (month - 1) + monthsToAdd;
+  const nextYear = Math.floor(totalMonths / 12);
+  const nextMonth = ((totalMonths % 12) + 12) % 12 + 1;
+  const maxDay = getDaysInMonth(nextYear, nextMonth);
+  return formatDateParts(nextYear, nextMonth, Math.min(day, maxDay));
+}
+
+export function addYearsAnchored(anchorDate: string, yearsToAdd: number): string {
+  return addMonthsAnchored(anchorDate, yearsToAdd * 12);
+}
+
+export function diffCalendarDays(fromDate: string, toDate: string): number {
+  const a = parseDateParts(fromDate);
+  const b = parseDateParts(toDate);
+  const utcA = Date.UTC(a.year, a.month - 1, a.day);
+  const utcB = Date.UTC(b.year, b.month - 1, b.day);
+  return Math.round((utcB - utcA) / 86_400_000);
+}
+
+/**
+ * Parses a Yuan string or number into integer cents (分) without floating-point precision loss.
+ * Returns null if invalid or has more than 2 decimal places.
+ */
+export function parseYuanToCents(input: string | number): number | null {
+  const raw = typeof input === "number" ? String(input) : input;
+  const cleaned = raw.trim().replace(/,/g, "");
+  if (!cleaned) return null;
+
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+
+  const whole = Number(match[1]);
+  const frac = Number((match[2] ?? "").padEnd(2, "0"));
+  const cents = whole * 100 + frac;
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
+}
+
+export function formatCentsToYuan(
+  cents: number,
+  options: { withSymbol?: boolean; trimTrailingZeros?: boolean } = {},
+): string {
+  const { withSymbol = true, trimTrailingZeros = false } = options;
+  const isNegative = cents < 0;
+  const absCents = Math.abs(Math.round(cents));
+  const yuan = absCents / 100;
+  const formatted = yuan.toLocaleString("zh-CN", {
+    minimumFractionDigits: trimTrailingZeros && absCents % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  const prefix = `${isNegative ? "-" : ""}${withSymbol ? "¥" : ""}`;
+  return `${prefix}${formatted}`;
+}
+
+export function formatCentsForInput(cents: number): string {
+  const absCents = Math.abs(Math.round(cents));
+  const whole = Math.floor(absCents / 100);
+  const frac = String(absCents % 100).padStart(2, "0");
+  return `${cents < 0 ? "-" : ""}${whole}.${frac}`;
+}
+
+/**
+ * Calculates the next billing date >= referenceDate anchored on startDate.
+ */
+export function calculateNextBillingDate(
+  startDate: string,
+  billingCycle: BillingCycle,
+  referenceDate: string = getTodayDateString(),
+): string {
+  const start = parseDateParts(startDate);
+  const ref = parseDateParts(referenceDate);
+
+  if (startDate >= referenceDate) {
+    return startDate;
+  }
+
+  if (billingCycle === "monthly") {
+    const monthDiff = (ref.year - start.year) * 12 + (ref.month - start.month);
+    const k = Math.max(0, monthDiff);
+    const candidate = addMonthsAnchored(startDate, k);
+    return candidate >= referenceDate ? candidate : addMonthsAnchored(startDate, k + 1);
+  }
+
+  const yearDiff = ref.year - start.year;
+  const k = Math.max(0, yearDiff);
+  const candidate = addYearsAnchored(startDate, k);
+  return candidate >= referenceDate ? candidate : addYearsAnchored(startDate, k + 1);
+}
+
+/**
+ * Resolves the effective next billing date for a stored subscription.
+ * Keeps manual future overrides intact, and advances overdue active dates automatically.
+ */
+export function resolveEffectiveNextBillingDate(
+  sub: Pick<SubscriptionSummaryInput, "startDate" | "nextBillingDate" | "billingCycle" | "status">,
+  referenceDate: string = getTodayDateString(),
+): string {
+  if (sub.status === "cancelled" || sub.nextBillingDate >= referenceDate) {
+    return sub.nextBillingDate;
+  }
+  const autoAligned = calculateNextBillingDate(sub.startDate, sub.billingCycle, sub.nextBillingDate);
+  if (autoAligned === sub.nextBillingDate) {
+    return calculateNextBillingDate(sub.startDate, sub.billingCycle, referenceDate);
+  }
+  return calculateNextBillingDate(sub.nextBillingDate, sub.billingCycle, referenceDate);
+}
+
+export function getDaysUntilNextBilling(
+  nextBillingDate: string,
+  referenceDate: string = getTodayDateString(),
+): number {
+  return diffCalendarDays(referenceDate, nextBillingDate);
+}
+
+export function isSubscriptionDueSoon(
+  sub: Pick<SubscriptionSummaryInput, "nextBillingDate" | "status">,
+  referenceDate: string = getTodayDateString(),
+  windowDays = 7,
+): boolean {
+  if (sub.status !== "active") return false;
+  const days = getDaysUntilNextBilling(sub.nextBillingDate, referenceDate);
+  return days >= 0 && days <= windowDays;
+}
+
+/**
+ * Converts a subscription amount to its monthly equivalent in integer cents (分).
+ * Yearly subscriptions are converted by dividing by 12 and rounding to the nearest cent.
+ */
+export function calculateMonthlyEquivalentCents(
+  amountCents: number,
+  billingCycle: BillingCycle,
+): number {
+  if (billingCycle === "monthly") return amountCents;
+  return Math.round(amountCents / 12);
+}
+
+/**
+ * Sums the monthly equivalent cost across all active subscriptions so per-row
+ * monthly equivalents add up identically to the page header total.
+ */
+export function calculateActiveMonthlyTotalCents(
+  items: Array<Pick<SubscriptionSummaryInput, "amountCents" | "billingCycle" | "status">>,
+): number {
+  return items.reduce((sum, item) => {
+    if (item.status !== "active") return sum;
+    return sum + calculateMonthlyEquivalentCents(item.amountCents, item.billingCycle);
+  }, 0);
+}
+
+/**
+ * Determines whether an active subscription has a billing occurrence in the given YYYY-MM month.
+ */
+export function isSubscriptionDueInMonth(
+  sub: Pick<SubscriptionSummaryInput, "startDate" | "billingCycle" | "status">,
+  yearMonth: string,
+): boolean {
+  if (sub.status !== "active") return false;
+  if (!isValidYearMonth(yearMonth) || !isValidDateString(sub.startDate)) return false;
+
+  const startMonth = sub.startDate.slice(0, 7);
+  if (yearMonth < startMonth) return false;
+
+  if (sub.billingCycle === "monthly") {
+    return true;
+  }
+
+  const start = parseYearMonthParts(startMonth);
+  const target = parseYearMonthParts(yearMonth);
+  const monthDiff = (target.year - start.year) * 12 + (target.month - start.month);
+  return monthDiff >= 0 && monthDiff % 12 === 0;
+}
+
+export function calculateMonthlyDashboardSummary(params: {
+  targetMonth: string;
+  purchases: PurchaseSummaryInput[];
+  subscriptions: SubscriptionSummaryInput[];
+  categories: CategorySummaryInput[];
+  trendMonths?: number;
+}): MonthlyDashboardSummary {
+  const { targetMonth, purchases, subscriptions, categories, trendMonths = 12 } = params;
+  if (!isValidYearMonth(targetMonth)) {
+    throw new Error(`Invalid targetMonth: ${targetMonth}`);
+  }
+
+  const categoryMap = new Map<number, CategorySummaryInput>();
+  for (const category of categories) {
+    categoryMap.set(category.id, category);
+  }
+
+  const computeMonthTotals = (month: string) => {
+    let purchaseTotalCents = 0;
+    let purchaseCount = 0;
+    let subscriptionTotalCents = 0;
+    let dueSubscriptionCount = 0;
+
+    for (const p of purchases) {
+      if (p.purchaseDate.startsWith(month)) {
+        purchaseTotalCents += p.amountCents;
+        purchaseCount += 1;
+      }
+    }
+
+    for (const s of subscriptions) {
+      if (isSubscriptionDueInMonth(s, month)) {
+        subscriptionTotalCents += s.amountCents;
+        dueSubscriptionCount += 1;
+      }
+    }
+
+    return {
+      purchaseTotalCents,
+      purchaseCount,
+      subscriptionTotalCents,
+      dueSubscriptionCount,
+      totalCents: purchaseTotalCents + subscriptionTotalCents,
+    };
+  };
+
+  const currentTotals = computeMonthTotals(targetMonth);
+  const prevTotals = computeMonthTotals(shiftYearMonth(targetMonth, -1));
+
+  const categoryBuckets = new Map<
+    number,
+    { categoryId: number; categoryName: string; color: string; purchaseCents: number; subscriptionCents: number }
+  >();
+
+  const ensureBucket = (categoryId: number) => {
+    const existing = categoryBuckets.get(categoryId);
+    if (existing) return existing;
+    const cat = categoryMap.get(categoryId);
+    const created = {
+      categoryId,
+      categoryName: cat?.name ?? "未分类",
+      color: cat?.color ?? "#64748b",
+      purchaseCents: 0,
+      subscriptionCents: 0,
+    };
+    categoryBuckets.set(categoryId, created);
+    return created;
+  };
+
+  for (const p of purchases) {
+    if (p.purchaseDate.startsWith(targetMonth)) {
+      ensureBucket(p.categoryId).purchaseCents += p.amountCents;
+    }
+  }
+
+  for (const s of subscriptions) {
+    if (isSubscriptionDueInMonth(s, targetMonth)) {
+      ensureBucket(s.categoryId).subscriptionCents += s.amountCents;
+    }
+  }
+
+  const categoryBreakdown: CategoryBreakdownItem[] = Array.from(categoryBuckets.values())
+    .map((bucket) => {
+      const totalCents = bucket.purchaseCents + bucket.subscriptionCents;
+      const percentage =
+        currentTotals.totalCents > 0
+          ? Math.round((totalCents / currentTotals.totalCents) * 1000) / 10
+          : 0;
+      return {
+        ...bucket,
+        totalCents,
+        percentage,
+      };
+    })
+    .filter((item) => item.totalCents > 0)
+    .sort((a, b) => b.totalCents - a.totalCents);
+
+  const purchasePercentage =
+    currentTotals.totalCents > 0
+      ? Math.round((currentTotals.purchaseTotalCents / currentTotals.totalCents) * 1000) / 10
+      : 0;
+  const subscriptionPercentage =
+    currentTotals.totalCents > 0
+      ? Math.round((currentTotals.subscriptionTotalCents / currentTotals.totalCents) * 1000) / 10
+      : 0;
+
+  const months = getRecentYearMonths(targetMonth, trendMonths);
+  const monthlyTrend: MonthlyTrendPoint[] = months.map((month) => {
+    const totals = computeMonthTotals(month);
+    return {
+      month,
+      label: `${month.slice(2, 4)}/${month.slice(5, 7)}`,
+      purchaseCents: totals.purchaseTotalCents,
+      subscriptionCents: totals.subscriptionTotalCents,
+      totalCents: totals.totalCents,
+    };
+  });
+
+  return {
+    month: targetMonth,
+    purchaseTotalCents: currentTotals.purchaseTotalCents,
+    purchaseCount: currentTotals.purchaseCount,
+    subscriptionTotalCents: currentTotals.subscriptionTotalCents,
+    dueSubscriptionCount: currentTotals.dueSubscriptionCount,
+    totalCents: currentTotals.totalCents,
+    previousMonthTotalCents: prevTotals.totalCents,
+    categoryBreakdown,
+    typeBreakdown: {
+      purchaseCents: currentTotals.purchaseTotalCents,
+      subscriptionCents: currentTotals.subscriptionTotalCents,
+      purchasePercentage,
+      subscriptionPercentage,
+    },
+    monthlyTrend,
+  };
+}

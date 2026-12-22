@@ -254,22 +254,25 @@ export function getDashboardData(requestedMonth?: string) {
     .all();
 
   const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
-  const allSubscriptions = db.select().from(subscriptions).all();
+  const history = db.select({
+    subscriptionId: charges.subscriptionId, dueDate: charges.dueDate,
+    status: charges.status, amountCents: charges.amountCents,
+  }).from(charges).all();
   const summary = calculateMonthlyDashboardSummary({
     targetMonth,
     purchases: allPurchases,
-    subscriptions: allSubscriptions,
-    charges: db.select().from(charges).all(),
+    subscriptions: db.select().from(subscriptions).all(),
+    charges: history,
     categories: allCategories,
     trendMonths: 12,
     referenceDate: today,
   });
 
-
   const dueSoonSubscriptions = subscriptionItems.filter((sub) => sub.dueSoon);
 
   const monthSet = new Set<string>(getRecentYearMonths(currentMonth, 12));
   monthSet.add(targetMonth);
+  for (const charge of history) monthSet.add(charge.dueDate.slice(0, 7));
   for (const p of allPurchases) {
     monthSet.add(p.purchaseDate.slice(0, 7));
   }
@@ -280,6 +283,6 @@ export function getDashboardData(requestedMonth?: string) {
     dueSoonSubscriptions,
     activeMonthlyTotalCents,
     availableMonths,
-    hasAnyRecords: allPurchases.length > 0 || allSubscriptions.length > 0,
+    hasAnyRecords: allPurchases.length > 0 || subscriptionItems.length > 0,
   };
 }

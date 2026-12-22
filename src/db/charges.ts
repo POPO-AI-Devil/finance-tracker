@@ -1,5 +1,5 @@
 import { eq, isNull, lt, or } from "drizzle-orm";
-import { addDays, dueDates, getTodayDateString } from "../lib/finance";
+import { missingChargeDates } from "../lib/finance";
 import type { FinanceDatabase } from "./index";
 import { charges, subscriptions } from "./schema";
 
@@ -12,10 +12,7 @@ export function syncCharges(db: FinanceDatabase, today: string, migrationOnly = 
     const now = new Date().toISOString();
     for (const sub of tx.select().from(subscriptions).where(filter).all()) {
       const legacy = sub.generatedThrough === "";
-      const from = sub.generatedThrough ? addDays(sub.generatedThrough, 1) : sub.startDate;
-      const end = legacy && sub.status === "cancelled" ? getTodayDateString(new Date(sub.updatedAt)) : today;
-      const schedule = legacy ? { ...sub, status: "active" as const, nextBillingDate: sub.autoRenew ? sub.startDate : sub.nextBillingDate } : sub;
-      for (const dueDate of dueDates(schedule, from, end < today ? end : today)) {
+      for (const dueDate of missingChargeDates(sub, today)) {
         tx.insert(charges).values({
           subscriptionId: sub.id, dueDate, currency: sub.currency,
           originalAmountCents: sub.originalAmountCents || sub.amountCents, amountCents: sub.amountCents,

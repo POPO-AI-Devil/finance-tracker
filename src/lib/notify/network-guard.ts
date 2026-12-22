@@ -629,7 +629,7 @@ export function validateSmtpHostPolicy(
   if (/[\s/\\?#@,]/.test(trimmed)) {
     return { ok: false, error: "SMTP 主机格式无效" };
   }
-  if (trimmed.includes(":") && !/^\[.*\]$/.test(trimmed) && net.isIPv6(trimmed) === 0) {
+  if (trimmed.includes(":") && !/^\[.*\]$/.test(trimmed) && !net.isIPv6(trimmed)) {
     return { ok: false, error: "SMTP 主机格式无效（端口号请在端口栏填写）" };
   }
   if (isNonStandardIpNotation(trimmed)) {
@@ -775,7 +775,7 @@ export async function resolveAndValidateSmtpTarget(
 
 type NodeLookupFn = (
   hostname: string,
-  options: { all?: boolean },
+  options: { all?: boolean; family?: number },
   callback: (
     err: NodeJS.ErrnoException | null,
     address: string | Array<{ address: string; family: number }>,
@@ -795,7 +795,7 @@ export function createPinnedLookup(addresses: ResolvedIpAddress[]): NodeLookupFn
       );
       return;
     }
-    const requestedFamily = opts && "family" in opts ? (opts as { family?: number }).family : undefined;
+    const requestedFamily = opts?.family;
     const matched =
       requestedFamily === 4 || requestedFamily === 6
         ? (addresses.find((a) => a.family === requestedFamily) ?? addresses[0])
@@ -849,7 +849,7 @@ export async function pinnedFetch(
   return new Promise<Response>((resolve, reject) => {
     let settled = false;
     const transport = isHttps ? https : http;
-    const requestOptions: https.RequestOptions = {
+    const requestOptions: https.RequestOptions & { autoSelectFamily?: boolean } = {
       hostname: bareHostname,
       port,
       path: `${parsed.pathname}${parsed.search}`,
@@ -954,8 +954,8 @@ export function createPinnedSmtpGetSocket(
 ) {
   const pinnedLookup = createPinnedLookup(addresses);
   return (
-    options: { port?: number; connectionTimeout?: number },
-    callback: (err: Error | null, socketOptions?: { connection: net.Socket } | false) => void,
+    options: { port?: string | number; connectionTimeout?: number },
+    callback: (err: Error | null, socketOptions: { connection: net.Socket } | false) => void,
   ) => {
     let settled = false;
     const port = Number(options.port) || 587;
@@ -974,7 +974,7 @@ export function createPinnedSmtpGetSocket(
       socket.destroy();
       const err = new Error("SMTP connection timed out") as NodeJS.ErrnoException;
       err.code = "ETIMEDOUT";
-      callback(err);
+      callback(err, false);
     }, timeoutMs);
     timer.unref?.();
 
@@ -992,7 +992,7 @@ export function createPinnedSmtpGetSocket(
       clearTimeout(timer);
       socket.removeListener("connect", onConnect);
       socket.destroy();
-      callback(err);
+      callback(err, false);
     };
 
     socket.once("connect", onConnect);

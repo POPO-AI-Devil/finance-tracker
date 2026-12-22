@@ -44,9 +44,20 @@ export interface EvaluatedCsvRow {
   error?: string;
   duplicateMatch?: DuplicateMatchInfo;
   forceImport?: boolean;
-  rawCells: string[];
   purchasePayload?: Omit<PurchasePayload, "categoryId">;
   subscriptionPayload?: Omit<SubscriptionPayload, "categoryId">;
+}
+
+function formatRefundDisplayAmount(
+  cnyIsRefund: boolean,
+  rawCny: string,
+  rawOriginal: string,
+  currency: string,
+): string {
+  if (cnyIsRefund) {
+    return rawCny;
+  }
+  return rawOriginal ? `${currency} ${rawOriginal}` : rawCny;
 }
 
 export interface CategoryResolverContext {
@@ -149,7 +160,12 @@ export function evaluatePurchaseRow(params: {
       rowNumber,
       status: "refund",
       name,
-      rawAmount: rawCny || rawOriginal,
+      rawAmount: formatRefundDisplayAmount(
+        cnyParsed.kind === "refund",
+        rawCny,
+        rawOriginal,
+        currency,
+      ),
       amountCents: cnyParsed.kind === "refund" ? cnyParsed.cents : null,
       currency,
       originalAmountCents: origParsed?.kind === "refund" ? origParsed.cents : null,
@@ -161,7 +177,6 @@ export function evaluatePurchaseRow(params: {
       rawCategory,
       resolvedCategoryName: rawCategory || categoryCtx.fallbackCategoryName,
       categoryResolution: "fallback",
-      rawCells: cells,
     };
   }
 
@@ -184,7 +199,6 @@ export function evaluatePurchaseRow(params: {
       resolvedCategoryName: catRes.resolvedCategoryName,
       categoryResolution: catRes.categoryResolution,
       error: catRes.error,
-      rawCells: cells,
     };
   }
 
@@ -226,7 +240,6 @@ export function evaluatePurchaseRow(params: {
       resolvedCategoryName: catRes.resolvedCategoryName,
       categoryResolution: catRes.categoryResolution,
       error: validated.error,
-      rawCells: cells,
     };
   }
 
@@ -255,7 +268,6 @@ export function evaluatePurchaseRow(params: {
     forceImport: duplicateMatch
       ? params.forceImportAllDuplicates || params.forceImportSet.has(rowNumber)
       : undefined,
-    rawCells: cells,
     purchasePayload: restPayload,
   };
 }
@@ -298,7 +310,12 @@ export function evaluateSubscriptionRow(params: {
       rowNumber,
       status: "refund",
       name,
-      rawAmount: rawCny || rawOriginal,
+      rawAmount: formatRefundDisplayAmount(
+        cnyParsed.kind === "refund",
+        rawCny,
+        rawOriginal,
+        currency,
+      ),
       amountCents: cnyParsed.kind === "refund" ? cnyParsed.cents : null,
       currency,
       originalAmountCents: origParsed?.kind === "refund" ? origParsed.cents : null,
@@ -310,7 +327,6 @@ export function evaluateSubscriptionRow(params: {
       rawCategory,
       resolvedCategoryName: rawCategory || categoryCtx.fallbackCategoryName,
       categoryResolution: "fallback",
-      rawCells: cells,
     };
   }
 
@@ -332,7 +348,6 @@ export function evaluateSubscriptionRow(params: {
     resolvedCategoryName: resName,
     categoryResolution: resMode,
     error,
-    rawCells: cells,
   });
 
   if (!catRes.ok) {
@@ -409,7 +424,6 @@ export function evaluateSubscriptionRow(params: {
     forceImport: duplicateMatch
       ? params.forceImportAllDuplicates || params.forceImportSet.has(rowNumber)
       : undefined,
-    rawCells: cells,
     subscriptionPayload: restPayload,
   };
 }

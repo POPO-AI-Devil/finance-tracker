@@ -23,6 +23,8 @@ import {
   type EvaluatedCsvRow,
 } from "./rows";
 
+export const CSV_PREVIEW_ROW_LIMIT = 200;
+
 export interface CsvImportOptions {
   csvBase64?: string;
   csvText?: string;
@@ -41,9 +43,16 @@ export interface CsvRefundItem {
   note: string;
 }
 
+export interface CsvErrorRowSummary {
+  rowNumber: number;
+  reason: string;
+}
+
 export interface UnmatchedCategoryInfo {
   name: string;
   count: number;
+  readyCount: number;
+  duplicateCount: number;
   action: CategoryAction;
   validForCreate: boolean;
   validationError?: string;
@@ -65,6 +74,7 @@ export interface CsvImportPreviewInternal {
   columnMapping: ColumnMapping;
   rows: EvaluatedCsvRow[];
   refundRows: CsvRefundItem[];
+  errorRows: CsvErrorRowSummary[];
   unmatchedCategories: UnmatchedCategoryInfo[];
   existingCategories: Array<{ id: number; name: string; color: string }>;
   summary: CsvPreviewSummary;
@@ -75,6 +85,8 @@ export type CsvPreviewRow = Omit<EvaluatedCsvRow, "purchasePayload" | "subscript
 
 export type CsvImportPreviewResult = Omit<CsvImportPreviewInternal, "rows"> & {
   rows: CsvPreviewRow[];
+  rowsTruncated: boolean;
+  previewRowLimit: number;
 };
 
 export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewInternal {
@@ -185,25 +197,48 @@ export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewIn
   );
 
   const refundRows: CsvRefundItem[] = [];
+  const errorRows: CsvErrorRowSummary[] = [];
+  const unmatchedReadyCounts = new Map<string, number>();
+  const unmatchedDuplicateCounts = new Map<string, number>();
   let readyCount = 0;
   let duplicateCount = 0;
+  let refundCount = 0;
   let errorCount = 0;
 
   for (const row of evaluatedRows) {
     if (row.status === "refund") {
-      refundRows.push({
-        rowNumber: row.rowNumber,
-        name: row.name,
-        rawAmount: row.rawAmount,
-        date: row.date,
-        note: row.note,
-      });
+      refundCount += 1;
+      if (refundRows.length < CSV_PREVIEW_ROW_LIMIT) {
+        refundRows.push({
+          rowNumber: row.rowNumber,
+          name: row.name,
+          rawAmount: row.rawAmount,
+          date: row.date,
+          note: row.note,
+        });
+      }
     } else if (row.status === "ready") {
       readyCount += 1;
+      if (row.rawCategory) {
+        unmatchedReadyCounts.set(
+          row.rawCategory,
+          (unmatchedReadyCounts.get(row.rawCategory) ?? 0) + 1,
+        );
+      }
     } else if (row.status === "duplicate") {
       duplicateCount += 1;
+      if (row.rawCategory) {
+        unmatchedDuplicateCounts.set(
+          row.rawCategory,
+          (unmatchedDuplicateCounts.get(row.rawCategory) ?? 0) + 1,
+        );
+      }
     } else {
       errorCount += 1;
+      errorRows.push({
+        rowNumber: row.rowNumber,
+        reason: row.error ?? "行数据校验失败",
+      });
     }
   }
 
@@ -214,6 +249,8 @@ export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewIn
     return {
       name,
       count,
+      readyCount: unmatchedReadyCounts.get(name) ?? 0,
+      duplicateCount: unmatchedDuplicateCounts.get(name) ?? 0,
       action: categoryActions[name] ?? "fallback",
       validForCreate: valid.ok,
       validationError: valid.ok ? undefined : valid.error,
@@ -228,13 +265,14 @@ export function evaluateCsvImport(options: CsvImportOptions): CsvImportPreviewIn
     columnMapping,
     rows: evaluatedRows,
     refundRows,
+    errorRows,
     unmatchedCategories,
     existingCategories: categoryRows,
     summary: {
       totalRows: evaluatedRows.length,
       readyCount,
       duplicateCount,
-      refundCount: refundRows.length,
+      refundCount,
       errorCount,
     },
     sampleRows: rows.slice(0, 5).map((r) => r.cells),
@@ -245,11 +283,13 @@ export function previewCsvImport(options: CsvImportOptions): CsvImportPreviewRes
   const internal = evaluateCsvImport(options);
   return {
     ...internal,
-    rows: internal.rows.map((row) => {
+    rows: internal.rows.slice(0, CSV_PREVIEW_ROW_LIMIT).map((row) => {
       const { purchasePayload: _p, subscriptionPayload: _s, ...publicRow } = row;
       void _p;
       void _s;
       return publicRow;
     }),
+    rowsTruncated: internal.rows.length > CSV_PREVIEW_ROW_LIMIT,
+    previewRowLimit: CSV_PREVIEW_ROW_LIMIT,
   };
 }

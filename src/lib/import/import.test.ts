@@ -153,8 +153,24 @@ describe("CSV import preview, validation, category resolution, duplicates, and t
       categoryActions: { 宠物: "create", 冷门类别: "fallback" },
     });
     expect(preview.unmatchedCategories).toEqual([
-      { name: "宠物", count: 1, action: "create", validForCreate: true, validationError: undefined },
-      { name: "冷门类别", count: 1, action: "fallback", validForCreate: true, validationError: undefined },
+      {
+        name: "宠物",
+        count: 1,
+        readyCount: 1,
+        duplicateCount: 0,
+        action: "create",
+        validForCreate: true,
+        validationError: undefined,
+      },
+      {
+        name: "冷门类别",
+        count: 1,
+        readyCount: 1,
+        duplicateCount: 0,
+        action: "fallback",
+        validForCreate: true,
+        validationError: undefined,
+      },
     ]);
 
     const result = await executeCsvImport({
@@ -571,5 +587,55 @@ describe("CSV import preview, validation, category resolution, duplicates, and t
     expect(febItems.find((i) => i.name === "月末锚点订阅")?.nextBillingDate).toBe("2027-02-28");
     const marItems = listSubscriptions("2027-03-01").items;
     expect(marItems.find((i) => i.name === "月末锚点订阅")?.nextBillingDate).toBe("2027-03-31");
+  });
+
+  it("caps preview rows at 200 without rawCells, preserves full summary/errorRows, and formats foreign-currency refund text", async () => {
+    const lines = ["名称,金额,日期,币种,原币金额,分类"];
+    for (let i = 1; i <= 250; i += 1) {
+      if (i === 240) {
+        lines.push("超200行错误,10.00,2026-02-29,CNY,10.00,餐饮");
+      } else if (i === 241) {
+        lines.push("美元原币退款,72.00,2026-12-20,USD,-10.00,仅错误或退款分类");
+      } else {
+        lines.push(`商品${i},10.00,2026-12-20,CNY,10.00,餐饮`);
+      }
+    }
+    const preview = previewCsvImport({
+      csvText: lines.join("\n"),
+      categoryActions: { 仅错误或退款分类: "create" },
+    });
+
+    expect(preview.rowsTruncated).toBe(true);
+    expect(preview.previewRowLimit).toBe(200);
+    expect(preview.rows).toHaveLength(200);
+    expect("rawCells" in preview.rows[0]!).toBe(false);
+    expect(preview.summary).toEqual({
+      totalRows: 250,
+      readyCount: 248,
+      duplicateCount: 0,
+      refundCount: 1,
+      errorCount: 1,
+    });
+    expect(preview.errorRows).toEqual([
+      { rowNumber: 240, reason: "请选择有效的购买日期（YYYY-MM-DD）" },
+    ]);
+    expect(preview.refundRows).toEqual([
+      {
+        rowNumber: 241,
+        name: "美元原币退款",
+        rawAmount: "USD -10.00",
+        date: "2026-12-20",
+        note: "",
+      },
+    ]);
+
+    // Execute with skipErrorRows re-parses and imports all 248 valid rows beyond the 200-row preview cap
+    const execRes = await executeCsvImport({
+      confirm: true,
+      csvText: lines.join("\n"),
+      skipErrorRows: true,
+    });
+    expect(execRes).toMatchObject({ ok: true, importedCount: 248, skippedCount: 2 });
+    expect(listPurchases()).toHaveLength(248);
   });
 });

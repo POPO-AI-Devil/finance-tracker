@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, sql } from "drizzle-orm";
@@ -378,32 +379,175 @@ export interface BackupLockOptions {
   timeoutMs?: number;
   staleMs?: number;
   pollIntervalMs?: number;
+  heartbeatIntervalMs?: number;
   backupsDir?: string;
 }
 
 interface LockFilePayload {
   pid: number;
+  hostname: string;
   token: string;
-  acquiredAt: number;
+  createdAt: number;
 }
 
-function isLockStale(lockPath: string, staleMs: number): boolean {
+export interface StaleLockCandidate {
+  raw: string;
+  token?: string;
+  pid?: number;
+  hostname?: string;
+  createdAt?: number;
+}
+
+function isPidAlive(pid: number): boolean | null {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return null;
+  }
   try {
-    const stat = fs.lstatSync(lockPath);
-    const now = Date.now();
-    if (now - stat.mtimeMs >= staleMs) {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") {
+      return false;
+    }
+    if (code === "EPERM") {
       return true;
     }
+    return null;
+  }
+}
+
+function inspectLockStaleness(
+  lockPath: string,
+  staleMs: number,
+): { stale: false } | { stale: true; candidate: StaleLockCandidate } {
+  try {
+    const stat = fs.lstatSync(lockPath);
     const raw = fs.readFileSync(lockPath, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<LockFilePayload>;
-    if (typeof parsed.acquiredAt === "number" && Number.isFinite(parsed.acquiredAt)) {
-      return now - parsed.acquiredAt >= staleMs;
+    const now = Date.now();
+    const mtimeExpired = now - stat.mtimeMs >= staleMs;
+
+    let parsed: Partial<LockFilePayload> | null = null;
+    try {
+      const data = JSON.parse(raw) as unknown;
+      if (isPlainRecord(data)) {
+        parsed = data as Partial<LockFilePayload>;
+      }
+    } catch {
+      parsed = null;
     }
+
+    if (
+      parsed &&
+      typeof parsed.hostname === "string" &&
+      parsed.hostname.trim() !== "" &&
+      typeof parsed.pid === "number" &&
+      Number.isSafeInteger(parsed.pid) &&
+      parsed.pid > 0
+    ) {
+      if (parsed.hostname === os.hostname()) {
+        const alive = isPidAlive(parsed.pid);
+        if (alive === true) {
+          return { stale: false };
+        }
+        if (alive === false) {
+          return {
+            stale: true,
+            candidate: {
+              raw,
+              token: typeof parsed.token === "string" ? parsed.token : undefined,
+              pid: parsed.pid,
+              hostname: parsed.hostname,
+              createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : undefined,
+            },
+          };
+        }
+      }
+
+      // Different host or unable to determine process liveness: fall back to mtime timeout
+      if (!mtimeExpired) {
+        return { stale: false };
+      }
+      return {
+        stale: true,
+        candidate: {
+          raw,
+          token: typeof parsed.token === "string" ? parsed.token : undefined,
+          pid: parsed.pid,
+          hostname: parsed.hostname,
+          createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : undefined,
+        },
+      };
+    }
+
+    // Unparseable or incomplete lock payload: only expire after staleMs timeout
+    if (!mtimeExpired) {
+      return { stale: false };
+    }
+    return { stale: true, candidate: { raw } };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { stale: false };
+    }
+    return { stale: false };
+  }
+}
+
+function isSameLockCandidate(actualRaw: string, expected: StaleLockCandidate): boolean {
+  if (actualRaw === expected.raw) {
+    return true;
+  }
+  try {
+    const actual = JSON.parse(actualRaw) as Partial<LockFilePayload>;
+    return (
+      typeof expected.token === "string" &&
+      typeof actual.token === "string" &&
+      actual.token === expected.token &&
+      actual.pid === expected.pid &&
+      actual.hostname === expected.hostname &&
+      actual.createdAt === expected.createdAt
+    );
+  } catch {
     return false;
+  }
+}
+
+export function tryReclaimStaleLock(
+  lockPath: string,
+  backupsDir: string,
+  candidate: StaleLockCandidate,
+  uniqueId: string = crypto.randomUUID(),
+): boolean {
+  const staleTmpPath = path.join(backupsDir, `${BACKUP_LOCK_FILENAME}.stale-${uniqueId}`);
+  try {
+    fs.renameSync(lockPath, staleTmpPath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return false;
     }
+    throw err;
+  }
+
+  try {
+    const movedRaw = fs.readFileSync(staleTmpPath, "utf-8");
+    if (isSameLockCandidate(movedRaw, candidate)) {
+      fs.unlinkSync(staleTmpPath);
+      return true;
+    }
+
+    // Lock changed right before rename; restore slot if empty and abandon reclamation.
+    try {
+      fs.linkSync(staleTmpPath, lockPath);
+    } catch {
+      // Another lock already exists at lockPath
+    }
+    try {
+      fs.unlinkSync(staleTmpPath);
+    } catch {
+      // Ignore cleanup failure
+    }
+    return false;
+  } catch {
     return false;
   }
 }
@@ -415,10 +559,13 @@ export async function acquireBackupFileLock(
   const timeoutMs = options.timeoutMs ?? DEFAULT_BACKUP_LOCK_TIMEOUT_MS;
   const staleMs = options.staleMs ?? DEFAULT_BACKUP_LOCK_STALE_MS;
   const pollIntervalMs = options.pollIntervalMs ?? BACKUP_LOCK_POLL_INTERVAL_MS;
+  const heartbeatIntervalMs =
+    options.heartbeatIntervalMs ?? Math.max(1000, Math.floor(staleMs / 3));
 
   fs.mkdirSync(backupsDir, { recursive: true });
   const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
   const token = crypto.randomUUID();
+  const hostname = os.hostname();
   const startedAt = Date.now();
   const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY;
 
@@ -428,18 +575,34 @@ export async function acquireBackupFileLock(
       try {
         const payload: LockFilePayload = {
           pid: process.pid,
+          hostname,
           token,
-          acquiredAt: Date.now(),
+          createdAt: Date.now(),
         };
         fs.writeFileSync(fd, JSON.stringify(payload), "utf-8");
       } finally {
         fs.closeSync(fd);
       }
 
+      const heartbeatTimer = setInterval(() => {
+        try {
+          const currentRaw = fs.readFileSync(lockPath, "utf-8");
+          const current = JSON.parse(currentRaw) as Partial<LockFilePayload>;
+          if (current.token === token) {
+            const now = new Date();
+            fs.utimesSync(lockPath, now, now);
+          }
+        } catch {
+          // Lock already removed
+        }
+      }, heartbeatIntervalMs);
+      heartbeatTimer.unref();
+
       let released = false;
       return () => {
         if (released) return;
         released = true;
+        clearInterval(heartbeatTimer);
         try {
           const currentRaw = fs.readFileSync(lockPath, "utf-8");
           const parsed = JSON.parse(currentRaw) as Partial<LockFilePayload>;
@@ -455,14 +618,9 @@ export async function acquireBackupFileLock(
         throw err;
       }
 
-      if (isLockStale(lockPath, staleMs)) {
-        const staleTmp = path.join(backupsDir, `${BACKUP_LOCK_FILENAME}.stale-${token}`);
-        try {
-          fs.renameSync(lockPath, staleTmp);
-          fs.unlinkSync(staleTmp);
-        } catch {
-          // Another process already cleaned or refreshed the lock
-        }
+      const inspection = inspectLockStaleness(lockPath, staleMs);
+      if (inspection.stale) {
+        tryReclaimStaleLock(lockPath, backupsDir, inspection.candidate, crypto.randomUUID());
         continue;
       }
 

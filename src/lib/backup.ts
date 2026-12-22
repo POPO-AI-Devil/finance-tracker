@@ -1,4 +1,4 @@
-import { syncCharges } from "@/db/charges";
+import { fillCharges, insertChargeBatches, syncCharges } from "@/db/charges";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -6,7 +6,7 @@ import { asc, sql } from "drizzle-orm";
 import { getDb, getDbFilePath, getSqlite } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions, charges, type Charge } from "@/db/schema";
-import { getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { missingChargeDates, getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
 import {
   validatePayment,
   validateCategoryPayload,
@@ -18,7 +18,7 @@ import {
 export const DEFAULT_BACKUP_KEEP = 14;
 export const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const AUTO_BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
-export const JSON_BACKUP_SCHEMA_VERSION = 1;
+export const JSON_BACKUP_SCHEMA_VERSION = 2;
 export const JSON_BACKUP_APP_ID = "finance-tracker";
 export const MAX_RESTORE_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_SMALL_BODY_BYTES = 16 * 1024; // 16 KB
@@ -128,6 +128,7 @@ export interface BackupSubscriptionRecord {
   billingCycle: BillingCycle;
   intervalMonths?: number;
   generatedThrough?: string | null;
+  billingAnchor?: string | null;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;
@@ -163,8 +164,8 @@ export interface JsonRestorePreview {
   valid: true;
   schemaVersion: number;
   exportedAt: string;
-  willImport: TableRowCounts;
-  currentCounts: TableRowCounts;
+  willImport: TableRowCounts & { charges: number };
+  currentCounts: TableRowCounts & { charges: number };
 }
 
 export interface JsonRestoreResult {
@@ -762,6 +763,7 @@ export function exportJsonBackup(now: Date = new Date()): JsonBackupPayload {
         billingCycle: s.billingCycle,
         intervalMonths: s.intervalMonths,
         generatedThrough: s.generatedThrough,
+        billingAnchor: s.billingAnchor,
         startDate: s.startDate,
         nextBillingDate: s.nextBillingDate,
         status: s.status,
@@ -800,10 +802,10 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     return { ok: false, error: "备份 JSON 根节点必须为对象" };
   }
 
-  if (raw.schemaVersion !== JSON_BACKUP_SCHEMA_VERSION) {
+  if (raw.schemaVersion !== 1 && raw.schemaVersion !== JSON_BACKUP_SCHEMA_VERSION) {
     return {
       ok: false,
-      error: `备份 schema 版本不匹配（仅支持 v${JSON_BACKUP_SCHEMA_VERSION}，当前为 ${
+      error: `备份 schema 版本不匹配（支持 v1 和 v${JSON_BACKUP_SCHEMA_VERSION}，当前为 ${
         raw.schemaVersion === undefined ? "未指定" : String(raw.schemaVersion)
       }）`,
     };
@@ -1001,12 +1003,20 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     const updatedAt = parseOptionalTimestamp(item.updatedAt, createdAt.data, `订阅记录「${parsed.data.name}」`);
     if (!updatedAt.ok) return updatedAt;
 
+    const billingAnchor = item.billingAnchor ?? null;
+    if (billingAnchor !== null && (typeof billingAnchor !== "string" || !isValidDateString(billingAnchor))) {
+      return { ok: false, error: "扣费锚点日期无效" };
+    }
+    if (raw.schemaVersion === 2 && typeof item.generatedThrough !== "string") {
+      return { ok: false, error: "v2 订阅缺少扣款生成日期" };
+    }
     const generatedThrough = item.generatedThrough ?? null;
     if (generatedThrough !== null && (typeof generatedThrough !== "string" || !isValidDateString(generatedThrough))) {
       return { ok: false, error: "订阅扣款生成日期无效" };
     }
     validatedSubscriptions.push({
-      generatedThrough,
+      billingAnchor,
+      generatedThrough: raw.schemaVersion === 1 ? "" : generatedThrough,
       id: idRes.data,
       ...parsed.data,
       categoryName: cat.name,
@@ -1015,7 +1025,10 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     });
   }
 
-  const rawCharges = raw.data.charges === undefined ? [] : raw.data.charges;
+  if (raw.schemaVersion === 1 && raw.data.charges !== undefined) {
+    return { ok: false, error: "含扣款记录的备份必须使用 v2" };
+  }
+  const rawCharges = raw.schemaVersion === 1 ? [] : raw.data.charges;
   if (!Array.isArray(rawCharges)) return { ok: false, error: "扣款记录须为数组" };
   const validatedCharges: Charge[] = [];
   const ids = new Set<number>();
@@ -1042,7 +1055,7 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
   return {
     ok: true,
     data: {
-      schemaVersion: JSON_BACKUP_SCHEMA_VERSION,
+      schemaVersion: raw.schemaVersion,
       exportedAt,
       categories: validatedCategories,
       purchases: validatedPurchases,
@@ -1071,8 +1084,12 @@ export function previewJsonRestore(raw: unknown): ValidationResult<JsonRestorePr
         categories: validated.data.categories.length,
         purchases: validated.data.purchases.length,
         subscriptions: validated.data.subscriptions.length,
+        charges: validated.data.schemaVersion === 1
+          ? validated.data.subscriptions.reduce((sum, sub) => sum +
+            missingChargeDates({ ...sub, generatedThrough: "" }, getTodayDateString()).length, 0)
+          : validated.data.charges.length,
       },
-      currentCounts,
+      currentCounts: { ...currentCounts, charges: Number(sqlite.prepare("SELECT count(*) FROM subscription_charges").pluck().get()) },
     },
   };
 }
@@ -1170,6 +1187,7 @@ export async function restoreValidatedJsonBackup(
             billingCycle: item.billingCycle,
             intervalMonths: item.intervalMonths,
             generatedThrough: item.generatedThrough,
+            billingAnchor: item.billingAnchor,
             startDate: item.startDate,
             nextBillingDate: item.nextBillingDate,
             status: item.status,
@@ -1181,7 +1199,8 @@ export async function restoreValidatedJsonBackup(
           .run();
       }
 
-      for (const charge of validated.charges) tx.insert(charges).values(charge).run();
+      if (validated.schemaVersion === 1) fillCharges(tx, getTodayDateString(), true);
+      else insertChargeBatches(tx, validated.charges);
 
       return {
         replaced,

@@ -7,7 +7,7 @@ import { PATCH as changeCharge } from "@/app/api/subscriptions/[id]/charges/rout
 import { getDb, runMigrations } from "@/db";
 import { categories, charges, subscriptions } from "@/db/schema";
 import { listSubscriptions, getDashboardData } from "./queries";
-import { exportJsonBackup, restoreFromJsonBackup, validateJsonBackup } from "./backup";
+import { exportJsonBackup, previewJsonRestore, restoreFromJsonBackup, validateJsonBackup } from "./backup";
 
 let dir: string;
 function today(day: number) {
@@ -100,4 +100,20 @@ it("retains a manual 31st anchor across a short month and price-only form submis
   await patch(changeSubscription, id, { note: "unchanged schedule" });
   vi.setSystemTime(new Date(2027, 2, 1, 12));
   expect(listSubscriptions().items[0].nextBillingDate).toBe("2027-03-31");
+});
+
+it("requires v2 charge history and cursors, and backfills cancelled v1 rows exactly like migration", async () => {
+  insertSubscription("");
+  getDb().update(subscriptions).set({ status: "cancelled", updatedAt: "2026-12-16T12:00:00Z" }).run();
+  const v2 = exportJsonBackup();
+  const data = v2.data;
+  expect(validateJsonBackup({ ...v2, data: { ...data, charges: undefined } }).ok).toBe(false);
+  const legacyRows = data.subscriptions.map(row => ({ ...row, generatedThrough: undefined }));
+  expect(validateJsonBackup({ ...v2, data: { ...data, subscriptions: legacyRows } }).ok).toBe(false);
+  const v1 = { ...v2, schemaVersion: 1, data: { ...data, subscriptions: legacyRows, charges: undefined } };
+  expect(previewJsonRestore(v1)).toMatchObject({ ok: true, data: { willImport: { charges: 1 } } });
+  await restoreFromJsonBackup(v1, { confirm: true });
+  expect(exportJsonBackup().data.charges).toMatchObject([
+    { status: "paid", note: "迁移回填", dueDate: "2026-12-15" },
+  ]);
 });

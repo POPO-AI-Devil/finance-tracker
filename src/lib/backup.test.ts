@@ -584,7 +584,7 @@ describe("JSON export, preview, transactional restore, and API validation", () =
     const previewData = await previewRes.json();
     expect(previewData).toMatchObject({
       valid: true,
-      schemaVersion: 1,
+      schemaVersion: 2,
       willImport: { categories: 10, purchases: 3, subscriptions: 1 },
       currentCounts: { categories: 1, purchases: 1, subscriptions: 0 },
     });
@@ -783,7 +783,7 @@ describe("JSON export, preview, transactional restore, and API validation", () =
     const validExport = exportJsonBackup();
 
     // 1. Version mismatch in preview and restore
-    for (const badVersion of [0, 2, "1", null, undefined]) {
+    for (const badVersion of [0, 3, "1", null, undefined]) {
       const badPayload = { ...validExport, schemaVersion: badVersion };
       const previewRes = await previewRestoreApi(
         new Request("http://localhost/api/backups/restore/preview", {

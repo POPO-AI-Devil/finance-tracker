@@ -8,15 +8,18 @@ import type { CategoryWithUsage } from "@/lib/queries";
 import { BackupRestoreSection, type InitialBackupState } from "./BackupRestoreSection";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
+import { NotifySettingsSection, type InitialNotifyState } from "./NotifySettingsSection";
 
 export function SettingsClient({
   initialCategories,
   dbPath,
   initialBackupState,
+  initialNotifyState,
 }: {
   initialCategories: CategoryWithUsage[];
   dbPath: string;
   initialBackupState: InitialBackupState;
+  initialNotifyState: InitialNotifyState;
 }) {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoryWithUsage[]>(initialCategories);
@@ -268,6 +271,8 @@ export function SettingsClient({
           </div>
         </section>
       </div>
+
+      <NotifySettingsSection initialState={initialNotifyState} />
 
       <BackupRestoreSection
         initialState={initialBackupState}

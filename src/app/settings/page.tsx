@@ -10,6 +10,7 @@ import {
 } from "@/lib/backup";
 import { getPublicNotifySettings, listNotificationLogs } from "@/lib/notify";
 import { listBudgets, listCategoriesWithUsage } from "@/lib/queries";
+import { getCsvImportMaxBytes } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default function SettingsPage() {
       dbPath={getDisplayDbPath()}
       initialBackupState={initialBackupState}
       initialNotifyState={initialNotifyState}
+      csvImportMaxBytes={getCsvImportMaxBytes()}
     />
   );
 }

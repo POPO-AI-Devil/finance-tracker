@@ -24,16 +24,28 @@ export function sealSecret(field: string, value: string): string {
   return Buffer.concat([nonce, cipher.getAuthTag(), data]).toString("base64");
 }
 
-export function openSecret(field: string, value?: string): string {
-  if (!value) return "";
+export type OpenSecretResult =
+  | { status: "empty"; value: "" }
+  | { status: "ok"; value: string }
+  | { status: "unreadable"; value: ""; rawCiphertext: string };
+
+export function openSecretDetail(field: string, value?: string): OpenSecretResult {
+  if (!value) return { status: "empty", value: "" };
   try {
     const data = Buffer.from(value, "base64");
     const cipher = createDecipheriv("aes-256-gcm", readKey(false), data.subarray(0, 12));
     cipher.setAAD(Buffer.from(field));
     cipher.setAuthTag(data.subarray(12, 28));
-    return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString("utf8");
+    return {
+      status: "ok",
+      value: Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString("utf8"),
+    };
   } catch {
     console.error(`[notify] 无法读取 ${field}，请恢复 .notify-key 或重新配置凭据`);
-    return "";
+    return { status: "unreadable", value: "", rawCiphertext: value };
   }
+}
+
+export function openSecret(field: string, value?: string): string {
+  return openSecretDetail(field, value).value;
 }

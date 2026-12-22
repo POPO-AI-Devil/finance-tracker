@@ -1,15 +1,18 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, PUT } from "@/app/api/notify/settings/route";
 import { POST } from "@/app/api/notify/test/route";
+import { NotifySettingsSection } from "@/components/NotifySettingsSection";
 import { getDb } from "@/db";
 import { settings, subscriptions } from "@/db/schema";
 import { sendEmailNotification, sendTelegramNotification } from "./channels";
 import { runScheduledNotifyTick } from "./scheduler";
 import { listNotificationLogs, runNotificationCheck, sendTestNotification } from "./service";
-import { getPublicNotifySettings, updateNotifySettings } from "./settings";
+import { SETTING_KEYS, getPublicNotifySettings, readStoredNotifySettings, updateNotifySettings } from "./settings";
 
 let directory: string;
 beforeEach(() => {
@@ -167,4 +170,195 @@ it("does not duplicate billing alert after merged trial+1-day reminder, but catc
   const catchUpPayload = JSON.parse(String(fetchImpl.mock.calls[1][1]?.body));
   expect(catchUpPayload.message).toContain("Missed Trial Tool");
   expect(catchUpPayload.message).not.toContain("Pro Tool");
+});
+
+it("warns on missing .notify-key, preserves ciphertexts when saving other rules, and replaces only refilled credentials", async () => {
+  expect(updateNotifySettings({
+    ntfy: { enabled: true, topic: "my-topic", token: "ntfy-secret" },
+    telegram: { enabled: true, botToken: "123:tg-secret", chatId: "-100" },
+    email: {
+      enabled: false,
+      host: "smtp.example.org",
+      port: 587,
+      user: "sender",
+      password: "mail-secret",
+      from: "sender@example.org",
+      to: "user@example.org",
+    },
+  }).ok).toBe(true);
+
+  const keyPath = join(directory, "test.db.notify-key");
+  const backedUpKey = readFileSync(keyPath);
+
+  const readSecretRows = () => {
+    const rows = getDb().select().from(settings).all();
+    return new Map(rows.map((r) => [r.key, r.value]));
+  };
+
+  const beforeMap = readSecretRows();
+  const origNtfyCipher = beforeMap.get(SETTING_KEYS.ntfyToken)!;
+  const origTgCipher = beforeMap.get(SETTING_KEYS.telegramBotToken)!;
+  const origEmailCipher = beforeMap.get(SETTING_KEYS.emailPassword)!;
+  expect(origNtfyCipher).toBeTruthy();
+  expect(origTgCipher).toBeTruthy();
+  expect(origEmailCipher).toBeTruthy();
+
+  // Delete .notify-key and verify UI warning + API status + test/dispatch failures
+  rmSync(keyPath);
+  const missingKeyPublic = (await (await GET()).json()).settings;
+  expect(missingKeyPublic).toMatchObject({
+    ntfy: { tokenConfigured: false, tokenUnreadable: true, tokenDisplay: "无法解密" },
+    telegram: { botTokenConfigured: false, botTokenUnreadable: true, botTokenDisplay: "无法解密" },
+    email: { passwordConfigured: false, passwordUnreadable: true, passwordDisplay: "无法解密" },
+  });
+
+  const htmlAllMissing = renderToStaticMarkup(
+    createElement(NotifySettingsSection, {
+      initialState: { settings: missingKeyPublic, logs: [] },
+    }),
+  );
+  expect(htmlAllMissing).toContain("密钥文件丢失，请重新填写以下凭据");
+  expect(htmlAllMissing).toContain("ntfy（Token）");
+  expect(htmlAllMissing).toContain("Telegram Bot（Bot Token）");
+  expect(htmlAllMissing).toContain("邮件（SMTP 密码）");
+
+  const fetchImpl = vi.fn<typeof fetch>();
+  expect((await sendTestNotification("ntfy", { deps: { fetchImpl } })).ok).toBe(false);
+  expect((await sendTestNotification("telegram", { deps: { fetchImpl } })).ok).toBe(false);
+  expect(fetchImpl).not.toHaveBeenCalled();
+
+  // Saving unrelated rules (and even blank token strings without clear flag) must preserve original ciphertexts
+  const saveRulesRes = await PUT(
+    new Request("http://localhost/api/notify/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rules: { leadDays: "7,3,1", sendTime: "10:30" },
+        ntfy: { enabled: true, serverUrl: "https://ntfy.sh", topic: "my-topic", token: "" },
+        telegram: { enabled: true, chatId: "-100" },
+        email: { enabled: false, host: "smtp.example.org", port: "587", user: "sender", password: "" },
+      }),
+    }),
+  );
+  expect(saveRulesRes.status).toBe(200);
+  const afterRulesBody = await saveRulesRes.json();
+  expect(afterRulesBody.settings.rules).toEqual({
+    leadDays: [7, 3, 1],
+    trialEnabled: true,
+    sendTime: "10:30",
+  });
+
+  const afterRulesMap = readSecretRows();
+  expect(afterRulesMap.get(SETTING_KEYS.ntfyToken)).toBe(origNtfyCipher);
+  expect(afterRulesMap.get(SETTING_KEYS.telegramBotToken)).toBe(origTgCipher);
+  expect(afterRulesMap.get(SETTING_KEYS.emailPassword)).toBe(origEmailCipher);
+
+  // While key is missing, changing serverUrl without refilling or clearing token must fail
+  expect(updateNotifySettings({ ntfy: { serverUrl: "https://other.invalid" } }).ok).toBe(false);
+
+  // Scheduled check with missing key logs failed and skips network dispatch, then succeeds once key is restored
+  getDb().insert(subscriptions).values({
+    name: "Key Test Sub",
+    categoryId: 1,
+    amountCents: 1000,
+    originalAmountCents: 1000,
+    billingCycle: "monthly",
+    startDate: "2025-03-01",
+    nextBillingDate: "2025-04-01",
+    createdAt: "2025-03-01T00:00:00.000Z",
+    updatedAt: "2025-03-01T00:00:00.000Z",
+  }).run();
+  const failedRun = await runNotificationCheck({
+    now: new Date("2025-03-29T03:00:00Z"),
+    deps: { fetchImpl },
+  });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(failedRun.channelResults.every((r) => r.failedCount > 0)).toBe(true);
+  expect(listNotificationLogs()[0].errorMessage).toContain("密钥文件丢失");
+
+  // Env override suppresses unreadable warning for that field while still preserving DB ciphertext on save
+  vi.stubEnv("NOTIFY_NTFY_TOKEN", "env-override-token");
+  const envPublic = (await (await GET()).json()).settings;
+  expect(envPublic.ntfy).toMatchObject({ tokenConfigured: true, tokenUnreadable: false, tokenDisplay: "已设置" });
+  expect(updateNotifySettings({ rules: { leadDays: [5] } }).ok).toBe(true);
+  expect(readSecretRows().get(SETTING_KEYS.ntfyToken)).toBe(origNtfyCipher);
+  vi.stubEnv("NOTIFY_NTFY_TOKEN", undefined);
+
+  // Restoring the backed-up .notify-key recovers all preserved credentials and allows catch-up delivery
+  writeFileSync(keyPath, backedUpKey);
+  expect(readStoredNotifySettings()).toMatchObject({
+    rules: { leadDays: [5], sendTime: "10:30" },
+    ntfy: { token: "ntfy-secret" },
+    telegram: { botToken: "123:tg-secret" },
+    email: { password: "mail-secret" },
+  });
+  const okFetch = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
+  await runNotificationCheck({
+    now: new Date("2025-03-30T03:00:00Z"),
+    deps: { fetchImpl: okFetch },
+  });
+  expect(okFetch).toHaveBeenCalledTimes(2);
+
+  // Delete .notify-key again, then refill ONLY Telegram Bot Token
+  rmSync(keyPath);
+  expect(updateNotifySettings({ telegram: { enabled: false } }).ok).toBe(true);
+  // Cannot re-enable Telegram while botToken is unreadable without refilling
+  expect(updateNotifySettings({ telegram: { enabled: true } }).ok).toBe(false);
+  const refillTgRes = await PUT(
+    new Request("http://localhost/api/notify/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        telegram: { enabled: true, botToken: "456:new-tg-secret" },
+      }),
+    }),
+  );
+  expect(refillTgRes.status).toBe(200);
+  const afterTgBody = await refillTgRes.json();
+  expect(afterTgBody.settings).toMatchObject({
+    ntfy: { tokenConfigured: false, tokenUnreadable: true, tokenDisplay: "无法解密" },
+    telegram: { botTokenConfigured: true, botTokenUnreadable: false, botTokenDisplay: "已设置" },
+    email: { passwordConfigured: false, passwordUnreadable: true, passwordDisplay: "无法解密" },
+  });
+  const afterTgMap = readSecretRows();
+  expect(afterTgMap.get(SETTING_KEYS.ntfyToken)).toBe(origNtfyCipher);
+  expect(afterTgMap.get(SETTING_KEYS.emailPassword)).toBe(origEmailCipher);
+  expect(afterTgMap.get(SETTING_KEYS.telegramBotToken)).not.toBe(origTgCipher);
+  expect(readStoredNotifySettings().telegram.botToken).toBe("456:new-tg-secret");
+
+  // UI banner now warns ONLY for ntfy and email, not Telegram
+  const htmlPartialMissing = renderToStaticMarkup(
+    createElement(NotifySettingsSection, {
+      initialState: { settings: afterTgBody.settings, logs: [] },
+    }),
+  );
+  expect(htmlPartialMissing).toContain("密钥文件丢失，请重新填写以下凭据");
+  expect(htmlPartialMissing).toContain("ntfy（Token）");
+  expect(htmlPartialMissing).toContain("邮件（SMTP 密码）");
+  expect(htmlPartialMissing).not.toContain("Telegram Bot（Bot Token）");
+
+  // Explicitly clear ntfy token and refill email password -> warning disappears completely
+  const finishRes = await PUT(
+    new Request("http://localhost/api/notify/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ntfy: { clearToken: true },
+        email: { password: "new-mail-secret" },
+      }),
+    }),
+  );
+  expect(finishRes.status).toBe(200);
+  const finishBody = await finishRes.json();
+  expect(finishBody.settings).toMatchObject({
+    ntfy: { tokenConfigured: false, tokenUnreadable: false, tokenDisplay: "未设置" },
+    telegram: { botTokenConfigured: true, botTokenUnreadable: false, botTokenDisplay: "已设置" },
+    email: { passwordConfigured: true, passwordUnreadable: false, passwordDisplay: "已设置" },
+  });
+  const htmlResolved = renderToStaticMarkup(
+    createElement(NotifySettingsSection, {
+      initialState: { settings: finishBody.settings, logs: [] },
+    }),
+  );
+  expect(htmlResolved).not.toContain("密钥文件丢失，请重新填写以下凭据");
 });

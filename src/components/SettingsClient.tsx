@@ -4,26 +4,32 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Database, Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { CATEGORY_COLOR_SWATCHES } from "@/db/presets";
+import type { BudgetRow } from "@/db/schema";
 import type { NotifyChannel } from "@/lib/notify/types";
 import type { CategoryWithUsage } from "@/lib/queries";
 import { BackupRestoreSection, type InitialBackupState } from "./BackupRestoreSection";
+import { BudgetSettingsSection } from "./BudgetSettingsSection";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
 import { NotifySettingsSection, type InitialNotifyState } from "./NotifySettingsSection";
 
 export function SettingsClient({
   initialCategories,
+  initialBudgets,
   dbPath,
   initialBackupState,
   initialNotifyState,
 }: {
   initialCategories: CategoryWithUsage[];
+  initialBudgets: BudgetRow[];
   dbPath: string;
   initialBackupState: InitialBackupState;
   initialNotifyState: InitialNotifyState;
 }) {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoryWithUsage[]>(initialCategories);
+  const [budgets, setBudgets] = useState<BudgetRow[]>(initialBudgets);
+  const [budgetsRevision, setBudgetsRevision] = useState(0);
   const [name, setName] = useState("");
   const [color, setColor] = useState(CATEGORY_COLOR_SWATCHES[0]);
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +48,16 @@ export function SettingsClient({
     }
     const data = (await res.json()) as { categories: CategoryWithUsage[] };
     setCategories(data.categories);
+  }
+
+  async function refreshBudgets() {
+    const res = await fetch("/api/budgets", { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error("加载预算配置失败");
+    }
+    const data = (await res.json()) as { budgets: BudgetRow[] };
+    setBudgets(data.budgets);
+    setBudgetsRevision((v) => v + 1);
   }
 
   async function handleAddCategory(e: React.FormEvent) {
@@ -100,7 +116,7 @@ export function SettingsClient({
           : `已删除分类「${deleteTarget.name}」`,
       );
       setDeleteTarget(null);
-      await refreshCategories();
+      await Promise.all([refreshCategories(), refreshBudgets()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除分类失败");
       setDeleteTarget(null);
@@ -225,6 +241,14 @@ export function SettingsClient({
         </div>
       </section>
 
+      {/* Budget Settings */}
+      <BudgetSettingsSection
+        key={budgetsRevision}
+        categories={categories}
+        budgets={budgets}
+        onBudgetsUpdated={setBudgets}
+      />
+
       {/* Export & Backup Info */}
       <div className="grid grid-cols-2 gap-6">
         <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
@@ -286,7 +310,7 @@ export function SettingsClient({
         onDataRestored={async (meta) => {
           setRestoredCredentialChannels(meta?.notifyCredentialChannels ?? []);
           setNotifyRefreshKey((k) => k + 1);
-          await refreshCategories();
+          await Promise.all([refreshCategories(), refreshBudgets()]);
           router.refresh();
         }}
       />

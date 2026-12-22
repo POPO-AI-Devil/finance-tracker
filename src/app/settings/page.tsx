@@ -9,12 +9,13 @@ import {
   toPublicSnapshotInfo,
 } from "@/lib/backup";
 import { getPublicNotifySettings, listNotificationLogs } from "@/lib/notify";
-import { listCategoriesWithUsage } from "@/lib/queries";
+import { listBudgets, listCategoriesWithUsage } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default function SettingsPage() {
   const categories = listCategoriesWithUsage();
+  const budgets = listBudgets();
   const initialBackupState = {
     snapshots: listSnapshots().map(toPublicSnapshotInfo),
     backupsDir: getDisplayBackupsDir(),
@@ -30,6 +31,7 @@ export default function SettingsPage() {
   return (
     <SettingsClient
       initialCategories={categories}
+      initialBudgets={budgets}
       dbPath={getDisplayDbPath()}
       initialBackupState={initialBackupState}
       initialNotifyState={initialNotifyState}

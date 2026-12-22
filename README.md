@@ -44,6 +44,47 @@ npm run build
 npm start
 ```
 
+## 用 Docker Compose 部署
+
+安装带 Compose v2 的 Docker，在项目根目录执行以下命令。镜像使用 Node 24 Debian slim，支持 Linux x64 和 arm64。只有镜像构建时设置 `NEXT_STANDALONE=1`，本地 `npm run dev` 和默认的 `npm run build`、`npm start` 用法不变。
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f app
+```
+
+打开 http://localhost:3000，健康检查地址为 http://localhost:3000/api/health。默认映射 `3000:3000` 会监听所有主机接口。应用没有登录保护，若仅本机使用，建议将端口映射改成 `127.0.0.1:3000:3000`。
+
+每次启动先迁移数据库并初始化预置分类。数据库位于命名卷 `finance-data` 中的 `/app/data/finance.db`，与宿主机的 `./data` 相互独立。如需覆盖 `FINANCE_DB_PATH`，请在服务的 `environment` 中设置，路径应留在挂载目录内。
+
+- 停止服务用 `docker compose stop`，再次启动用 `docker compose start`。
+- `docker compose down` 移除容器并保留数据卷。**不要加 `-v`，它会删除数据卷。**
+- 默认不导入演示数据。服务启动后可运行 `docker compose exec app node seed.js`。已有购物或订阅记录时会跳过导入。
+
+### 备份和恢复
+
+在 macOS 或 Linux 终端执行。先停止写入，再将整个数据目录归档到项目外。请妥善保管含个人账目的备份。
+
+```bash
+backup="$HOME/finance-$(date +%Y%m%d-%H%M%S).tar"
+docker compose stop app &&
+  docker compose run --rm -T app tar -C /app/data -cf - . > "$backup" &&
+  tar -tf "$backup" &&
+  echo "$backup"
+docker compose start app
+```
+
+恢复会覆盖同名文件。请先单独备份当前数据，使用可信的归档，并把下面的路径替换为上一步输出的文件名。若在新机器恢复，先运行 `docker compose build app`。
+
+```bash
+backup="$HOME/finance-20261222-120000.tar"
+tar -tf "$backup" &&
+  docker compose stop app &&
+  docker compose run --rm -T app tar -C /app/data -xf - < "$backup" &&
+  docker compose up -d
+```
+
 ## 常用脚本
 
 | 命令 | 说明 |

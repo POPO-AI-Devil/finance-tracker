@@ -2,6 +2,7 @@ export * from "./types";
 export * from "./timezone";
 export * from "./rules";
 export * from "./network-guard";
+export * from "./rate-limit";
 export * from "./settings";
 export * from "./backup-guard";
 export * from "./channels";

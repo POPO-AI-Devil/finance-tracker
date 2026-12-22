@@ -435,6 +435,10 @@ export async function sendTestNotification(
   const message = formatTestNotificationMessage(channel, `${date} ${time} (${timeZone})`);
   const outcome = await sendToChannel(channel, effective, message, options?.deps);
 
+  if (!outcome.ok && outcome.policyBlocked) {
+    return { ok: false, status: 400, error: outcome.error };
+  }
+
   const db = getDb();
   const inserted = db
     .insert(notificationLog)

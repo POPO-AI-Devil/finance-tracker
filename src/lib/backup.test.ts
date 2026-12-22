@@ -13,21 +13,26 @@ import { POST as restoreBackupApi } from "@/app/api/backups/restore/route";
 import { GET as exportJsonApi } from "@/app/api/export/json/route";
 import { NotifySettingsSection } from "@/components/NotifySettingsSection";
 import { getDb, getSqlite } from "@/db";
-import { budgets, categories, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
+import { budgets, categories, charges, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
+import { validateJsonFileMeta, validateJsonHeaderBytes } from "@/lib/file-validation";
 import { budgetKeyFor } from "./budgets";
 import { getPublicNotifySettings, updateNotifySettings } from "./notify/settings";
 import {
   AUTO_BACKUP_INTERVAL_MS,
   BACKUP_LOCK_FILENAME,
+  BACKUP_TABLE_LIMITS,
   BackupLockBusyError,
   createSnapshot,
+  DEFAULT_BACKUP_JSON_MAX_MB,
   ensureDailySnapshot,
   exportJsonBackup,
   getBackupKeepCount,
   getBackupsDir,
+  getJsonMaxBytes,
   JSON_BACKUP_SCHEMA_VERSION,
   listSnapshots,
+  MAX_BACKUP_JSON_MAX_MB,
   MAX_RESTORE_BODY_BYTES,
   pruneSnapshots,
   readJsonBodyWithLimit,
@@ -1377,4 +1382,181 @@ it("exports and restores budgets in JSON v2 round-trip, handles legacy v2 withou
   const dupBudget = structuredClone(exportedJson);
   dupBudget.data.budgets.push({ ...dupBudget.data.budgets[0], id: 999 });
   expect(validateJsonBackup(dupBudget).ok).toBe(false);
+});
+
+it("enforces JSON restore file type guards, BACKUP_JSON_MAX_MB clamping, strict schema whitelists, depth/table limits, timestamps, and NUL bans", async () => {
+  // 1. Frontend JSON file meta & header guards
+  expect(validateJsonFileMeta({ name: "backup.JSON", type: "application/json", size: 10 }, 1024)).toBeNull();
+  expect(validateJsonFileMeta({ name: "backup.json", type: "", size: 10 }, 1024)).toBeNull();
+  expect(validateJsonFileMeta({ name: "backup.json", type: "text/plain", size: 10 }, 1024)).toBeNull();
+  expect(validateJsonFileMeta({ name: "backup.csv", type: "application/json", size: 10 }, 1024)).toMatch(/\.json/);
+  expect(validateJsonFileMeta({ name: "backup.json", type: "application/pdf", size: 10 }, 1024)).toMatch(/MIME/);
+  expect(validateJsonFileMeta({ name: "backup.json", type: "application/json", size: 0 }, 1024)).toMatch(/为空/);
+  expect(validateJsonHeaderBytes(new Uint8Array([0x4d, 0x5a, 0x41, 0x42]))).toMatch(/PE/);
+  expect(validateJsonHeaderBytes(new TextEncoder().encode('{"a":\x001}'))).toMatch(/NUL/);
+  expect(validateJsonHeaderBytes(new TextEncoder().encode('{"schemaVersion":2}'))).toBeNull();
+
+  // 2. BACKUP_JSON_MAX_MB clamping (default 50, max 100)
+  expect(getJsonMaxBytes(undefined)).toBe(DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024);
+  expect(getJsonMaxBytes("0")).toBe(DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024);
+  expect(getJsonMaxBytes("-10")).toBe(DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024);
+  expect(getJsonMaxBytes("Infinity")).toBe(DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024);
+  expect(getJsonMaxBytes("80")).toBe(80 * 1024 * 1024);
+  expect(getJsonMaxBytes("500")).toBe(MAX_BACKUP_JSON_MAX_MB * 1024 * 1024);
+
+  // Build valid baseline v2 backup with one category, purchase, subscription, charge, setting, budget
+  const db = getDb();
+  const [cat] = db.select().from(categories).all();
+  const now = "2026-12-22T09:00:00.000Z";
+  db.insert(purchases).values({
+    name: "咖啡",
+    amountCents: 2000,
+    originalAmountCents: 2000,
+    categoryId: cat.id,
+    purchaseDate: "2026-12-20",
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  const [sub] = db.insert(subscriptions).values({
+    name: "Cloud",
+    amountCents: 3000,
+    originalAmountCents: 3000,
+    categoryId: cat.id,
+    billingCycle: "monthly",
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-01-01",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+    generatedThrough: "2026-12-22",
+  }).returning().all();
+  db.insert(charges).values({
+    subscriptionId: sub.id,
+    dueDate: "2026-12-01",
+    status: "paid",
+    currency: "CNY",
+    originalAmountCents: 3000,
+    amountCents: 3000,
+    paidAt: now,
+    note: "扣款备注",
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  db.insert(budgets).values({
+    budgetKey: "total:default",
+    categoryId: null,
+    month: null,
+    amountCents: 100000,
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  db.insert(settings).values({
+    key: "notify.leadDays",
+    value: "[3]",
+    updatedAt: now,
+  }).run();
+
+  const valid = exportJsonBackup();
+  expect(validateJsonBackup(valid).ok).toBe(true);
+
+  // 3. Reject nesting depth > 16 (and verify iterative check handles deep structures)
+  let deep: unknown = "leaf";
+  for (let i = 0; i < 20; i += 1) {
+    deep = [deep];
+  }
+  const deepBackup = structuredClone(valid) as unknown as Record<string, unknown>;
+  deepBackup.exportedAt = deep;
+  expect(validateJsonBackup(deepBackup).ok).toBe(false);
+
+  // 4. Reject unknown keys and prototype-pollution keys across entities & API envelopes
+  const withRootExtra = { ...structuredClone(valid), unexpected: true };
+  expect(validateJsonBackup(withRootExtra).ok).toBe(false);
+
+  const withDataExtra = structuredClone(valid) as unknown as { data: Record<string, unknown> };
+  withDataExtra.data.notificationLog = [];
+  expect(validateJsonBackup(withDataExtra).ok).toBe(false);
+
+  const withPurchaseExtra = structuredClone(valid);
+  (withPurchaseExtra.data.purchases[0] as unknown as Record<string, unknown>).extraCol = 1;
+  expect(validateJsonBackup(withPurchaseExtra).ok).toBe(false);
+
+  const withSubExtra = structuredClone(valid);
+  (withSubExtra.data.subscriptions[0] as unknown as Record<string, unknown>).unknownKey = "x";
+  expect(validateJsonBackup(withSubExtra).ok).toBe(false);
+
+  const withChargeExtra = structuredClone(valid);
+  (withChargeExtra.data.charges[0] as unknown as Record<string, unknown>).provider = "x";
+  expect(validateJsonBackup(withChargeExtra).ok).toBe(false);
+
+  const withSettingExtra = structuredClone(valid);
+  (withSettingExtra.data.settings[0] as unknown as Record<string, unknown>).secret = "x";
+  expect(validateJsonBackup(withSettingExtra).ok).toBe(false);
+
+  const withBudgetExtra = structuredClone(valid);
+  (withBudgetExtra.data.budgets[0] as unknown as Record<string, unknown>).extra = "x";
+  expect(validateJsonBackup(withBudgetExtra).ok).toBe(false);
+
+  const protoJson = JSON.stringify(valid).replace(
+    '"schemaVersion":2',
+    '"__proto__":{"polluted":true},"schemaVersion":2',
+  );
+  const protoPreviewRes = await previewRestoreApi(
+    new Request("http://localhost/api/backups/restore/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: `{"backup":${protoJson}}`,
+    }),
+  );
+  expect(protoPreviewRes.status).toBe(400);
+
+  const outerUnknownRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: valid, extraFlag: true }),
+    }),
+  );
+  expect(outerUnknownRes.status).toBe(400);
+
+  // 5. Reject oversized table arrays
+  const overSettings = structuredClone(valid);
+  overSettings.data.settings = Array.from(
+    { length: BACKUP_TABLE_LIMITS.settings + 1 },
+    (_, i) => ({ key: `k${i}`, value: "v", updatedAt: now }),
+  );
+  expect(validateJsonBackup(overSettings).ok).toBe(false);
+
+  // 6. Reject charges.note > 500, bad timestamps, and NUL strings
+  const longChargeNote = structuredClone(valid);
+  longChargeNote.data.charges[0].note = "a".repeat(501);
+  expect(validateJsonBackup(longChargeNote).ok).toBe(false);
+
+  const badTimestamps: Array<(copy: ReturnType<typeof exportJsonBackup>) => void> = [
+    (c) => { c.exportedAt = "2026-12-22 09:00:00"; },
+    (c) => { c.data.categories[0].createdAt = "not-iso"; },
+    (c) => { c.data.purchases[0].updatedAt = "2026-02-29T00:00:00.000Z"; },
+    (c) => { c.data.subscriptions[0].createdAt = "2026-12-22T25:00:00.000Z"; },
+    (c) => { c.data.charges[0].paidAt = "invalid-paid-at"; },
+    (c) => { c.data.charges[0].createdAt = "x".repeat(80); },
+    (c) => { c.data.settings[0].updatedAt = "bad"; },
+    (c) => { c.data.budgets[0].updatedAt = "bad"; },
+  ];
+  for (const mutate of badTimestamps) {
+    const copy = structuredClone(valid);
+    mutate(copy);
+    expect(validateJsonBackup(copy).ok).toBe(false);
+  }
+
+  const nulCases: Array<(copy: ReturnType<typeof exportJsonBackup>) => void> = [
+    (c) => { c.data.categories[0].name = "餐饮\0"; },
+    (c) => { c.data.purchases[0].note = "备注\0"; },
+    (c) => { c.data.subscriptions[0].name = "订阅\0"; },
+    (c) => { c.data.charges[0].note = "扣款\0"; },
+    (c) => { c.data.settings[0].value = "v\0"; },
+  ];
+  for (const mutate of nulCases) {
+    const copy = structuredClone(valid);
+    mutate(copy);
+    expect(validateJsonBackup(copy).ok).toBe(false);
+  }
 });

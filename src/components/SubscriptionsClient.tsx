@@ -30,6 +30,7 @@ import type {
   SubscriptionStatusCounts,
 } from "@/lib/queries";
 import {
+  areSubscriptionFiltersEqual,
   buildExtendedSubscriptionsExportUrl,
   buildSubscriptionsApiQuery,
   buildSubscriptionsQueryString,
@@ -136,13 +137,17 @@ export function SubscriptionsClient({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
+  const deletingRef = useRef(false);
   const fetchSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const committedFiltersRef = useRef<SubscriptionFilterState>(initialFilters);
   const lastSyncedQsRef = useRef(buildSubscriptionsQueryString(initialFilters));
 
   function syncUrl(nextFilters: SubscriptionFilterState, mode: "push" | "replace") {
     const qs = buildSubscriptionsQueryString(nextFilters);
+    if (qs === lastSyncedQsRef.current) return;
     lastSyncedQsRef.current = qs;
     const nextUrl = `/subscriptions${qs ? `?${qs}` : ""}`;
     if (mode === "push") {
@@ -152,11 +157,20 @@ export function SubscriptionsClient({
     }
   }
 
-  async function fetchSubscriptions(
-    nextFilters: SubscriptionFilterState,
-    options: { syncUrl?: boolean } = {},
-  ) {
-    const shouldSync = options.syncUrl ?? false;
+  function cancelPendingFetch() {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    if (abortRef.current) {
+      fetchSeqRef.current += 1;
+      const controller = abortRef.current;
+      abortRef.current = null;
+      controller.abort();
+    }
+  }
+
+  async function fetchSubscriptions(nextFilters: SubscriptionFilterState) {
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
@@ -165,13 +179,6 @@ export function SubscriptionsClient({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-
-    if (shouldSync) {
-      const nextQs = buildSubscriptionsQueryString(nextFilters);
-      if (nextQs !== lastSyncedQsRef.current) {
-        syncUrl(nextFilters, "push");
-      }
-    }
 
     setError(null);
     try {
@@ -185,6 +192,7 @@ export function SubscriptionsClient({
       }
       if (seq !== fetchSeqRef.current || controller.signal.aborted) return;
 
+      committedFiltersRef.current = nextFilters;
       setItems(data.subscriptions);
       setActiveMonthlyTotalCents(data.activeMonthlyTotalCents);
       setActiveCount(data.activeCount);
@@ -201,6 +209,10 @@ export function SubscriptionsClient({
         return;
       }
       setError(err instanceof Error ? err.message : "加载订阅列表失败");
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        abortRef.current = null;
+      }
     }
   }
 
@@ -209,7 +221,7 @@ export function SubscriptionsClient({
     defaultCategoryId,
     onSuccess: async (message) => {
       setNotice(message);
-      await fetchSubscriptions(filters, { syncUrl: false });
+      await fetchSubscriptions(filters);
     },
   });
 
@@ -253,7 +265,7 @@ export function SubscriptionsClient({
       lastSyncedQsRef.current = incomingQs;
       setFilters(next);
       batch.clearSelection();
-      void fetchSubscriptions(next, { syncUrl: false });
+      void fetchSubscriptions(next);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -263,13 +275,16 @@ export function SubscriptionsClient({
   useEffect(() => {
     const incoming = parseSubscriptionsUrlFilters(searchParams);
     const incomingQs = buildSubscriptionsQueryString(incoming);
-    if (incomingQs === lastSyncedQsRef.current) return;
+    const windowQs = buildSubscriptionsQueryString(
+      parseSubscriptionsUrlFilters(new URLSearchParams(window.location.search)),
+    );
+    if (incomingQs !== windowQs || incomingQs === lastSyncedQsRef.current) return;
     const timer = setTimeout(() => {
       if (searchParams.get("new") === "1") openAddModal();
       lastSyncedQsRef.current = incomingQs;
       setFilters(incoming);
       batch.clearSelection();
-      void fetchSubscriptions(incoming, { syncUrl: false });
+      void fetchSubscriptions(incoming);
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -292,7 +307,8 @@ export function SubscriptionsClient({
     setFilters(next);
     setNotice(null);
     batch.clearSelection();
-    void fetchSubscriptions(next, { syncUrl: true });
+    syncUrl(next, "push");
+    void fetchSubscriptions(next);
   }
 
   function updateSearchDebounced(search: string) {
@@ -300,11 +316,14 @@ export function SubscriptionsClient({
     setFilters(next);
     setNotice(null);
     batch.clearSelection();
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    abortRef.current?.abort();
+    syncUrl(next, "replace");
+    cancelPendingFetch();
+    if (areSubscriptionFiltersEqual(committedFiltersRef.current, next)) {
+      return;
+    }
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
-      void fetchSubscriptions(next, { syncUrl: true });
+      void fetchSubscriptions(next);
     }, 180);
   }
 
@@ -378,6 +397,7 @@ export function SubscriptionsClient({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingRef.current || submitting) return;
     setFormError(null);
 
     const amountCents = parseYuanToCents(form.amountYuan);
@@ -387,6 +407,7 @@ export function SubscriptionsClient({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const endpoint =
@@ -426,12 +447,13 @@ export function SubscriptionsClient({
         const savedProvider = payload.subscription.provider;
         setExtraProviders((prev) => Array.from(new Set([...prev, savedProvider])));
       }
-      await fetchSubscriptions(filters, { syncUrl: false });
+      await fetchSubscriptions(filters);
       setModalOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存订阅失败");
       requestAnimationFrame(() => formErrorRef.current?.scrollIntoView({ block: "nearest" }));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -449,14 +471,15 @@ export function SubscriptionsClient({
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "更新状态失败");
       }
-      await fetchSubscriptions(filters, { syncUrl: false });
+      await fetchSubscriptions(filters);
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新状态失败");
     }
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deletingRef.current || deleting) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       const res = await fetch(`/api/subscriptions/${deleteTarget.id}`, { method: "DELETE" });
@@ -465,11 +488,12 @@ export function SubscriptionsClient({
         throw new Error(data.error ?? "删除失败");
       }
       setDeleteTarget(null);
-      await fetchSubscriptions(filters, { syncUrl: false });
+      await fetchSubscriptions(filters);
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
       setDeleteTarget(null);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   }

@@ -118,9 +118,12 @@ describe("notify network-guard", () => {
       ).toBe(false);
     }
 
-    // Tab / control char smuggling
+    // Tab / control char smuggling & percent-encoded hostname smuggling
     expect(validateNtfyServerUrlPolicy("http://169.254\t.169.254", "https://ntfy.sh").ok).toBe(false);
     expect(validateNtfyServerUrlPolicy("http:127.0.0.1", "https://ntfy.sh").ok).toBe(false);
+    expect(validateNtfyServerUrlPolicy("http://0x7f%2e0%2e0%2e1", "https://ntfy.sh").ok).toBe(false);
+    expect(validateNtfyServerUrlPolicy("http://0251%2e0376%2e0251%2e0376", "https://ntfy.sh").ok).toBe(false);
+    expect(validateSmtpHostPolicy("0x7f%2e0%2e0%2e1").ok).toBe(false);
   });
 
   it("derives NOTIFY_ALLOW_PRIVATE_NETWORKS default from ALLOWED_ORIGINS and honors NOTIFY_ALLOWED_HOSTS", async () => {
@@ -310,5 +313,62 @@ describe("notify network-guard", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it("aborts stalled response body on AbortSignal.timeout without hanging and checks allLoopback strictly by resolved IPs", async () => {
+    // 1. Regression test: server writes 200 headers and partial body, never calling res.end().
+    // AbortSignal.timeout must abort body reading promptly without hanging.
+    const sockets = new Set<import("node:net").Socket>();
+    const stalledServer = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.write('{"partial":');
+    });
+    stalledServer.on("connection", (socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+    });
+    await new Promise<void>((resolve) => stalledServer.listen(0, "127.0.0.1", resolve));
+
+    try {
+      const addr = stalledServer.address();
+      if (!addr || typeof addr === "string") throw new Error("Unexpected address");
+
+      const res = await pinnedFetch(
+        `http://127.0.0.1:${addr.port}/stalled`,
+        { method: "POST", body: "{}", signal: AbortSignal.timeout(150) },
+        [{ address: "127.0.0.1", family: 4 }],
+      );
+      expect(res.status).toBe(200);
+
+      const reader = res.body!.getReader();
+      try {
+        await expect(
+          (async () => {
+            while (true) {
+              const { done } = await reader.read();
+              if (done) break;
+            }
+          })(),
+        ).rejects.toThrow();
+      } finally {
+        reader.releaseLock();
+      }
+    } finally {
+      for (const s of sockets) s.destroy();
+      await new Promise<void>((resolve) => stalledServer.close(() => resolve()));
+    }
+
+    // 2. resolveAndValidateSmtpTarget allLoopback must rely strictly on resolved IPs, not hostname string
+    const spoofedLocalhost = await resolveAndValidateSmtpTarget("fake.localhost", {
+      env: {},
+      lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+    });
+    expect(spoofedLocalhost.allLoopback).toBe(false);
+
+    const realLocalhost = await resolveAndValidateSmtpTarget("localhost", {
+      env: {},
+      lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+    });
+    expect(realLocalhost.allLoopback).toBe(true);
   });
 });

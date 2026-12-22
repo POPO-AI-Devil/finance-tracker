@@ -521,6 +521,10 @@ export function parseNtfyServerUrlSyntax(
   const rawHostRes = extractRawHostFromHttpUrl(trimmed);
   if (!rawHostRes.ok) return rawHostRes;
 
+  if (rawHostRes.data.includes("%")) {
+    return { ok: false, error: "ntfy 服务器主机名不能包含百分号编码" };
+  }
+
   if (isNonStandardIpNotation(rawHostRes.data)) {
     return { ok: false, error: "禁止使用非标准整数、八进制或十六进制 IP 地址" };
   }
@@ -626,7 +630,7 @@ export function validateSmtpHostPolicy(
   if (trimmed.length > 255) {
     return { ok: false, error: "SMTP 主机长度不能超过 255 个字符" };
   }
-  if (/[\s/\\?#@,]/.test(trimmed)) {
+  if (/[\s/\\?#@,%]/.test(trimmed)) {
     return { ok: false, error: "SMTP 主机格式无效" };
   }
   if (trimmed.includes(":") && !/^\[.*\]$/.test(trimmed) && !net.isIPv6(trimmed)) {
@@ -762,7 +766,7 @@ export async function resolveAndValidateSmtpTarget(
   });
 
   const allLoopback =
-    isLoopbackHostname(hostCheck.data) ||
+    resolved.addresses.length > 0 &&
     resolved.addresses.every((addr) => isLoopbackIp(addr.address));
 
   return {
@@ -848,6 +852,7 @@ export async function pinnedFetch(
 
   return new Promise<Response>((resolve, reject) => {
     let settled = false;
+    let activeResponse: http.IncomingMessage | null = null;
     const transport = isHttps ? https : http;
     const requestOptions: https.RequestOptions & { autoSelectFamily?: boolean } = {
       hostname: bareHostname,
@@ -874,7 +879,18 @@ export async function pinnedFetch(
     };
 
     const req = transport.request(requestOptions, (res) => {
-      cleanupSignal();
+      activeResponse = res;
+      if (signal?.aborted) {
+        const reason =
+          signal.reason instanceof Error
+            ? signal.reason
+            : new DOMException("Aborted", "AbortError");
+        req.destroy(reason);
+        res.destroy(reason);
+        fail(reason);
+        return;
+      }
+
       const status = res.statusCode ?? 0;
       if (
         REDIRECT_STATUS_CODES.has(status) ||
@@ -897,6 +913,7 @@ export async function pinnedFetch(
       }
 
       if (NULL_BODY_STATUS_CODES.has(status)) {
+        cleanupSignal();
         res.resume();
         if (!settled) {
           settled = true;
@@ -911,7 +928,11 @@ export async function pinnedFetch(
         return;
       }
 
+      // Keep abort listener active until response body stream finishes, closes, errors, or cancels.
+      res.once("end", cleanupSignal);
+      res.once("close", cleanupSignal);
       res.on("error", () => {
+        cleanupSignal();
         // Stream consumer handles error / cancellation without crashing process.
       });
       const webStream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
@@ -932,7 +953,11 @@ export async function pinnedFetch(
         signal?.reason instanceof Error
           ? signal.reason
           : new DOMException("Aborted", "AbortError");
+      cleanupSignal();
       req.destroy(reason);
+      if (activeResponse && !activeResponse.destroyed) {
+        activeResponse.destroy(reason);
+      }
       fail(reason);
     };
 

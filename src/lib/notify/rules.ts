@@ -260,6 +260,13 @@ export function formatDaysRemainingLabel(daysRemaining: number): string {
   return `还剩 ${daysRemaining} 天`;
 }
 
+// The trial deadline is inclusive. A scheduled charge inside the trial is free.
+function trialDates(item: DueReminderItem): string {
+  const firstPaidDay = shiftCalendarDate(item.dueDate, 1);
+  const billingDate = resolveEffectiveNextBillingDate(item.subscription, firstPaidDay);
+  return `试用到期日：${item.dueDate}（${formatDaysRemainingLabel(item.daysRemaining)}），扣费日：${billingDate}`;
+}
+
 export function formatReminderMessage(
   reminders: DueReminderItem[],
 ): FormattedNotificationMessage {
@@ -282,8 +289,7 @@ export function formatReminderMessage(
           `订阅名称：${sub.name}`,
           `服务商：${providerLabel}`,
           `金额：${amountLabel}`,
-          `扣费日（试用到期日）：${item.dueDate}`,
-          `距离到期：${remainingLabel}`,
+          trialDates(item),
           "提示：试用即将结束，到期将开始扣费",
         ].join("\n"),
       };
@@ -314,7 +320,7 @@ export function formatReminderMessage(
     lines.push(`${index + 1}. ${sub.name}（${headerSuffix}）`);
     lines.push(`   服务商：${providerLabel}`);
     lines.push(`   金额：${amountLabel}`);
-    lines.push(`   扣费日：${item.dueDate}（${remainingLabel}）`);
+    lines.push(item.eventType === "trial" ? `   ${trialDates(item)}` : `   扣费日：${item.dueDate}（${remainingLabel}）`);
     if (index < reminders.length - 1) {
       lines.push("");
     }

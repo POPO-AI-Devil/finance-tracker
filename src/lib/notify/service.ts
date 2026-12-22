@@ -246,6 +246,8 @@ export async function runNotificationCheck(options?: {
         autoRenew: subscriptions.autoRenew,
         trialEndDate: subscriptions.trialEndDate,
         billingCycle: subscriptions.billingCycle,
+        intervalMonths: subscriptions.intervalMonths,
+        billingAnchor: subscriptions.billingAnchor,
         startDate: subscriptions.startDate,
         nextBillingDate: subscriptions.nextBillingDate,
         status: subscriptions.status,

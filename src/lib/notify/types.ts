@@ -136,6 +136,8 @@ export interface ReminderSubscriptionInput {
   autoRenew: boolean;
   trialEndDate: string | null;
   billingCycle: BillingCycle;
+  intervalMonths?: number;
+  billingAnchor?: string | null;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;

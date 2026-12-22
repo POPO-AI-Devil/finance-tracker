@@ -147,6 +147,8 @@ export function calculateDueReminders(params: {
         startDate: sub.startDate,
         nextBillingDate: sub.nextBillingDate,
         billingCycle: sub.billingCycle,
+        intervalMonths: sub.intervalMonths,
+        billingAnchor: sub.billingAnchor,
         status: sub.status,
         autoRenew: sub.autoRenew,
         trialEndDate: sub.trialEndDate,

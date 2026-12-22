@@ -108,3 +108,17 @@ it("handles billing date boundary against trialEndDate (equal, +1 day, +2 days)"
     { eventType: "billing", dueDate: "2025-03-10", leadDays: 3, daysRemaining: 3, isCatchUp: false },
   ]);
 });
+
+it("respects custom intervalMonths and billingAnchor from main schedule logic", () => {
+  expect(
+    due("2025-05-29", "09:00", {
+      billingCycle: "custom",
+      intervalMonths: 2,
+      billingAnchor: "2025-01-31",
+      startDate: "2025-01-31",
+      nextBillingDate: "2025-03-31",
+    }, [3]),
+  ).toMatchObject([
+    { eventType: "billing", dueDate: "2025-05-31", leadDays: 3, daysRemaining: 2, isCatchUp: true },
+  ]);
+});

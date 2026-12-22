@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  CalendarDays,
   Repeat,
   Settings,
   ShoppingBag,
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/", label: "统计看板", icon: LayoutDashboard },
   { href: "/purchases", label: "购物记录", icon: ShoppingBag },
   { href: "/subscriptions", label: "订阅管理", icon: Repeat },
+  { href: "/calendar", label: "续费日历", icon: CalendarDays },
   { href: "/settings", label: "分类与设置", icon: Settings },
 ];
 

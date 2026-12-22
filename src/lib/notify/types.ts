@@ -60,7 +60,7 @@ export type NotifyEnvOverrideMap = {
   emailTo: boolean;
 };
 
-export type SecretDisplayStatus = "已设置" | "未设置";
+export type SecretDisplayStatus = "已设置" | "未设置" | "无法解密";
 
 export interface PublicNotifySettings {
   rules: NotifyRulesConfig;
@@ -69,11 +69,13 @@ export interface PublicNotifySettings {
     serverUrl: string;
     topic: string;
     tokenConfigured: boolean;
+    tokenUnreadable: boolean;
     tokenDisplay: SecretDisplayStatus;
   };
   telegram: {
     enabled: boolean;
     botTokenConfigured: boolean;
+    botTokenUnreadable: boolean;
     botTokenDisplay: SecretDisplayStatus;
     chatId: string;
   };
@@ -83,6 +85,7 @@ export interface PublicNotifySettings {
     port: number;
     user: string;
     passwordConfigured: boolean;
+    passwordUnreadable: boolean;
     passwordDisplay: SecretDisplayStatus;
     from: string;
     to: string;

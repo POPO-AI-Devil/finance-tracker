@@ -16,8 +16,9 @@ import {
   getEffectiveNotifySettings,
   isNotifySchedulerDisabledByEnv,
   mergeNotifySettingsPatch,
-  readStoredNotifySettings,
+  readStoredNotifySettingsWithState,
   validateChannelConfigForDelivery,
+  type UnreadableSecretFlags,
 } from "./settings";
 import { getDateTimePartsInTz, shiftCalendarDate } from "./timezone";
 import type {
@@ -184,6 +185,22 @@ function recordReminderBatchLogs(
   });
 }
 
+function getChannelUnreadableError(
+  channel: NotifyChannel,
+  unreadable: UnreadableSecretFlags,
+): string | null {
+  if (channel === "ntfy" && unreadable.ntfyToken) {
+    return "ntfy Token 无法解密（密钥文件丢失），请前往设置页重新填写或清除";
+  }
+  if (channel === "telegram" && unreadable.telegramBotToken) {
+    return "Telegram Bot Token 无法解密（密钥文件丢失），请前往设置页重新填写";
+  }
+  if (channel === "email" && unreadable.emailPassword) {
+    return "SMTP 密码无法解密（密钥文件丢失），请前往设置页重新填写或清除";
+  }
+  return null;
+}
+
 export async function runNotificationCheck(options?: {
   now?: Date;
   deps?: ChannelDeliveryDeps;
@@ -204,7 +221,7 @@ export async function runNotificationCheck(options?: {
       };
     }
 
-    const { settings } = getEffectiveNotifySettings();
+    const { settings, unreadableSecrets } = getEffectiveNotifySettings();
     const enabledChannels = ALL_CHANNELS.filter((ch) => settings[ch].enabled);
     if (enabledChannels.length === 0) {
       return {
@@ -271,6 +288,20 @@ export async function runNotificationCheck(options?: {
           attempted: false,
           sentCount: 0,
           failedCount: 0,
+        });
+        continue;
+      }
+
+      const unreadableError = getChannelUnreadableError(channel, unreadableSecrets);
+      if (unreadableError) {
+        const sentAtIso = new Date().toISOString();
+        recordReminderBatchLogs(unsent, channel, "failed", unreadableError, sentAtIso);
+        channelResults.push({
+          channel,
+          attempted: true,
+          sentCount: 0,
+          failedCount: unsent.length,
+          errorMessage: unreadableError,
         });
         continue;
       }
@@ -342,14 +373,21 @@ export async function sendTestNotification(
     deps?: ChannelDeliveryDeps;
   },
 ): Promise<SendTestResult> {
-  const stored = readStoredNotifySettings();
+  const storedState = readStoredNotifySettingsWithState();
+  const stored = storedState.settings;
   let candidateBase = stored;
+
+  const unreadableFlags: UnreadableSecretFlags = {
+    ntfyToken: storedState.unreadableCiphertexts.ntfyToken !== null,
+    telegramBotToken: storedState.unreadableCiphertexts.telegramBotToken !== null,
+    emailPassword: storedState.unreadableCiphertexts.emailPassword !== null,
+  };
 
   if (options?.overrideConfig !== undefined) {
     const merged = mergeNotifySettingsPatch(
       stored,
       { [channel]: options.overrideConfig },
-      { validateEnabledChannels: false },
+      { validateEnabledChannels: false, unreadableSecrets: unreadableFlags },
     );
     if (!merged.ok) {
       return { ok: false, status: 400, error: merged.error };
@@ -357,7 +395,34 @@ export async function sendTestNotification(
     candidateBase = merged.data;
   }
 
-  const { settings: effective } = applyEnvOverrides(candidateBase);
+  const { settings: effective, envOverrides } = applyEnvOverrides(candidateBase);
+
+  const override = options?.overrideConfig as
+    | { token?: string; clearToken?: boolean; botToken?: string; clearBotToken?: boolean; password?: string; clearPassword?: boolean }
+    | undefined;
+  const stillUnreadable: UnreadableSecretFlags = {
+    ntfyToken:
+      unreadableFlags.ntfyToken &&
+      !envOverrides.ntfyToken &&
+      override?.clearToken !== true &&
+      !override?.token?.trim(),
+    telegramBotToken:
+      unreadableFlags.telegramBotToken &&
+      !envOverrides.telegramBotToken &&
+      override?.clearBotToken !== true &&
+      !override?.botToken?.trim(),
+    emailPassword:
+      unreadableFlags.emailPassword &&
+      !envOverrides.emailPassword &&
+      override?.clearPassword !== true &&
+      !override?.password?.trim(),
+  };
+
+  const unreadableError = getChannelUnreadableError(channel, stillUnreadable);
+  if (unreadableError) {
+    return { ok: false, status: 400, error: unreadableError };
+  }
+
   const configCheck = validateChannelConfigForDelivery(channel, effective);
   if (!configCheck.ok) {
     return { ok: false, status: 400, error: configCheck.error };

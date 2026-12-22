@@ -65,10 +65,12 @@ function EnvOverrideBadge({ active }: { active: boolean }) {
 
 function SecretStatusBadge({
   configured,
+  unreadable,
   overriddenByEnv,
   markedClear,
 }: {
   configured: boolean;
+  unreadable: boolean;
   overriddenByEnv: boolean;
   markedClear: boolean;
 }) {
@@ -83,6 +85,13 @@ function SecretStatusBadge({
     return (
       <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
         保存后清除
+      </span>
+    );
+  }
+  if (unreadable) {
+    return (
+      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-300">
+        无法解密
       </span>
     );
   }
@@ -154,6 +163,16 @@ export function NotifySettingsSection({
   const [notice, setNotice] = useState<string | null>(null);
 
   const env = settings.envOverrides;
+  const unreadableChannelLabels: string[] = [];
+  if (settings.ntfy.tokenUnreadable && !env.ntfyToken) {
+    unreadableChannelLabels.push("ntfy（Token）");
+  }
+  if (settings.telegram.botTokenUnreadable && !env.telegramBotToken) {
+    unreadableChannelLabels.push("Telegram Bot（Bot Token）");
+  }
+  if (settings.email.passwordUnreadable && !env.emailPassword) {
+    unreadableChannelLabels.push("邮件（SMTP 密码）");
+  }
 
   function syncDraftsFromPublic(next: PublicNotifySettings) {
     setSettings(next);
@@ -353,6 +372,23 @@ export function NotifySettingsSection({
         </div>
       </div>
 
+      {unreadableChannelLabels.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-medium">
+              密钥文件丢失，请重新填写以下凭据：{unreadableChannelLabels.join("、")}
+            </div>
+            <p className="text-xs text-amber-800">
+              对应渠道已保存的加密凭据无法解密。保存其他规则时会保留原密文不会被空值覆盖；只有重新填写新凭据或点击对应字段右侧「清除」才会替换。
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
@@ -427,7 +463,13 @@ export function NotifySettingsSection({
         {/* Channels Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* ntfy */}
-          <div className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between space-y-4">
+          <div
+            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+              settings.ntfy.tokenUnreadable && !env.ntfyToken
+                ? "border-amber-300"
+                : "border-slate-200"
+            }`}
+          >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
@@ -489,11 +531,12 @@ export function NotifySettingsSection({
                     Token（可选）
                     <SecretStatusBadge
                       configured={settings.ntfy.tokenConfigured}
+                      unreadable={settings.ntfy.tokenUnreadable}
                       overriddenByEnv={env.ntfyToken}
                       markedClear={clearNtfyToken}
                     />
                   </label>
-                  {settings.ntfy.tokenConfigured && !env.ntfyToken && (
+                  {(settings.ntfy.tokenConfigured || settings.ntfy.tokenUnreadable) && !env.ntfyToken && (
                     <button
                       type="button"
                       onClick={() => {
@@ -516,9 +559,11 @@ export function NotifySettingsSection({
                   placeholder={
                     env.ntfyToken
                       ? "已由环境变量覆盖"
-                      : settings.ntfy.tokenConfigured
-                        ? "已设置（留空保持不变）"
-                        : "可选，填写 Access Token"
+                      : settings.ntfy.tokenUnreadable
+                        ? "密钥丢失无法解密，请重填（留空保留原密文）"
+                        : settings.ntfy.tokenConfigured
+                          ? "已设置（留空保持不变）"
+                          : "可选，填写 Access Token"
                   }
                   className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
                 />
@@ -539,7 +584,13 @@ export function NotifySettingsSection({
           </div>
 
           {/* Telegram */}
-          <div className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between space-y-4">
+          <div
+            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+              settings.telegram.botTokenUnreadable && !env.telegramBotToken
+                ? "border-amber-300"
+                : "border-slate-200"
+            }`}
+          >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
@@ -566,11 +617,12 @@ export function NotifySettingsSection({
                     Bot Token
                     <SecretStatusBadge
                       configured={settings.telegram.botTokenConfigured}
+                      unreadable={settings.telegram.botTokenUnreadable}
                       overriddenByEnv={env.telegramBotToken}
                       markedClear={clearTelegramBotToken}
                     />
                   </label>
-                  {settings.telegram.botTokenConfigured && !env.telegramBotToken && (
+                  {(settings.telegram.botTokenConfigured || settings.telegram.botTokenUnreadable) && !env.telegramBotToken && (
                     <button
                       type="button"
                       onClick={() => {
@@ -593,9 +645,11 @@ export function NotifySettingsSection({
                   placeholder={
                     env.telegramBotToken
                       ? "已由环境变量覆盖"
-                      : settings.telegram.botTokenConfigured
-                        ? "已设置（留空保持不变）"
-                        : "123456789:ABCdef..."
+                      : settings.telegram.botTokenUnreadable
+                        ? "密钥丢失无法解密，请重填（留空保留原密文）"
+                        : settings.telegram.botTokenConfigured
+                          ? "已设置（留空保持不变）"
+                          : "123456789:ABCdef..."
                   }
                   className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
                 />
@@ -632,7 +686,13 @@ export function NotifySettingsSection({
           </div>
 
           {/* Email SMTP */}
-          <div className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between space-y-4">
+          <div
+            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+              settings.email.passwordUnreadable && !env.emailPassword
+                ? "border-amber-300"
+                : "border-slate-200"
+            }`}
+          >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
@@ -710,11 +770,12 @@ export function NotifySettingsSection({
                       密码
                       <SecretStatusBadge
                         configured={settings.email.passwordConfigured}
+                        unreadable={settings.email.passwordUnreadable}
                         overriddenByEnv={env.emailPassword}
                         markedClear={clearEmailPassword}
                       />
                     </label>
-                    {settings.email.passwordConfigured && !env.emailPassword && (
+                    {(settings.email.passwordConfigured || settings.email.passwordUnreadable) && !env.emailPassword && (
                       <button
                         type="button"
                         onClick={() => {
@@ -737,9 +798,11 @@ export function NotifySettingsSection({
                     placeholder={
                       env.emailPassword
                         ? "环境变量"
-                        : settings.email.passwordConfigured
-                          ? "已设置"
-                          : "密码 / 授权码"
+                        : settings.email.passwordUnreadable
+                          ? "密钥丢失，请重填"
+                          : settings.email.passwordConfigured
+                            ? "已设置"
+                            : "密码 / 授权码"
                     }
                     className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
                   />

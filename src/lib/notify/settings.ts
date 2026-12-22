@@ -665,10 +665,23 @@ export function mergeNotifySettingsPatch(
     }
   }
 
+  // Test sends and saved changes must not forward existing credentials to a new server.
+  const before = applyEnvOverrides(existing).settings;
+  const { settings: effectiveAfterPatch, envOverrides } = applyEnvOverrides(next);
+  if (before.ntfy.serverUrl !== effectiveAfterPatch.ntfy.serverUrl &&
+      before.ntfy.token && (envOverrides.ntfyToken || !patch.ntfy?.token && patch.ntfy?.clearToken !== true)) {
+    return { ok: false, error: "更换 ntfy 地址时请重新填写或清除 Token，环境变量配置请同时设置 NOTIFY_NTFY_URL" };
+  }
+  if ((before.email.host !== effectiveAfterPatch.email.host ||
+       before.email.port !== effectiveAfterPatch.email.port) &&
+      before.email.password && (envOverrides.emailPassword || !patch.email?.password && patch.email?.clearPassword !== true)) {
+    return { ok: false, error: "更换 SMTP 主机或端口时请重新填写或清除密码，环境变量配置请同时设置主机和端口" };
+  }
+
   if (options?.validateEnabledChannels !== false) {
     // Validate enabled channels using effective env-overridden config so env-configured
     // fields satisfy required checks while disabled channels can remain incomplete.
-    const { settings: effectiveAfterPatch } = applyEnvOverrides(next);
+
     const channels: NotifyChannel[] = ["ntfy", "telegram", "email"];
     for (const ch of channels) {
       if (effectiveAfterPatch[ch].enabled) {

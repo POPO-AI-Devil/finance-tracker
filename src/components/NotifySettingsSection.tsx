@@ -181,9 +181,9 @@ export function NotifySettingsSection({
 
   function buildNtfyPatch(): NonNullable<NotifySettingsPatch["ntfy"]> {
     return {
-      enabled: ntfyEnabled,
-      serverUrl: ntfyServerUrl,
-      topic: ntfyTopic,
+      enabled: env.ntfyEnabled ? undefined : ntfyEnabled,
+      serverUrl: env.ntfyServerUrl ? undefined : ntfyServerUrl,
+      topic: env.ntfyTopic ? undefined : ntfyTopic,
       ...(clearNtfyToken
         ? { clearToken: true }
         : ntfyTokenDraft.trim()
@@ -194,8 +194,8 @@ export function NotifySettingsSection({
 
   function buildTelegramPatch(): NonNullable<NotifySettingsPatch["telegram"]> {
     return {
-      enabled: telegramEnabled,
-      chatId: telegramChatId,
+      enabled: env.telegramEnabled ? undefined : telegramEnabled,
+      chatId: env.telegramChatId ? undefined : telegramChatId,
       ...(clearTelegramBotToken
         ? { clearBotToken: true }
         : telegramBotTokenDraft.trim()
@@ -206,12 +206,12 @@ export function NotifySettingsSection({
 
   function buildEmailPatch(): NonNullable<NotifySettingsPatch["email"]> {
     return {
-      enabled: emailEnabled,
-      host: emailHost,
-      port: emailPortText,
-      user: emailUser,
-      from: emailFrom,
-      to: emailTo,
+      enabled: env.emailEnabled ? undefined : emailEnabled,
+      host: env.emailHost ? undefined : emailHost,
+      port: env.emailPort ? undefined : emailPortText,
+      user: env.emailUser ? undefined : emailUser,
+      from: env.emailFrom ? undefined : emailFrom,
+      to: env.emailTo ? undefined : emailTo,
       ...(clearEmailPassword
         ? { clearPassword: true }
         : emailPasswordDraft.trim()
@@ -244,9 +244,9 @@ export function NotifySettingsSection({
 
     const payload: NotifySettingsPatch = {
       rules: {
-        leadDays: leadDaysText,
-        trialEnabled,
-        sendTime,
+        leadDays: env.leadDays ? undefined : leadDaysText,
+        trialEnabled: env.trialEnabled ? undefined : trialEnabled,
+        sendTime: env.sendTime ? undefined : sendTime,
       },
       ntfy: buildNtfyPatch(),
       telegram: buildTelegramPatch(),

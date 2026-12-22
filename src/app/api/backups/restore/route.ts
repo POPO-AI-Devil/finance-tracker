@@ -2,14 +2,18 @@ import { NextResponse } from "next/server";
 import {
   MAX_RESTORE_BODY_BYTES,
   readJsonBodyWithLimit,
-  restoreFromJsonBackup,
+  restoreValidatedJsonBackup,
   toPublicSnapshotInfo,
   validateJsonBackup,
 } from "@/lib/backup";
+import { guardWriteRequest } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
   const bodyRes = await readJsonBodyWithLimit(request, MAX_RESTORE_BODY_BYTES);
   if (!bodyRes.ok) {
     return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
@@ -42,7 +46,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await restoreFromJsonBackup(body.backup, { confirm: true });
+    const result = await restoreValidatedJsonBackup(validated.data, { confirm: true });
     return NextResponse.json({
       ok: true,
       preRestoreSnapshot: toPublicSnapshotInfo(result.preRestoreSnapshot),

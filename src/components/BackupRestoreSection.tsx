@@ -93,7 +93,11 @@ export function BackupRestoreSection({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/backups", { method: "POST" });
+      const res = await fetch("/api/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       const payload = (await res.json()) as {
         error?: string;
         snapshot?: PublicSnapshotInfo;

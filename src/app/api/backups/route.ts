@@ -9,6 +9,7 @@ import {
   readJsonBodyWithLimit,
   toPublicSnapshotInfo,
 } from "@/lib/backup";
+import { guardWriteRequest } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
   const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
   if (!bodyRes.ok) {
     return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });

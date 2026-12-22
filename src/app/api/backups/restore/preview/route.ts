@@ -4,10 +4,14 @@ import {
   previewJsonRestore,
   readJsonBodyWithLimit,
 } from "@/lib/backup";
+import { guardWriteRequest } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
   const bodyRes = await readJsonBodyWithLimit(request, MAX_RESTORE_BODY_BYTES);
   if (!bodyRes.ok) {
     return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });

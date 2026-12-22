@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, purchases } from "@/db/schema";
 import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
-import { listPurchasesPage } from "@/lib/queries";
+import { getLatestPurchase, listPurchasesPage } from "@/lib/queries";
 import { guardWriteRequest } from "@/lib/request-guard";
 import {
   parsePurchaseFilterParams,
@@ -26,6 +26,7 @@ export async function GET(request: Request) {
   }
 
   const result = listPurchasesPage(parsedFilters.data, parsedPagination.data);
+  const latestPurchase = getLatestPurchase();
 
   return NextResponse.json({
     purchases: result.items,
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
     page: result.page,
     pageSize: result.pageSize,
     totalPages: result.totalPages,
+    latestPurchase,
   });
 }
 

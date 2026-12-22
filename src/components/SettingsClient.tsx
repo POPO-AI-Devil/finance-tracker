@@ -1,19 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Database, Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { CATEGORY_COLOR_SWATCHES } from "@/db/presets";
 import type { CategoryWithUsage } from "@/lib/queries";
+import { BackupRestoreSection, type InitialBackupState } from "./BackupRestoreSection";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
 
 export function SettingsClient({
   initialCategories,
   dbPath,
+  initialBackupState,
 }: {
   initialCategories: CategoryWithUsage[];
   dbPath: string;
+  initialBackupState: InitialBackupState;
 }) {
+  const router = useRouter();
   const [categories, setCategories] = useState<CategoryWithUsage[]>(initialCategories);
   const [name, setName] = useState("");
   const [color, setColor] = useState(CATEGORY_COLOR_SWATCHES[0]);
@@ -263,6 +268,14 @@ export function SettingsClient({
           </div>
         </section>
       </div>
+
+      <BackupRestoreSection
+        initialState={initialBackupState}
+        onDataRestored={async () => {
+          await refreshCategories();
+          router.refresh();
+        }}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

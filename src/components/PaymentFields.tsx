@@ -1,3 +1,4 @@
+import { isWholeUnitCurrency } from "@/lib/finance";
 import { CURRENCIES } from "@/lib/validation";
 
 export const emptyPayment = { provider: "", paymentMethod: "", currency: "CNY", originalAmount: "" };
@@ -26,6 +27,7 @@ export function PaymentFields({ form, update, suggestions }: {
   update: (fields: Partial<PaymentForm>) => void;
   suggestions: string[];
 }) {
+  const whole = isWholeUnitCurrency(form.currency);
   return (
     <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700">
       <label>服务商 / 厂家
@@ -43,14 +45,14 @@ export function PaymentFields({ form, update, suggestions }: {
         </datalist>
       </label>
       <label>币种
-        <select className={control} value={form.currency} onChange={e => update({ currency: e.target.value })}>
+        <select className={control} value={form.currency} onChange={e => update({ currency: e.target.value, originalAmount: "" })}>
           {CURRENCIES.map(code => <option key={code}>{code}</option>)}
         </select>
       </label>
       {form.currency !== "CNY" && (
         <label>原币金额（{form.currency}） *
-          <input required className={control} inputMode="decimal" value={form.originalAmount}
-            onChange={e => update({ originalAmount: e.target.value })} placeholder="0.00" />
+          <input required className={control} inputMode={whole ? "numeric" : "decimal"} value={form.originalAmount}
+            onChange={e => update({ originalAmount: e.target.value })} placeholder={whole ? "整数金额" : "0.00"} />
         </label>
       )}
     </div>

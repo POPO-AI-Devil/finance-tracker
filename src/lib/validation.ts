@@ -1,5 +1,6 @@
 import {
   calculateNextBillingDate,
+  isWholeUnitCurrency,
   isValidDateString,
   isValidYearMonth,
   parseYuanToCents,
@@ -91,6 +92,10 @@ function validatePayment(body: Record<string, unknown>): ValidationResult<Paymen
   const originalAmountCents = currency === "CNY" ? amountCents : resolveAmountCents({
     amountCents: body.originalAmountCents, amount: body.originalAmount,
   });
+  if (isWholeUnitCurrency(currency) && (originalAmountCents === null ||
+      originalAmountCents % 100 !== 0 || String(body.originalAmount).includes("."))) {
+    return { ok: false, error: currency + " 原币金额必须为整数" };
+  }
   if (!isValidAmountCents(originalAmountCents)) {
     return { ok: false, error: "请输入有效的原币金额（最多两位小数）" };
   }

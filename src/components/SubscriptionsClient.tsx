@@ -16,6 +16,7 @@ import {
   calculateNextBillingDate,
   subscriptionStatusLabel,
   formatCentsForInput,
+  formatOriginalAmount,
   formatCentsToYuan,
   getTodayDateString,
   isValidDateString,
@@ -150,7 +151,7 @@ export function SubscriptionsClient({
       provider: item.provider,
       paymentMethod: item.paymentMethod,
       currency: item.currency,
-      originalAmount: formatCentsForInput(item.originalAmountCents),
+      originalAmount: formatOriginalAmount(item.originalAmountCents, item.currency),
       amountYuan: formatCentsForInput(item.amountCents),
       billingCycle: item.billingCycle,
       startDate: item.startDate,
@@ -485,7 +486,7 @@ export function SubscriptionsClient({
                           / {item.billingCycle === "monthly" ? "月" : "年"}
                         </span>
                       </div>
-                      {item.currency !== "CNY" && <div className="text-xs text-slate-500">{item.currency} {formatCentsForInput(item.originalAmountCents)}</div>}
+                      {item.currency !== "CNY" && <div className="text-xs text-slate-500">{item.currency} {formatOriginalAmount(item.originalAmountCents, item.currency)}</div>}
                       {item.billingCycle === "yearly" && (
                         <div className="text-xs text-slate-400">
                           折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月

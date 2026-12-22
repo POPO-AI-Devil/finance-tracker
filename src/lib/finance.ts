@@ -174,8 +174,9 @@ export function diffCalendarDays(fromDate: string, toDate: string): number {
  */
 export function parseYuanToCents(input: string | number): number | null {
   const raw = typeof input === "number" ? String(input) : input;
-  const cleaned = raw.trim().replace(/,/g, "");
-  if (!cleaned) return null;
+  const trimmed = raw.trim();
+  if (trimmed.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const cleaned = trimmed.replace(/,/g, "");
 
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
   if (!match) return null;
@@ -201,6 +202,17 @@ export function formatCentsToYuan(
   });
   const prefix = `${isNegative ? "-" : ""}${withSymbol ? "¥" : ""}`;
   return `${prefix}${formatted}`;
+}
+
+export function isWholeUnitCurrency(currency: string): boolean {
+  return currency === "JPY" || currency === "KRW";
+}
+
+export function formatOriginalAmount(cents: number, currency: string): string {
+  // Keep legacy fractional records visible rather than rounding away their value.
+  return isWholeUnitCurrency(currency) && cents % 100 === 0
+    ? String(cents / 100)
+    : formatCentsForInput(cents);
 }
 
 export function formatCentsForInput(cents: number): string {

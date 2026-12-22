@@ -84,3 +84,21 @@ describe("payload validation and safe amount bounds", () => {
     expect(escapeLikePattern("100%_off\\test")).toBe("100\\%\\_off\\\\test");
   });
 });
+
+it("rejects malformed thousands separators for both payment amounts", () => {
+  const base = { name: "API", categoryId: 1, purchaseDate: "2026-02-01" };
+  for (const amount of ["1,23", ",123", "12,,345", "1,234,56", "12.3,4", "10,"]) {
+    expect(validatePurchasePayload({ ...base, amount }).ok).toBe(false);
+    expect(validatePurchasePayload({ ...base, currency: "USD", originalAmount: amount, amountCents: 100 }).ok).toBe(false);
+  }
+  expect(validatePurchasePayload({ ...base, amount: "1,234.56" })).toMatchObject({ data: { amountCents: 123456 } });
+});
+
+it.each(["JPY", "KRW"])("requires whole original units for %s", currency => {
+  const base = { name: "API", categoryId: 1, purchaseDate: "2026-02-01", currency, amountCents: 100 };
+  expect(validatePurchasePayload({ ...base, originalAmount: "0.01" }).ok).toBe(false);
+  expect(validatePurchasePayload({ ...base, originalAmountCents: 101 }).ok).toBe(false);
+  expect(validatePurchasePayload({ ...base, originalAmount: "1,200" })).toMatchObject({
+    data: { originalAmountCents: 120000 },
+  });
+});

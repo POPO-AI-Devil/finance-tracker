@@ -14,6 +14,7 @@ import {
 import { COMMON_CHANNELS } from "@/db/presets";
 import {
   formatCentsForInput,
+  formatOriginalAmount,
   formatCentsToYuan,
   getCurrentYearMonth,
   getRecentYearMonths,
@@ -180,7 +181,7 @@ export function PurchasesClient({
       provider: item.provider,
       paymentMethod: item.paymentMethod,
       currency: item.currency,
-      originalAmount: formatCentsForInput(item.originalAmountCents),
+      originalAmount: formatOriginalAmount(item.originalAmountCents, item.currency),
       amountYuan: formatCentsForInput(item.amountCents),
       categoryId: item.categoryId,
       purchaseDate: item.purchaseDate,
@@ -431,7 +432,7 @@ export function PurchasesClient({
                   </td>
                   <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                     {formatCentsToYuan(item.amountCents)}
-                    {item.currency !== "CNY" && <div className="text-xs font-normal text-slate-500">{item.currency} {formatCentsForInput(item.originalAmountCents)}</div>}
+                    {item.currency !== "CNY" && <div className="text-xs font-normal text-slate-500">{item.currency} {formatOriginalAmount(item.originalAmountCents, item.currency)}</div>}
                   </td>
                   <td className="px-4 py-3.5 text-slate-500 max-w-xs truncate">
                     {item.note || <span className="text-slate-300">-</span>}

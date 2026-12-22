@@ -86,3 +86,10 @@ describe("CSV export formatting", () => {
     ]);
   });
 });
+
+it("exports whole yen without decimals", () => {
+  expect(formatPurchasesCsv([{
+    name: "月卡", purchaseDate: "2026-12-01", amountCents: 5000, categoryName: "其他",
+    channel: "", note: "", currency: "JPY", originalAmountCents: 100000,
+  }])).toContain(",JPY,1000,");
+});

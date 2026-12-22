@@ -1,4 +1,4 @@
-import { subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { formatOriginalAmount, subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
 
 const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
 
@@ -77,7 +77,7 @@ export function formatPurchasesCsv(records: PurchaseCsvRecord[]): string {
     item.note,
     item.provider,
     item.currency ?? "CNY",
-    formatCentsForInput(item.originalAmountCents ?? item.amountCents),
+    formatOriginalAmount(item.originalAmountCents ?? item.amountCents, item.currency ?? "CNY"),
     item.paymentMethod,
   ]);
   return buildCsv(headers, rows);
@@ -96,7 +96,7 @@ export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string
     item.note,
     item.provider,
     item.currency ?? "CNY",
-    formatCentsForInput(item.originalAmountCents ?? item.amountCents),
+    formatOriginalAmount(item.originalAmountCents ?? item.amountCents, item.currency ?? "CNY"),
     item.paymentMethod,
     item.autoRenew === false ? "否" : "是",
     item.trialEndDate,

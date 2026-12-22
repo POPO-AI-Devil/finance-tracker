@@ -117,3 +117,16 @@ it("requires v2 charge history and cursors, and backfills cancelled v1 rows exac
     { status: "paid", note: "迁移回填", dueDate: "2026-12-15" },
   ]);
 });
+
+it("keeps CSV and invalid history reads side effect free and scopes valid history reads", async () => {
+  const { GET: csv } = await import("@/app/api/export/subscriptions/route");
+  const { GET: history } = await import("@/app/api/subscriptions/[id]/charges/route");
+  const { id } = insertSubscription();
+  insertSubscription();
+  const req = new Request("http://localhost");
+  expect((await csv(req)).status).toBe(200);
+  expect((await history(req, { params: Promise.resolve({ id: "999" }) })).status).toBe(404);
+  expect(getDb().select().from(charges).all()).toHaveLength(0);
+  await history(req, { params: Promise.resolve({ id: String(id) }) });
+  expect(getDb().select().from(charges).all()).toHaveLength(2);
+});

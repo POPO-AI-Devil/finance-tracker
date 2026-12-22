@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { syncCharges } from "@/db/charges";
-import { charges } from "@/db/schema";
+import { charges, subscriptions } from "@/db/schema";
 import { getTodayDateString } from "@/lib/finance";
 import { guardWriteRequest } from "@/lib/request-guard";
 import { validatePayment } from "@/lib/validation";
@@ -11,7 +11,9 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(_: Request, context: Context) {
   const id = Number((await context.params).id);
   const db = getDb();
-  syncCharges(db, getTodayDateString());
+  if (!Number.isSafeInteger(id) || id <= 0 || !db.select({ id: subscriptions.id }).from(subscriptions)
+    .where(eq(subscriptions.id, id)).get()) return Response.json({ error: "订阅不存在" }, { status: 404 });
+  syncCharges(db, getTodayDateString(), false, id);
   return Response.json(db.select().from(charges).where(eq(charges.subscriptionId, id))
     .orderBy(desc(charges.dueDate)).all());
 }

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const { items } = listSubscriptions(undefined, parsed.data);
+  const { items } = listSubscriptions(undefined, parsed.data, false);
   const csv = formatSubscriptionsCsv(items);
   const filename = buildSafeCsvFilename("subscriptions", getTodayDateString());
 

@@ -513,12 +513,24 @@ export function calculateMonthlyDashboardSummary(params: {
     categoryMap.set(category.id, category);
   }
 
+  function groupByMonth<T>(rows: T[], date: (row: T) => string) {
+    const groups = new Map<string, T[]>();
+    for (const row of rows) {
+      const month = date(row).slice(0, 7);
+      const group = groups.get(month);
+      if (group) group.push(row);
+      else groups.set(month, [row]);
+    }
+    return groups;
+  }
+  const payments = groupByMonth(purchases, p => p.purchaseDate);
+  const history = groupByMonth(params.charges ?? [], c => c.dueDate);
   const computeMonthTotals = (month: string) => {
     let purchaseTotalCents = 0;
     let purchaseCount = 0;
-    const charges = monthlyCharges(subscriptions, params.charges, month, referenceDate);
+    const charges = monthlyCharges(subscriptions, params.charges ? history.get(month) ?? [] : undefined, month, referenceDate);
 
-    for (const p of purchases) {
+    for (const p of payments.get(month) ?? []) {
       if (p.purchaseDate.startsWith(month)) {
         purchaseTotalCents += p.amountCents;
         purchaseCount += 1;
@@ -564,7 +576,7 @@ export function calculateMonthlyDashboardSummary(params: {
     return created;
   };
 
-  for (const p of purchases) {
+  for (const p of payments.get(targetMonth) ?? []) {
     if (p.purchaseDate.startsWith(targetMonth)) {
       addProvider(p);
       ensureBucket(p.categoryId).purchaseCents += p.amountCents;
@@ -603,7 +615,7 @@ export function calculateMonthlyDashboardSummary(params: {
 
   const months = getRecentYearMonths(targetMonth, trendMonths);
   const monthlyTrend: MonthlyTrendPoint[] = months.map((month) => {
-    const totals = computeMonthTotals(month);
+    const totals = month === targetMonth ? currentTotals : computeMonthTotals(month);
     return {
       month,
       label: `${month.slice(2, 4)}/${month.slice(5, 7)}`,

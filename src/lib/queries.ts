@@ -1,5 +1,5 @@
 import { syncCharges } from "@/db/charges";
-import { getTableColumns, and, asc, desc, eq, like, sql } from "drizzle-orm";
+import { getTableColumns, between, and, asc, desc, eq, like, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions, charges } from "@/db/schema";
@@ -175,6 +175,7 @@ export interface SubscriptionFilterOptions {
 export function listSubscriptions(
   referenceDate: string = getTodayDateString(),
   filter?: string | SubscriptionFilterOptions,
+  sync = true,
 ): {
   items: SubscriptionItem[];
   activeMonthlyTotalCents: number;
@@ -185,7 +186,7 @@ export function listSubscriptions(
   const status = typeof filter === "string" ? undefined : filter?.status;
 
   const db = getDb();
-  syncCharges(db, referenceDate);
+  if (sync) syncCharges(db, referenceDate);
   const rows = db
     .select({
       ...getTableColumns(subscriptions),
@@ -242,6 +243,8 @@ export function getDashboardData(requestedMonth?: string) {
     .orderBy(asc(categories.sortOrder), asc(categories.id))
     .all();
 
+  const from = getRecentYearMonths(targetMonth, 12)[0] + "-01";
+  const through = targetMonth + "-31";
   const allPurchases = db
     .select({
       id: purchases.id,
@@ -251,13 +254,14 @@ export function getDashboardData(requestedMonth?: string) {
       purchaseDate: purchases.purchaseDate,
     })
     .from(purchases)
+    .where(between(purchases.purchaseDate, from, through))
     .all();
 
   const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
   const history = db.select({
     subscriptionId: charges.subscriptionId, dueDate: charges.dueDate,
     status: charges.status, amountCents: charges.amountCents,
-  }).from(charges).all();
+  }).from(charges).where(between(charges.dueDate, from, through)).all();
   const summary = calculateMonthlyDashboardSummary({
     targetMonth,
     purchases: allPurchases,
@@ -272,10 +276,9 @@ export function getDashboardData(requestedMonth?: string) {
 
   const monthSet = new Set<string>(getRecentYearMonths(currentMonth, 12));
   monthSet.add(targetMonth);
-  for (const charge of history) monthSet.add(charge.dueDate.slice(0, 7));
-  for (const p of allPurchases) {
-    monthSet.add(p.purchaseDate.slice(0, 7));
-  }
+  const recordedMonths = db.selectDistinct({ month: sql<string>`substr(${charges.dueDate}, 1, 7)` }).from(charges)
+    .union(db.selectDistinct({ month: sql<string>`substr(${purchases.purchaseDate}, 1, 7)` }).from(purchases)).all();
+  for (const { month } of recordedMonths) monthSet.add(month);
   const availableMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
 
   return {
@@ -283,6 +286,6 @@ export function getDashboardData(requestedMonth?: string) {
     dueSoonSubscriptions,
     activeMonthlyTotalCents,
     availableMonths,
-    hasAnyRecords: allPurchases.length > 0 || subscriptionItems.length > 0,
+    hasAnyRecords: recordedMonths.length > 0 || subscriptionItems.length > 0,
   };
 }

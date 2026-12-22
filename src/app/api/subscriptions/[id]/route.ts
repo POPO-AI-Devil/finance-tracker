@@ -33,7 +33,7 @@ export async function PATCH(
   }
 
   const today = getTodayDateString();
-  syncCharges(db, today);
+  syncCharges(db, today, false, subId);
 
   // Support lightweight status-only toggle ({ status: "active" | "cancelled" })
   if (

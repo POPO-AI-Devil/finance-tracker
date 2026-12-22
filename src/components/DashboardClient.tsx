@@ -909,6 +909,7 @@ export function DashboardClient({
                         name="购物记录"
                         stackId="spend"
                         fill="#4f46e5"
+                        maxBarSize={48}
                         radius={[0, 0, 0, 0]}
                         isAnimationActive={false}
                       />
@@ -917,6 +918,7 @@ export function DashboardClient({
                         name="订阅支出"
                         stackId="spend"
                         fill="#0d9488"
+                        maxBarSize={48}
                         radius={[4, 4, 0, 0]}
                         isAnimationActive={false}
                       />

@@ -364,8 +364,7 @@ export function resolveDashboardDateRange(params: {
   }
 
   const singleMonth = isFullCalendarMonthRange(from, to);
-  const days = diffCalendarDays(from, to) + 1;
-  const granularity: TrendGranularity = singleMonth !== null || days <= 45 ? "day" : "month";
+  const granularity: TrendGranularity = from.slice(0, 7) === to.slice(0, 7) ? "day" : "month";
   const { mom, yoy } = getComparisonRanges(from, to);
 
   return {
@@ -699,17 +698,13 @@ export function assembleRangeDashboardSummary(params: {
 
   const fallbackMonthlyTrend: MonthlyTrendPoint[] =
     params.monthlyTrend ??
-    getYearMonthsInRange(range.from, range.to).map((month) => {
-      const p = currentAgg.purchaseByBucket?.get(month) ?? 0;
-      const s = currentAgg.chargeByBucket?.get(month) ?? 0;
-      return {
-        month,
-        label: `${month.slice(2, 4)}/${month.slice(5, 7)}`,
-        purchaseCents: p,
-        subscriptionCents: s,
-        totalCents: p + s,
-      };
-    });
+    trend.map((point) => ({
+      month: point.key,
+      label: point.label,
+      purchaseCents: point.purchaseCents,
+      subscriptionCents: point.subscriptionCents,
+      totalCents: point.totalCents,
+    }));
 
   return {
     month: range.singleMonth ?? range.to.slice(0, 7),

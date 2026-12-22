@@ -12,7 +12,9 @@ import { getDb, getSqlite } from "@/db";
 import { categories, purchases, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
 import {
+  acquireBackupFileLock,
   AUTO_BACKUP_INTERVAL_MS,
+  BACKUP_LOCK_FILENAME,
   createSnapshot,
   ensureDailySnapshot,
   exportJsonBackup,
@@ -24,7 +26,9 @@ import {
   pruneSnapshots,
   readJsonBodyWithLimit,
   restoreFromJsonBackup,
+  validateJsonBackup,
   verifySnapshotFile,
+  withBackupLock,
 } from "./backup";
 import { listPurchases, listSubscriptions } from "./queries";
 
@@ -172,6 +176,97 @@ describe("SQLite snapshot creation, verification, and rotation", () => {
       await createSnapshot({ now: new Date(2026, 11, 21, 10, i, 0) });
     }
     expect(listSnapshots()).toHaveLength(14);
+  });
+
+  it("never deletes, lists, or serves non-managed .db files in backups/ during rotation", async () => {
+    vi.stubEnv("BACKUP_KEEP", "2");
+    getDb();
+    const backupsDir = getBackupsDir();
+    fs.mkdirSync(backupsDir, { recursive: true });
+
+    const manualDbPath = path.join(backupsDir, "manual-note.db");
+    const customPrefixDbPath = path.join(backupsDir, "finance-backup-manual.db");
+    const manualDb = new Database(manualDbPath);
+    manualDb.exec("CREATE TABLE note (id INTEGER PRIMARY KEY, body TEXT);");
+    manualDb.close();
+    fs.writeFileSync(customPrefixDbPath, "custom-content");
+
+    // Backdate mtime so naive rotation would have deleted them first
+    const oldTime = new Date(2020, 0, 1, 0, 0, 0);
+    fs.utimesSync(manualDbPath, oldTime, oldTime);
+    fs.utimesSync(customPrefixDbPath, oldTime, oldTime);
+
+    const createdNames: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const res = await createSnapshot({ now: new Date(2026, 11, 22, 9, i, 0) });
+      createdNames.push(res.snapshot.filename);
+    }
+
+    // Only 2 newest managed snapshots remain; unrelated .db files stay untouched
+    expect(listSnapshots().map((s) => s.filename)).toEqual([createdNames[3], createdNames[2]]);
+    expect(fs.existsSync(manualDbPath)).toBe(true);
+    expect(fs.existsSync(customPrefixDbPath)).toBe(true);
+
+    // Download endpoint rejects non-managed filenames
+    for (const badName of ["manual-note.db", "finance-backup-manual.db", "finance-backup-20261301-120000-000.db"]) {
+      const res = await downloadBackupApi(
+        new Request(`http://localhost/api/backups/${badName}`),
+        { params: Promise.resolve({ filename: badName }) },
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("enforces cross-process O_EXCL file lock with timeout and stale lock cleanup", async () => {
+    getDb();
+    const backupsDir = getBackupsDir();
+    fs.mkdirSync(backupsDir, { recursive: true });
+    const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
+
+    // 1. Fresh lock held by another process causes timeout
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: 99999, token: "active-holder", acquiredAt: Date.now() }),
+    );
+    await expect(
+      withBackupLock(async () => "unreachable", {
+        backupsDir,
+        timeoutMs: 80,
+        staleMs: 60_000,
+        pollIntervalMs: 15,
+      }),
+    ).rejects.toThrow(/超时/);
+    fs.unlinkSync(lockPath);
+
+    // 2. Stale lock is cleaned up automatically and new lock is acquired & released
+    fs.writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: 99999, token: "dead-holder", acquiredAt: Date.now() - 10_000 }),
+    );
+    const past = new Date(Date.now() - 10_000);
+    fs.utimesSync(lockPath, past, past);
+
+    const ran = await withBackupLock(async () => "recovered", {
+      backupsDir,
+      timeoutMs: 500,
+      staleMs: 100,
+      pollIntervalMs: 15,
+    });
+    expect(ran).toBe("recovered");
+    expect(fs.existsSync(lockPath)).toBe(false);
+
+    // 3. Waiter succeeds once active holder releases the O_EXCL lock
+    const release = await acquireBackupFileLock({ backupsDir });
+    setTimeout(release, 60);
+    const order: string[] = [];
+    await withBackupLock(
+      async () => {
+        order.push("second");
+      },
+      { backupsDir, timeoutMs: 1000, staleMs: 60_000, pollIntervalMs: 15 },
+    );
+    expect(order).toEqual(["second"]);
+    expect(fs.existsSync(lockPath)).toBe(false);
   });
 });
 
@@ -518,6 +613,7 @@ describe("JSON export, preview, transactional restore, and API validation", () =
       data: {
         categories: [
           { id: 1, name: "新分类", color: "#64748b", isPreset: false, sortOrder: 1, createdAt: now },
+          { id: 2, name: "其他", color: "#64748b", isPreset: true, sortOrder: 99, createdAt: now },
         ],
         purchases: [
           {
@@ -667,10 +763,125 @@ describe("JSON export, preview, transactional restore, and API validation", () =
     expect(invalidBackupTrigger.status).toBe(400);
   });
 
+  it("rejects empty categories or missing fallback category '其他' in JSON backup", async () => {
+    const db = getDb();
+    const now = "2026-12-22T08:00:00.000Z";
+
+    const emptyCats = {
+      schemaVersion: 1,
+      app: "finance-tracker",
+      exportedAt: now,
+      data: { categories: [], purchases: [], subscriptions: [] },
+    };
+    expect(validateJsonBackup(emptyCats).ok).toBe(false);
+
+    const missingFallback = {
+      schemaVersion: 1,
+      app: "finance-tracker",
+      exportedAt: now,
+      data: {
+        categories: [
+          { id: 1, name: "餐饮", color: "#f97316", isPreset: true, sortOrder: 1, createdAt: now },
+        ],
+        purchases: [],
+        subscriptions: [],
+      },
+    };
+    expect(validateJsonBackup(missingFallback).ok).toBe(false);
+
+    const restoreRes = await restoreBackupApi(
+      new Request("http://localhost/api/backups/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, backup: emptyCats }),
+      }),
+    );
+    expect(restoreRes.status).toBe(400);
+    expect(db.select().from(categories).all()).toHaveLength(10);
+    expect(listSnapshots()).toHaveLength(0);
+  });
+
+  it("blocks cross-site and non-JSON write requests on all backup API endpoints", async () => {
+    getDb();
+    const validExport = exportJsonBackup();
+
+    // Cross-site POST /api/backups with text/plain or empty body must be blocked
+    const crossBackup = await createBackupApi(
+      new Request("http://127.0.0.1:3000/api/backups", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "https://evil.example",
+          "Sec-Fetch-Site": "cross-site",
+          "Content-Type": "text/plain",
+        },
+        body: "",
+      }),
+    );
+    expect(crossBackup.status).toBe(403);
+
+    const emptyCtBackup = await createBackupApi(
+      new Request("http://127.0.0.1:3000/api/backups", {
+        method: "POST",
+        headers: { Host: "127.0.0.1:3000" },
+      }),
+    );
+    expect(emptyCtBackup.status).toBe(415);
+
+    // Cross-site POST /api/backups/restore/preview
+    const crossPreview = await previewRestoreApi(
+      new Request("http://127.0.0.1:3000/api/backups/restore/preview", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "https://evil.example",
+          "Content-Type": "text/plain",
+        },
+        body: JSON.stringify({ backup: validExport }),
+      }),
+    );
+    expect(crossPreview.status).toBe(403);
+
+    // Non-JSON POST /api/backups/restore with text/plain even from same-origin
+    const textRestore = await restoreBackupApi(
+      new Request("http://127.0.0.1:3000/api/backups/restore", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "http://127.0.0.1:3000",
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "text/plain",
+        },
+        body: JSON.stringify({ confirm: true, backup: validExport }),
+      }),
+    );
+    expect(textRestore.status).toBe(415);
+
+    // Cross-site POST /api/backups/restore
+    const crossRestore = await restoreBackupApi(
+      new Request("http://127.0.0.1:3000/api/backups/restore", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "https://evil.example",
+          "Sec-Fetch-Site": "cross-site",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ confirm: true, backup: validExport }),
+      }),
+    );
+    expect(crossRestore.status).toBe(403);
+    expect(listSnapshots()).toHaveLength(0);
+  });
+
   it("validates snapshot filenames on download API and serves valid SQLite bytes", async () => {
     getDb();
     const createRes = await createBackupApi(
-      new Request("http://localhost/api/backups", { method: "POST" }),
+      new Request("http://localhost/api/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      }),
     );
     expect(createRes.status).toBe(201);
     const { snapshot } = await createRes.json();

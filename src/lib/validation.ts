@@ -36,6 +36,7 @@ export interface SubscriptionPayload extends PaymentDetails {
   trialEndDate: string | null;
   name: string;
   billingCycle: BillingCycle;
+  intervalMonths?: number;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;
@@ -93,7 +94,7 @@ function isValidAmountCents(cents: number | null): cents is number {
   );
 }
 
-function validatePayment(body: Record<string, unknown>): ValidationResult<PaymentDetails> {
+export function validatePayment(body: Record<string, unknown>): ValidationResult<PaymentDetails> {
   const { currency = "CNY", provider = "", paymentMethod = "" } = body;
   if (typeof currency !== "string" || !CURRENCIES.includes(currency)) {
     return { ok: false, error: "不支持该币种" };
@@ -203,8 +204,14 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
   if (!payment.ok) return payment;
 
   const billingCycle = body.billingCycle;
-  if (billingCycle !== "monthly" && billingCycle !== "yearly") {
-    return { ok: false, error: "扣费周期必须为月付或年付" };
+  if (billingCycle !== "monthly" && billingCycle !== "yearly" && billingCycle !== "weekly" &&
+      billingCycle !== "quarterly" && billingCycle !== "custom") {
+    return { ok: false, error: "扣费周期无效" };
+  }
+
+  const intervalMonths = billingCycle === "custom" ? body.intervalMonths : 1;
+  if (typeof intervalMonths !== "number" || !Number.isInteger(intervalMonths) || intervalMonths < 1 || intervalMonths > 1200) {
+    return { ok: false, error: "自定义周期须为 1 至 1200 个整月" };
   }
 
   const startDate = typeof body.startDate === "string" ? body.startDate.trim() : "";
@@ -227,7 +234,7 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
     typeof body.nextBillingDate === "string" ? body.nextBillingDate.trim() : "";
   const nextBillingDate = rawNextBillingDate
     ? rawNextBillingDate
-    : calculateNextBillingDate(startDate, billingCycle);
+    : calculateNextBillingDate(startDate, billingCycle, undefined, intervalMonths);
   if (!isValidDateString(nextBillingDate)) {
     return { ok: false, error: "下次扣费日格式无效（YYYY-MM-DD）" };
   }
@@ -266,6 +273,7 @@ export function validateSubscriptionPayload(raw: unknown): ValidationResult<Subs
       autoRenew,
       trialEndDate,
       billingCycle,
+      ...(billingCycle === "custom" ? { intervalMonths } : {}),
       startDate,
       nextBillingDate,
       status,

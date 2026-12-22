@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   BackupLockBusyError,
-  MAX_RESTORE_BODY_BYTES,
+  getJsonMaxBytes,
   readJsonBodyWithLimit,
   restoreValidatedJsonBackup,
   toPublicSnapshotInfo,
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const blocked = guardWriteRequest(request);
   if (blocked) return blocked;
 
-  const bodyRes = await readJsonBodyWithLimit(request, MAX_RESTORE_BODY_BYTES);
+  const bodyRes = await readJsonBodyWithLimit(request, getJsonMaxBytes());
   if (!bodyRes.ok) {
     return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
   }

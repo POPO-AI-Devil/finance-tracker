@@ -14,13 +14,13 @@ import {
 import type { JsonRestorePreview, PublicSnapshotInfo } from "@/lib/backup";
 import { ConfirmModal } from "./ConfirmModal";
 
-const MAX_CLIENT_JSON_BYTES = 10 * 1024 * 1024;
 
 export interface InitialBackupState {
   snapshots: PublicSnapshotInfo[];
   backupsDir: string;
   autoBackupEnabled: boolean;
   keepCount: number;
+  jsonMaxBytes: number;
 }
 
 function formatBytes(bytes: number): string {
@@ -66,6 +66,7 @@ export function BackupRestoreSection({
   const [selectedFilename, setSelectedFilename] = useState<string>("");
   const [pendingBackup, setPendingBackup] = useState<unknown>(null);
   const [restorePreview, setRestorePreview] = useState<JsonRestorePreview | null>(null);
+  const [snapshotTarget, setSnapshotTarget] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
@@ -118,6 +119,7 @@ export function BackupRestoreSection({
   }
 
   function clearPendingRestore() {
+    setSnapshotTarget(null);
     setSelectedFilename("");
     setPendingBackup(null);
     setRestorePreview(null);
@@ -133,8 +135,8 @@ export function BackupRestoreSection({
     setNotice(null);
     clearPendingRestore();
 
-    if (file.size > MAX_CLIENT_JSON_BYTES) {
-      setError("JSON 文件过大，最大支持 10 MB");
+    if (file.size > initialState.jsonMaxBytes) {
+      setError(`JSON 文件超过 ${formatBytes(initialState.jsonMaxBytes)}，请改用 SQLite 快照恢复`);
       return;
     }
 
@@ -168,18 +170,37 @@ export function BackupRestoreSection({
     }
   }
 
+  async function handleExport() {
+    setError(null);
+    try {
+      const response = await fetch("/api/export/json", { cache: "no-store" });
+      if (!response.ok) throw new Error("JSON 导出失败，请使用 SQLite 快照");
+      if (response.headers.get("X-Backup-Exceeds-Limit") === "true") {
+        setError("导出的 JSON 超出当前恢复上限，请使用「立即备份」保存可恢复的 SQLite 快照。");
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "finance-backup.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      setError("JSON 导出失败，请使用 SQLite 快照");
+    }
+  }
+
   async function handleConfirmRestore() {
-    if (!pendingBackup || !restorePreview) return;
+    if (!snapshotTarget && (!pendingBackup || !restorePreview)) return;
     setRestoring(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/backups/restore", {
+      const endpoint = snapshotTarget ? `/api/backups/${encodeURIComponent(snapshotTarget)}/restore` : "/api/backups/restore";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           confirm: true,
-          backup: pendingBackup,
+          backup: snapshotTarget ? undefined : pendingBackup,
         }),
       });
       const payload = (await res.json()) as {
@@ -216,7 +237,7 @@ export function BackupRestoreSection({
             <h2 className="text-base font-semibold text-slate-900">备份与恢复</h2>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            使用 SQLite 在线备份 API 生成一致快照，并支持全量 JSON 导出与事务级安全恢复。
+            完整备份请优先使用 SQLite 快照，可在下方恢复。JSON 恢复上限为 {formatBytes(initialState.jsonMaxBytes)}。
           </p>
         </div>
 
@@ -231,14 +252,12 @@ export function BackupRestoreSection({
             <span>{creating ? "备份中..." : "立即备份"}</span>
           </button>
 
-          <a
-            href="/api/export/json"
-            download
+          <button type="button" onClick={handleExport}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100"
           >
             <FileJson className="w-4 h-4 text-indigo-600" />
             <span>导出 JSON 全量数据</span>
-          </a>
+          </button>
 
           <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 cursor-pointer">
             <Upload className="w-4 h-4 text-amber-600" />
@@ -415,6 +434,11 @@ export function BackupRestoreSection({
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <button type="button" disabled={!snap.verified || restoring || previewing}
+                        className="text-xs font-medium text-rose-700 px-2 py-1 disabled:opacity-40"
+                        onClick={() => { clearPendingRestore(); setSnapshotTarget(snap.filename); setConfirmOpen(true); }}>
+                        恢复
+                      </button>
                       <a
                         href={`/api/backups/${encodeURIComponent(snap.filename)}`}
                         download
@@ -434,15 +458,17 @@ export function BackupRestoreSection({
 
       <ConfirmModal
         open={confirmOpen}
-        title="确认从 JSON 恢复数据"
+        title={snapshotTarget ? "确认从 SQLite 快照恢复" : "确认从 JSON 恢复数据"}
         description={
-          restorePreview
+          snapshotTarget
+            ? `确定要用快照「${snapshotTarget}」替换当前整个数据库吗？系统将先保存当前数据库快照，恢复校验失败时自动回滚。`
+            : restorePreview
             ? `确定要用「${selectedFilename}」中的 ${restorePreview.willImport.categories} 个分类、${restorePreview.willImport.purchases} 笔购物记录和 ${restorePreview.willImport.subscriptions} 项订阅替换当前全部数据吗？系统将在替换前自动生成一份 SQLite 快照。`
             : ""
         }
         confirmLabel="确认替换并恢复"
         loading={restoring}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => { setSnapshotTarget(null); setConfirmOpen(false); }}
         onConfirm={handleConfirmRestore}
       />
     </section>

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, sql } from "drizzle-orm";
-import { getDb, getDbFilePath, getSqlite } from "@/db";
+import { getDb, getDbFilePath, getSqlite, runMigrations } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions, charges, type Charge } from "@/db/schema";
 import { missingChargeDates, getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
@@ -20,7 +20,11 @@ export const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const AUTO_BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 export const JSON_BACKUP_SCHEMA_VERSION = 2;
 export const JSON_BACKUP_APP_ID = "finance-tracker";
-export const MAX_RESTORE_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
+export function getJsonMaxBytes(raw = process.env.BACKUP_JSON_MAX_MB) {
+  const mb = Number(raw);
+  return (mb > 0 && Number.isSafeInteger(mb * 1024 * 1024) ? mb : 50) * 1024 * 1024;
+}
+export const MAX_RESTORE_BODY_BYTES = getJsonMaxBytes();
 export const MAX_SMALL_BODY_BYTES = 16 * 1024; // 16 KB
 export const MAIN_BACKUP_TABLES = ["categories", "purchases", "subscriptions"] as const;
 export const SNAPSHOT_FILENAME_PREFIX = "finance-backup-";
@@ -630,6 +634,48 @@ async function createSnapshotInternal(options?: {
     }
     throw err;
   }
+}
+
+// SQLite's backup API copies into the live database transactionally, preserving
+// open connections, file permissions and journal handling.
+async function copyIntoLiveDatabase(sourcePath: string) {
+  const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
+  try {
+    await source.backup(getDbFilePath(), { progress: ({ remainingPages }) => remainingPages });
+  } finally {
+    source.close();
+  }
+}
+
+export async function restoreSnapshot(filename: string, confirm: boolean) {
+  if (confirm !== true) throw new Error("恢复快照需要明确确认");
+  return withBackupLock(async () => {
+    const source = resolveSafeSnapshotPath(filename);
+    if (!source || !verifySnapshotFile(source).ok) throw new Error("快照不存在或完整性校验失败");
+    // Never prune the selected source or the rollback copy during restoration.
+    const { snapshot } = await createSnapshotInternal({ prune: false });
+    const sqlite = getSqlite();
+    try {
+      await copyIntoLiveDatabase(source);
+      runMigrations(getDb());
+      if (sqlite.pragma("integrity_check", { simple: true }) !== "ok" ||
+          (sqlite.pragma("foreign_key_check") as unknown[]).length !== 0) throw new Error("恢复后完整性校验失败");
+      // Check the application schema even if the snapshot claims to be up to date.
+      getDb().select().from(subscriptions).limit(1).all();
+      getDb().select().from(charges).limit(1).all();
+      getDb().select().from(purchases).limit(1).all();
+      getDb().select().from(categories).limit(1).all();
+      return { preRestoreSnapshot: snapshot, imported: readTableRowCounts(sqlite) };
+    } catch (error) {
+      try {
+        await copyIntoLiveDatabase(snapshot.path);
+        if (!verifySnapshotFile(getDbFilePath(), snapshot.counts ?? undefined).ok) throw new Error();
+      } catch {
+        throw new Error(`自动回滚失败，请使用恢复前快照 ${snapshot.filename}`);
+      }
+      throw new Error("快照恢复失败，已回滚至原数据库", { cause: error });
+    }
+  });
 }
 
 export async function createSnapshot(options?: {

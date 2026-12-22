@@ -3,6 +3,7 @@ import {
   BackupLockBusyError,
   createSnapshot,
   getBackupKeepCount,
+  getJsonMaxBytes,
   getDisplayBackupsDir,
   isAutoBackupEnabled,
   listSnapshots,
@@ -21,6 +22,7 @@ export async function GET() {
     backupsDir: getDisplayBackupsDir(),
     autoBackupEnabled: isAutoBackupEnabled(),
     keepCount: getBackupKeepCount(),
+    jsonMaxBytes: getJsonMaxBytes(),
   });
 }
 

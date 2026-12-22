@@ -7,10 +7,12 @@ import { CATEGORY_COLOR_SWATCHES } from "@/db/presets";
 import type { BudgetRow } from "@/db/schema";
 import type { NotifyChannel } from "@/lib/notify/types";
 import type { CategoryWithUsage } from "@/lib/queries";
+import { DEFAULT_CSV_IMPORT_MAX_MB } from "@/lib/request-guard";
 import { BackupRestoreSection, type InitialBackupState } from "./BackupRestoreSection";
 import { BudgetSettingsSection } from "./BudgetSettingsSection";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
+import { CsvImportSection } from "./CsvImportSection";
 import { NotifySettingsSection, type InitialNotifyState } from "./NotifySettingsSection";
 
 export function SettingsClient({
@@ -19,12 +21,14 @@ export function SettingsClient({
   dbPath,
   initialBackupState,
   initialNotifyState,
+  csvImportMaxBytes = DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024,
 }: {
   initialCategories: CategoryWithUsage[];
   initialBudgets: BudgetRow[];
   dbPath: string;
   initialBackupState: InitialBackupState;
   initialNotifyState: InitialNotifyState;
+  csvImportMaxBytes?: number;
 }) {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoryWithUsage[]>(initialCategories);
@@ -298,6 +302,14 @@ export function SettingsClient({
           </div>
         </section>
       </div>
+
+      <CsvImportSection
+        maxImportBytes={csvImportMaxBytes}
+        onDataImported={async () => {
+          await refreshCategories();
+          router.refresh();
+        }}
+      />
 
       <NotifySettingsSection
         initialState={initialNotifyState}

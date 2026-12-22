@@ -13,8 +13,9 @@ import { POST as restoreBackupApi } from "@/app/api/backups/restore/route";
 import { GET as exportJsonApi } from "@/app/api/export/json/route";
 import { NotifySettingsSection } from "@/components/NotifySettingsSection";
 import { getDb, getSqlite } from "@/db";
-import { categories, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
+import { budgets, categories, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
+import { budgetKeyFor } from "./budgets";
 import { getPublicNotifySettings, updateNotifySettings } from "./notify/settings";
 import {
   AUTO_BACKUP_INTERVAL_MS,
@@ -1219,4 +1220,161 @@ it("exports non-sensitive settings in JSON v2, excludes credentials and notifica
   expect(html).toContain("ntfy（Token，如有）");
   expect(html).toContain("Telegram Bot（Bot Token）");
   expect(html).toContain("邮件（SMTP 密码）");
+});
+
+it("exports and restores budgets in JSON v2 round-trip, handles legacy v2 without budgets, and rejects invalid budget records", async () => {
+  const db = getDb();
+  const allCats = db.select().from(categories).all();
+  const foodCat = allCats.find((c) => c.name === "餐饮")!;
+  const aiCat = allCats.find((c) => c.name === "AI 服务")!;
+  const now = "2026-12-22T09:00:00.000Z";
+
+  db.insert(budgets)
+    .values([
+      {
+        budgetKey: budgetKeyFor(null, null),
+        categoryId: null,
+        month: null,
+        amountCents: 500000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        budgetKey: budgetKeyFor(null, "2026-12"),
+        categoryId: null,
+        month: "2026-12",
+        amountCents: 750000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        budgetKey: budgetKeyFor(foodCat.id, null),
+        categoryId: foodCat.id,
+        month: null,
+        amountCents: 150000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        budgetKey: budgetKeyFor(aiCat.id, "2026-12"),
+        categoryId: aiCat.id,
+        month: "2026-12",
+        amountCents: 60000,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+    .run();
+
+  const exportRes = await exportJsonApi();
+  expect(exportRes.status).toBe(200);
+  const exportedJson = await exportRes.json();
+  expect(exportedJson.schemaVersion).toBe(2);
+  expect(exportedJson.data.budgets).toHaveLength(4);
+  expect(exportedJson.data.budgets).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        budgetKey: "total:default",
+        categoryId: null,
+        categoryName: "",
+        month: null,
+        amountCents: 500000,
+      }),
+      expect.objectContaining({
+        budgetKey: `category:${foodCat.id}:default`,
+        categoryId: foodCat.id,
+        categoryName: "餐饮",
+        month: null,
+        amountCents: 150000,
+      }),
+    ]),
+  );
+
+  // Overwrite live budgets with different row before restoring
+  db.delete(budgets).run();
+  db.insert(budgets)
+    .values({
+      budgetKey: "total:2025-01",
+      categoryId: null,
+      month: "2025-01",
+      amountCents: 10000,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .run();
+
+  const previewRes = await previewRestoreApi(
+    new Request("http://localhost/api/backups/restore/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ backup: exportedJson }),
+    }),
+  );
+  expect(previewRes.status).toBe(200);
+  expect(await previewRes.json()).toMatchObject({
+    valid: true,
+    willImport: { budgets: 4 },
+    currentCounts: { budgets: 1 },
+  });
+
+  const restoreRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: exportedJson }),
+    }),
+  );
+  expect(restoreRes.status).toBe(200);
+  expect(await restoreRes.json()).toMatchObject({
+    ok: true,
+    importedBudgetsCount: 4,
+  });
+  expect(exportJsonBackup().data.budgets).toEqual(exportedJson.data.budgets);
+
+  // Legacy v2 backup without `budgets` key restores cleanly and clears existing budgets
+  const legacyV2WithoutBudgets = structuredClone(exportedJson);
+  delete legacyV2WithoutBudgets.data.budgets;
+
+  const legacyPreviewRes = await previewRestoreApi(
+    new Request("http://localhost/api/backups/restore/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ backup: legacyV2WithoutBudgets }),
+    }),
+  );
+  expect(legacyPreviewRes.status).toBe(200);
+  expect(await legacyPreviewRes.json()).toMatchObject({
+    valid: true,
+    willImport: { budgets: 0 },
+    currentCounts: { budgets: 4 },
+  });
+
+  const legacyRestoreRes = await restoreBackupApi(
+    new Request("http://localhost/api/backups/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, backup: legacyV2WithoutBudgets }),
+    }),
+  );
+  expect(legacyRestoreRes.status).toBe(200);
+  expect(await legacyRestoreRes.json()).toMatchObject({
+    ok: true,
+    importedBudgetsCount: 0,
+  });
+  expect(db.select().from(budgets).all()).toEqual([]);
+
+  // Invalid budgets payloads must be rejected
+  const badArray = structuredClone(exportedJson);
+  badArray.data.budgets = "not-an-array";
+  expect(validateJsonBackup(badArray).ok).toBe(false);
+
+  const badCategory = structuredClone(exportedJson);
+  badCategory.data.budgets = [
+    { categoryId: 99999, month: null, amountCents: 1000 },
+  ];
+  expect(validateJsonBackup(badCategory).ok).toBe(false);
+
+  const dupBudget = structuredClone(exportedJson);
+  dupBudget.data.budgets.push({ ...dupBudget.data.budgets[0], id: 999 });
+  expect(validateJsonBackup(dupBudget).ok).toBe(false);
 });

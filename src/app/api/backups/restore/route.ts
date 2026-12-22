@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       imported: result.imported,
       replaced: result.replaced,
       importedSettingsCount: result.importedSettingsCount,
+      importedBudgetsCount: result.importedBudgetsCount,
       notifyCredentialChannels: result.notifyCredentialChannels,
     });
   } catch (err) {

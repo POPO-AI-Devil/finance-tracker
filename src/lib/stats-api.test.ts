@@ -1,6 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import crypto from "node:crypto";
+import fs, { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAnnual } from "@/app/api/annual/route";
 import { GET as getBudgets, PUT as putBudgets } from "@/app/api/budgets/route";
@@ -8,8 +12,9 @@ import { DELETE as deleteBudget } from "@/app/api/budgets/[id]/route";
 import { DELETE as deleteCategory } from "@/app/api/categories/[id]/route";
 import { POST as createCategoryRoute } from "@/app/api/categories/route";
 import { GET as getDashboard } from "@/app/api/dashboard/route";
-import { getDb } from "@/db";
-import { categories, charges, purchases, subscriptions } from "@/db/schema";
+import { ensurePresetCategories, getDb, runMigrations } from "@/db";
+import * as schema from "@/db/schema";
+import { budgets, categories, charges, purchases, subscriptions } from "@/db/schema";
 
 let tempDir: string;
 
@@ -332,5 +337,101 @@ describe("SQL-backed dashboard range and annual summary API", () => {
     expect(annualJson.summary.monthlyTrend).toHaveLength(12);
     expect(annualJson.availableYears).toContain(2026);
     expect(annualJson.availableYears).toContain(2025);
+  });
+});
+
+describe("Drizzle migration 0005 upgrade and fresh database initialization", () => {
+  it("initializes a fresh empty database with all tables and composite indexes", () => {
+    const db = getDb();
+    expect(db.select().from(categories).all()).toHaveLength(10);
+    expect(db.select().from(budgets).all()).toEqual([]);
+
+    const sqlite = globalThis.__financeSqlite!;
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
+      .all() as Array<{ name: string }>;
+    const indexNames = new Set(indexes.map((i) => i.name));
+    expect(indexNames.has("budgets_budget_key_unique")).toBe(true);
+    expect(indexNames.has("idx_budgets_month")).toBe(true);
+    expect(indexNames.has("idx_budgets_category")).toBe(true);
+    expect(indexNames.has("idx_charges_date_status")).toBe(true);
+    expect(indexNames.has("idx_purchases_date_category")).toBe(true);
+    expect(indexNames.has("idx_purchases_date_amount")).toBe(true);
+  });
+
+  it("upgrades a main-branch (0004) database cleanly to 0005 without losing existing data", () => {
+    const legacyDbPath = join(tempDir, "main-0004.db");
+    const rawSqlite = new Database(legacyDbPath);
+    rawSqlite.pragma("foreign_keys = ON");
+
+    // Simulate a database migrated only through 0004 (main branch) with existing records
+    const migrationTags = [
+      "0000_handy_stellaris.sql",
+      "0001_payment_details.sql",
+      "0002_subscription_charges.sql",
+      "0003_billing_anchor.sql",
+      "0004_notify_settings_and_log.sql",
+    ];
+    for (const file of migrationTags) {
+      const sqlText = fs.readFileSync(join(process.cwd(), "drizzle", file), "utf8");
+      for (const stmt of sqlText.split("--> statement-breakpoint")) {
+        const trimmed = stmt.trim();
+        if (trimmed) rawSqlite.exec(trimmed);
+      }
+    }
+    rawSqlite.exec(`
+      CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (
+        id SERIAL PRIMARY KEY,
+        hash text NOT NULL,
+        created_at numeric
+      );
+    `);
+    const journal = JSON.parse(
+      fs.readFileSync(join(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
+    ) as { entries: Array<{ idx: number; when: number; tag: string }> };
+    for (const entry of journal.entries.filter((e) => e.idx <= 4)) {
+      const content = fs.readFileSync(join(process.cwd(), "drizzle", `${entry.tag}.sql`), "utf8");
+      const hash = crypto.createHash("sha256").update(content).digest("hex");
+      rawSqlite
+        .prepare('INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES (?, ?)')
+        .run(hash, entry.when);
+    }
+
+    const legacyDrizzle = drizzle(rawSqlite, { schema });
+    ensurePresetCategories(legacyDrizzle);
+    const [cat] = legacyDrizzle.select().from(categories).all();
+    const now = "2026-12-20T00:00:00.000Z";
+    legacyDrizzle
+      .insert(purchases)
+      .values({
+        name: "旧版咖啡",
+        provider: "瑞幸",
+        paymentMethod: "微信",
+        currency: "CNY",
+        originalAmountCents: 2800,
+        amountCents: 2800,
+        categoryId: cat.id,
+        purchaseDate: "2026-12-20",
+        channel: "线下",
+        note: "",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    rawSqlite.close();
+
+    // Point runtime to the 0004 DB and run app migrations -> 0005 applies cleanly
+    vi.stubEnv("FINANCE_DB_PATH", legacyDbPath);
+    resetDbSingleton();
+
+    const upgradedDb = getDb();
+    expect(upgradedDb.select().from(purchases).all()).toHaveLength(1);
+    expect(upgradedDb.select().from(purchases).all()[0].name).toBe("旧版咖啡");
+    expect(upgradedDb.select().from(budgets).all()).toEqual([]);
+
+    // Re-running migrations is idempotent and keeps data intact
+    runMigrations(upgradedDb);
+    migrate(upgradedDb, { migrationsFolder: join(process.cwd(), "drizzle") });
+    expect(upgradedDb.select().from(purchases).all()).toHaveLength(1);
   });
 });

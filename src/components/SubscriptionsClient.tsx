@@ -1,91 +1,110 @@
 "use client";
 
-import { ChargeHistory } from "./ChargeHistory";
-import { Fragment, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   CalendarClock,
   Download,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Trash2,
-  X,
 } from "lucide-react";
 import {
-  buildSubscriptionsExportUrl,
   calculateNextBillingDate,
   cycleLabel,
-  subscriptionStatusLabel,
   formatCentsForInput,
-  formatOriginalAmount,
   formatCentsToYuan,
-  getSubscriptionEmptyState,
+  formatOriginalAmount,
   getTodayDateString,
   isValidDateString,
-  matchesSubscriptionFilter,
   parseYuanToCents,
+  subscriptionStatusLabel,
   type BillingCycle,
   type SubscriptionStatus,
-  type SubscriptionStatusFilter,
 } from "@/lib/finance";
-import type { CategoryWithUsage, SubscriptionItem } from "@/lib/queries";
+import type {
+  CategoryWithUsage,
+  SubscriptionItem,
+  SubscriptionStatusCounts,
+} from "@/lib/queries";
+import {
+  buildExtendedSubscriptionsExportUrl,
+  buildSubscriptionsApiQuery,
+  buildSubscriptionsQueryString,
+  EMPTY_SUBSCRIPTION_FILTERS,
+  parseSubscriptionsUrlFilters,
+  type SubscriptionFilterState,
+} from "@/lib/subscription-filters";
+import { BatchActionModal } from "./BatchActionModal";
+import { BatchToolbar } from "./BatchToolbar";
 import { CategoryBadge } from "./CategoryBadge";
-import { PaymentFields, ProviderFilter, emptyPayment, type PaymentForm } from "./PaymentFields";
+import { ChargeHistory } from "./ChargeHistory";
 import { ConfirmModal } from "./ConfirmModal";
+import { OPEN_NEW_SUBSCRIPTION_EVENT } from "./KeyboardShortcuts";
+import { emptyPayment } from "./PaymentFields";
+import { SubscriptionFiltersBar } from "./SubscriptionFiltersBar";
+import {
+  SubscriptionFormModal,
+  type SubscriptionFormState,
+} from "./SubscriptionFormModal";
+import { useBatchActions } from "./useBatchActions";
 
-interface SubscriptionFormState extends PaymentForm {
-  name: string;
-  autoRenew: boolean;
-  trialEndDate: string;
-  amountYuan: string;
-  billingCycle: BillingCycle;
-  intervalMonths: number;
-  startDate: string;
-  nextBillingDate: string;
-  status: SubscriptionStatus;
-  categoryId: number;
-  note: string;
+interface SubscriptionsApiResponse {
+  subscriptions: SubscriptionItem[];
+  activeMonthlyTotalCents: number;
+  activeCount: number;
+  dueSoonCount: number;
+  expiredCount: number;
+  cancelledCount: number;
+  counts: SubscriptionStatusCounts;
+  error?: string;
 }
-
-type StatusFilter = SubscriptionStatusFilter;
 
 export function SubscriptionsClient({
   initialSubscriptions,
   initialActiveMonthlyTotalCents,
   initialActiveCount,
   initialDueSoonCount,
+  initialExpiredCount,
+  initialCancelledCount,
+  initialCounts,
   initialProviders,
   categories,
+  initialFilters,
   initialOpenNew = false,
 }: {
   initialSubscriptions: SubscriptionItem[];
   initialActiveMonthlyTotalCents: number;
   initialActiveCount: number;
   initialDueSoonCount: number;
+  initialExpiredCount: number;
+  initialCancelledCount: number;
+  initialCounts: SubscriptionStatusCounts;
   initialProviders: string[];
   categories: CategoryWithUsage[];
+  initialFilters: SubscriptionFilterState;
   initialOpenNew?: boolean;
 }) {
-  const router = useRouter();
+  const searchParams = useSearchParams();
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [provider, setProvider] = useState("");
-  const [records, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
-  const providers = Array.from(new Set([...initialProviders, ...records.map(item => item.provider), provider].filter(Boolean)));
-  const items = records.filter(item => !provider || item.provider === provider);
-  const [allActiveMonthlyTotalCents, setActiveMonthlyTotalCents] = useState<number>(
+  const [items, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
+  const [extraProviders, setExtraProviders] = useState<string[]>([]);
+  const [filters, setFilters] = useState<SubscriptionFilterState>(initialFilters);
+  const [activeMonthlyTotalCents, setActiveMonthlyTotalCents] = useState(
     initialActiveMonthlyTotalCents,
   );
-  const [allActiveCount, setActiveCount] = useState<number>(initialActiveCount);
-  const [allDueSoonCount, setDueSoonCount] = useState<number>(initialDueSoonCount);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [activeCount, setActiveCount] = useState(initialActiveCount);
+  const [dueSoonCount, setDueSoonCount] = useState(initialDueSoonCount);
+  const [expiredCount, setExpiredCount] = useState(initialExpiredCount);
+  const [cancelledCount, setCancelledCount] = useState(initialCancelledCount);
+  const [counts, setCounts] = useState<SubscriptionStatusCounts>(initialCounts);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const defaultCategoryId = categories[0]?.id ?? 1;
-
-  const createEmptyForm = (): SubscriptionFormState => {
+  const createEmptyForm = useCallback((): SubscriptionFormState => {
     const today = getTodayDateString();
     return {
       name: "",
@@ -101,61 +120,203 @@ export function SubscriptionsClient({
       categoryId: defaultCategoryId,
       note: "",
     };
-  };
+  }, [defaultCategoryId]);
 
   const [modalOpen, setModalOpen] = useState<boolean>(initialOpenNew);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dateEdited, setDateEdited] = useState(false);
-  const [manualNextDate, setManualNextDate] = useState<boolean>(false);
+  const [manualNextDate, setManualNextDate] = useState(false);
   const [form, setForm] = useState<SubscriptionFormState>(createEmptyForm);
   const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
-
+  const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SubscriptionItem | null>(null);
-  const [deleting, setDeleting] = useState<boolean>(false);
+  const [deleting, setDeleting] = useState(false);
 
-  async function refreshSubscriptions() {
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const formErrorRef = useRef<HTMLDivElement>(null);
+  const selectAllCheckboxRef = useRef<HTMLInputElement>(null);
+  const fetchSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedQsRef = useRef(buildSubscriptionsQueryString(initialFilters));
+
+  function syncUrl(nextFilters: SubscriptionFilterState, mode: "push" | "replace") {
+    const qs = buildSubscriptionsQueryString(nextFilters);
+    lastSyncedQsRef.current = qs;
+    const nextUrl = `/subscriptions${qs ? `?${qs}` : ""}`;
+    if (mode === "push") {
+      window.history.pushState(null, "", nextUrl);
+    } else {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }
+
+  async function fetchSubscriptions(
+    nextFilters: SubscriptionFilterState,
+    options: { syncUrl?: boolean } = {},
+  ) {
+    const shouldSync = options.syncUrl ?? false;
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    const seq = ++fetchSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (shouldSync) {
+      const nextQs = buildSubscriptionsQueryString(nextFilters);
+      if (nextQs !== lastSyncedQsRef.current) {
+        syncUrl(nextFilters, "push");
+      }
+    }
+
     setError(null);
     try {
-      const res = await fetch("/api/subscriptions", { cache: "no-store" });
+      const res = await fetch(buildSubscriptionsApiQuery(nextFilters), {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const data = (await res.json()) as SubscriptionsApiResponse;
       if (!res.ok) {
-        throw new Error("加载订阅列表失败");
+        throw new Error(data.error ?? "加载订阅列表失败");
       }
-      const data = (await res.json()) as {
-        subscriptions: SubscriptionItem[];
-        activeMonthlyTotalCents: number;
-        activeCount: number;
-        dueSoonCount: number;
-      };
+      if (seq !== fetchSeqRef.current || controller.signal.aborted) return;
+
       setItems(data.subscriptions);
       setActiveMonthlyTotalCents(data.activeMonthlyTotalCents);
       setActiveCount(data.activeCount);
       setDueSoonCount(data.dueSoonCount);
+      setExpiredCount(data.expiredCount);
+      setCancelledCount(data.cancelledCount);
+      setCounts(data.counts);
     } catch (err) {
+      if (
+        seq !== fetchSeqRef.current ||
+        controller.signal.aborted ||
+        ((err instanceof DOMException || err instanceof Error) && err.name === "AbortError")
+      ) {
+        return;
+      }
       setError(err instanceof Error ? err.message : "加载订阅列表失败");
     }
   }
 
-  function closeModal() {
-    setModalOpen(false);
-    if (initialOpenNew) {
-      router.replace("/subscriptions", { scroll: false });
-    }
-  }
+  const batch = useBatchActions({
+    endpointBase: "/api/subscriptions/batch",
+    defaultCategoryId,
+    onSuccess: async (message) => {
+      setNotice(message);
+      await fetchSubscriptions(filters, { syncUrl: false });
+    },
+  });
 
-  function openAddModal() {
+  const openAddModal = useCallback(() => {
     setEditingId(null);
     setDateEdited(false);
     setManualNextDate(false);
     setForm(createEmptyForm());
     setFormError(null);
     setModalOpen(true);
+  }, [createEmptyForm]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("new")) {
+      params.delete("new");
+      const cleaned = parseSubscriptionsUrlFilters(params);
+      const qs = buildSubscriptionsQueryString(cleaned);
+      lastSyncedQsRef.current = qs;
+      window.history.replaceState(null, "", `/subscriptions${qs ? `?${qs}` : ""}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleOpenNew = () => openAddModal();
+    window.addEventListener(OPEN_NEW_SUBSCRIPTION_EVENT, handleOpenNew);
+    return () => {
+      window.removeEventListener(OPEN_NEW_SUBSCRIPTION_EVENT, handleOpenNew);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+    };
+  }, [openAddModal]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("new") === "1") openAddModal();
+      const next = parseSubscriptionsUrlFilters(params);
+      const incomingQs = buildSubscriptionsQueryString(next);
+      if (incomingQs === lastSyncedQsRef.current) return;
+      lastSyncedQsRef.current = incomingQs;
+      setFilters(next);
+      batch.clearSelection();
+      void fetchSubscriptions(next, { syncUrl: false });
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAddModal]);
+
+  useEffect(() => {
+    const incoming = parseSubscriptionsUrlFilters(searchParams);
+    const incomingQs = buildSubscriptionsQueryString(incoming);
+    if (incomingQs === lastSyncedQsRef.current) return;
+    const timer = setTimeout(() => {
+      if (searchParams.get("new") === "1") openAddModal();
+      lastSyncedQsRef.current = incomingQs;
+      setFilters(incoming);
+      batch.clearSelection();
+      void fetchSubscriptions(incoming, { syncUrl: false });
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, openAddModal]);
+
+  const visibleIds = items.map((item) => item.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => batch.selectedIds.includes(id));
+  const someVisibleSelected = visibleIds.some((id) => batch.selectedIds.includes(id));
+
+  useEffect(() => {
+    if (selectAllCheckboxRef.current) {
+      selectAllCheckboxRef.current.indeterminate =
+        someVisibleSelected && !allVisibleSelected;
+    }
+  }, [someVisibleSelected, allVisibleSelected]);
+
+  function updateFiltersImmediate(patch: Partial<SubscriptionFilterState>) {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    setNotice(null);
+    batch.clearSelection();
+    void fetchSubscriptions(next, { syncUrl: true });
+  }
+
+  function updateSearchDebounced(search: string) {
+    const next = { ...filters, search };
+    setFilters(next);
+    setNotice(null);
+    batch.clearSelection();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    abortRef.current?.abort();
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      void fetchSubscriptions(next, { syncUrl: true });
+    }, 180);
   }
 
   function openEditModal(item: SubscriptionItem) {
     setEditingId(item.id);
     setDateEdited(false);
-    const autoDate = calculateNextBillingDate(item.startDate, item.billingCycle, undefined, item.intervalMonths);
+    const autoDate = calculateNextBillingDate(
+      item.startDate,
+      item.billingCycle,
+      undefined,
+      item.intervalMonths,
+    );
     setManualNextDate(item.nextBillingDate !== autoDate);
     setForm({
       name: item.name,
@@ -178,19 +339,22 @@ export function SubscriptionsClient({
     setModalOpen(true);
   }
 
-  function updateCycleOrStart(nextStartDate: string, nextCycle: BillingCycle, intervalMonths = form.intervalMonths) {
+  function updateCycleOrStart(
+    nextStartDate: string,
+    nextCycle: BillingCycle,
+    intervalMonths = form.intervalMonths,
+  ) {
     setForm((prev) => {
       let nextBillingDate = prev.nextBillingDate;
       if (!manualNextDate && isValidDateString(nextStartDate)) {
-        nextBillingDate = calculateNextBillingDate(nextStartDate, nextCycle, undefined, intervalMonths || 1);
+        nextBillingDate = calculateNextBillingDate(
+          nextStartDate,
+          nextCycle,
+          undefined,
+          intervalMonths || 1,
+        );
       }
-      return {
-        ...prev,
-        startDate: nextStartDate,
-        billingCycle: nextCycle,
-        intervalMonths,
-        nextBillingDate,
-      };
+      return { ...prev, startDate: nextStartDate, billingCycle: nextCycle, intervalMonths, nextBillingDate };
     });
   }
 
@@ -203,7 +367,12 @@ export function SubscriptionsClient({
     setDateEdited(true);
     setForm((prev) => ({
       ...prev,
-      nextBillingDate: calculateNextBillingDate(prev.startDate, prev.billingCycle, undefined, prev.intervalMonths || 1),
+      nextBillingDate: calculateNextBillingDate(
+        prev.startDate,
+        prev.billingCycle,
+        undefined,
+        prev.intervalMonths || 1,
+      ),
     }));
   }
 
@@ -214,6 +383,7 @@ export function SubscriptionsClient({
     const amountCents = parseYuanToCents(form.amountYuan);
     if (amountCents === null || amountCents <= 0) {
       setFormError("请输入大于 0 的有效金额（最多两位小数）");
+      requestAnimationFrame(() => formErrorRef.current?.scrollIntoView({ block: "nearest" }));
       return;
     }
 
@@ -245,15 +415,22 @@ export function SubscriptionsClient({
           note: form.note,
         }),
       });
-      const payload = (await res.json()) as { error?: string };
+      const payload = (await res.json()) as {
+        subscription?: SubscriptionItem;
+        error?: string;
+      };
       if (!res.ok) {
         throw new Error(payload.error ?? "保存订阅失败");
       }
-
-      await refreshSubscriptions();
-      closeModal();
+      if (payload.subscription?.provider) {
+        const savedProvider = payload.subscription.provider;
+        setExtraProviders((prev) => Array.from(new Set([...prev, savedProvider])));
+      }
+      await fetchSubscriptions(filters, { syncUrl: false });
+      setModalOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存订阅失败");
+      requestAnimationFrame(() => formErrorRef.current?.scrollIntoView({ block: "nearest" }));
     } finally {
       setSubmitting(false);
     }
@@ -272,7 +449,7 @@ export function SubscriptionsClient({
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "更新状态失败");
       }
-      await refreshSubscriptions();
+      await fetchSubscriptions(filters, { syncUrl: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新状态失败");
     }
@@ -282,15 +459,13 @@ export function SubscriptionsClient({
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/subscriptions/${deleteTarget.id}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/subscriptions/${deleteTarget.id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "删除失败");
       }
       setDeleteTarget(null);
-      await refreshSubscriptions();
+      await fetchSubscriptions(filters, { syncUrl: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
       setDeleteTarget(null);
@@ -299,30 +474,16 @@ export function SubscriptionsClient({
     }
   }
 
-  const filteredItems = items.filter((item) =>
-    matchesSubscriptionFilter(item, { status: statusFilter }),
+  const providers = Array.from(
+    new Set([...initialProviders, ...extraProviders, filters.provider].filter(Boolean)),
+  ).sort();
+  const hasFilters = Boolean(
+    filters.provider || filters.categoryId || filters.search.trim() || filters.status !== "all",
   );
-  const exportUrl = buildSubscriptionsExportUrl({
-    provider,
-    status: statusFilter,
-  });
-  const hasFilters = Boolean(provider || statusFilter !== "all");
-  const emptyState = getSubscriptionEmptyState(records.length, filteredItems.length);
-
-  function clearFilters() {
-    setProvider("");
-    setStatusFilter("all");
-  }
-
-  const active = items.filter(item => item.status === "active" && !item.expired);
-  const activeCount = provider ? active.length : allActiveCount;
-  const activeMonthlyTotalCents = provider ? active.reduce((sum, item) => sum + item.monthlyEquivalentCents, 0) : allActiveMonthlyTotalCents;
-  const dueSoonCount = provider ? items.filter(item => item.dueSoon).length : allDueSoonCount;
-  const cancelledCount = items.filter(item => item.status === "cancelled").length;
+  const exportUrl = buildExtendedSubscriptionsExportUrl(filters);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">订阅管理</h1>
@@ -338,7 +499,7 @@ export function SubscriptionsClient({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
           >
             <Download className="w-4 h-4 text-slate-500" />
-            <span>导出 CSV（{filteredItems.length} 条）</span>
+            <span>导出 CSV（{items.length} 条）</span>
           </a>
           <button
             type="button"
@@ -351,12 +512,9 @@ export function SubscriptionsClient({
         </div>
       </div>
 
-      {/* Top Summary Banner */}
       <div className="grid grid-cols-3 gap-5">
         <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-xl p-5 shadow-sm">
-          <div className="text-xs font-medium text-indigo-100">
-            在用订阅每月合计（折算）
-          </div>
+          <div className="text-xs font-medium text-indigo-100">在用订阅每月合计（折算）</div>
           <div className="mt-2 text-3xl font-bold tabular-nums">
             {formatCentsToYuan(activeMonthlyTotalCents)}
             <span className="text-sm font-normal text-indigo-200 ml-1.5">/ 月</span>
@@ -375,15 +533,13 @@ export function SubscriptionsClient({
             {activeCount} 项在用
           </div>
           <div className="mt-2 text-xs text-slate-500">
-            已取消 {cancelledCount} 项 · 全部共 {items.length} 项
+            已过期 {expiredCount} 项 · 已取消 {cancelledCount} 项 · 共 {counts.all} 项
           </div>
         </div>
 
         <div
           className={`rounded-xl p-5 border shadow-2xs ${
-            dueSoonCount > 0
-              ? "bg-amber-50 border-amber-200"
-              : "bg-white border-slate-200"
+            dueSoonCount > 0 ? "bg-amber-50 border-amber-200" : "bg-white border-slate-200"
           }`}
         >
           <div className="flex items-center justify-between text-xs font-medium">
@@ -391,9 +547,7 @@ export function SubscriptionsClient({
               7 天内订阅提醒
             </span>
             <AlertTriangle
-              className={`w-4 h-4 ${
-                dueSoonCount > 0 ? "text-amber-600" : "text-slate-400"
-              }`}
+              className={`w-4 h-4 ${dueSoonCount > 0 ? "text-amber-600" : "text-slate-400"}`}
             />
           </div>
           <div
@@ -403,11 +557,7 @@ export function SubscriptionsClient({
           >
             {dueSoonCount} 项
           </div>
-          <div
-            className={`mt-2 text-xs ${
-              dueSoonCount > 0 ? "text-amber-700" : "text-slate-500"
-            }`}
-          >
+          <div className={`mt-2 text-xs ${dueSoonCount > 0 ? "text-amber-700" : "text-slate-500"}`}>
             {dueSoonCount > 0
               ? "下方列表已标出扣费、试用结束和到期提醒"
               : "未来 7 天暂无订阅提醒"}
@@ -415,43 +565,62 @@ export function SubscriptionsClient({
         </div>
       </div>
 
-      {/* Filter Pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        <ProviderFilter values={providers} value={provider} onChange={setProvider} />
-        {(
-          [
-            { key: "all", label: `全部 (${items.length})` },
-            { key: "active", label: `在用 (${activeCount})` },
-            { key: "dueSoon", label: `7 天内订阅提醒 (${dueSoonCount})` },
-            { key: "cancelled", label: `已取消 (${cancelledCount})` },
-          ] as Array<{ key: StatusFilter; label: string }>
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
-              statusFilter === tab.key
-                ? "bg-indigo-600 text-white border-indigo-600"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SubscriptionFiltersBar
+        filters={filters}
+        categories={categories}
+        providers={providers}
+        counts={counts}
+        hasFilters={hasFilters}
+        searchInputRef={searchInputRef}
+        onImmediateChange={updateFiltersImmediate}
+        onDebouncedSearchChange={updateSearchDebounced}
+        onReset={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
+      />
 
+      {notice && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700"
+        >
+          {notice}
+        </div>
+      )}
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        >
           {error}
         </div>
       )}
 
-      {/* Table */}
+      <BatchToolbar
+        selectedCount={batch.selectedIds.length}
+        entityLabel="订阅"
+        categories={categories}
+        targetCategoryId={batch.targetCategoryId}
+        onTargetCategoryChange={batch.setTargetCategoryId}
+        onUpdateCategory={batch.openUpdateCategoryPreview}
+        onDelete={batch.openDeletePreview}
+        onClearSelection={batch.clearSelection}
+        disabled={batch.executing || batch.loadingPreview}
+      />
+
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50/90 border-b border-slate-200 text-xs font-semibold text-slate-500">
             <tr>
+              <th className="pl-4 pr-2 py-3.5 w-10">
+                <input
+                  ref={selectAllCheckboxRef}
+                  type="checkbox"
+                  aria-label="全选当前筛选订阅"
+                  checked={allVisibleSelected}
+                  onChange={() => batch.toggleAll(visibleIds)}
+                  disabled={items.length === 0}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+              </th>
               <th className="px-4 py-3.5 min-w-[160px]">订阅名称</th>
               <th className="px-4 py-3.5 w-24">分类</th>
               <th className="px-4 py-3.5 w-32">金额 / 周期</th>
@@ -462,10 +631,10 @@ export function SubscriptionsClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {emptyState !== "none" ? (
+            {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-5 py-14 text-center">
-                  {emptyState === "no_subscriptions" ? (
+                <td colSpan={8} className="px-5 py-14 text-center">
+                  {!hasFilters ? (
                     <div className="flex flex-col items-center gap-3">
                       <div className="space-y-1">
                         <p className="text-sm font-medium text-slate-700">还没有订阅记录</p>
@@ -473,26 +642,14 @@ export function SubscriptionsClient({
                           添加会员、云服务或周期扣费项目，自动汇总月均花费与 7 天提醒
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={openAddModal}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
-                        >
-                          <Plus className="w-4 h-4" />
-                          <span>新增订阅</span>
-                        </button>
-                        {hasFilters && (
-                          <button
-                            type="button"
-                            onClick={clearFilters}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>清除筛选</span>
-                          </button>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={openAddModal}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>新增订阅</span>
+                      </button>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-3">
@@ -501,12 +658,12 @@ export function SubscriptionsClient({
                           没有符合当前筛选条件的订阅记录
                         </p>
                         <p className="text-xs text-slate-400">
-                          尝试调整服务商或状态筛选条件，或清除筛选查看全部订阅
+                          尝试调整名称、分类、服务商或状态筛选条件，或清除筛选查看全部订阅
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={clearFilters}
+                        onClick={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -517,135 +674,159 @@ export function SubscriptionsClient({
                 </td>
               </tr>
             ) : (
-              filteredItems.map((item) => {
+              items.map((item) => {
                 const isCancelled = item.status === "cancelled";
+                const checked = batch.selectedIds.includes(item.id);
                 return (
                   <Fragment key={item.id}>
-                  <tr
-                    className={`transition-colors ${
-                      item.dueSoon
-                        ? "bg-amber-50/85 hover:bg-amber-100/60 border-l-4 border-l-amber-500"
-                        : isCancelled
-                          ? "bg-slate-50/40 text-slate-400 hover:bg-slate-50"
-                          : "hover:bg-slate-50/70"
-                    }`}
-                  >
-                    <td className="px-4 py-3.5">
-                      <div
-                        className={`font-medium ${
-                          isCancelled ? "text-slate-500 line-through" : "text-slate-900"
-                        }`}
-                      >
-                        {item.name}
-                        <div className="text-xs font-normal text-slate-500 mt-1 break-all">
-                          {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
-                        </div>
-                      </div>
-                      <button type="button" aria-expanded={expanded === item.id}
-                        className="text-xs text-indigo-600 mt-1 hover:underline"
-                        onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
-                        {expanded === item.id ? "收起扣款历史" : "查看扣款历史"}
-                      </button>
-                      {!item.autoRenew && <div className="text-xs text-amber-700">到期不续</div>}
-                      {item.note && (
-                        <div className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
-                          {item.note}
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
-                    </td>
-
-                    <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
-                      <div className="font-semibold text-slate-900">
-                        {formatCentsToYuan(item.amountCents)}
-                        <span className="text-xs font-normal text-slate-500 ml-1">
-                          · {cycleLabel(item.billingCycle, item.intervalMonths)}
-                        </span>
-                      </div>
-                      {item.currency !== "CNY" && <div className="text-xs text-slate-500">{item.currency} {formatOriginalAmount(item.originalAmountCents, item.currency)}</div>}
-                      {item.billingCycle !== "monthly" && (
-                        <div className="text-xs text-slate-400">
-                          折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
-                      {item.startDate}
-                    </td>
-
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="flex items-center gap-2 tabular-nums">
-                        <span
+                    <tr
+                      className={`transition-colors ${
+                        checked
+                          ? "bg-indigo-50/50 hover:bg-indigo-50/70"
+                          : item.dueSoon
+                            ? "bg-amber-50/85 hover:bg-amber-100/60 border-l-4 border-l-amber-500"
+                            : isCancelled
+                              ? "bg-slate-50/40 text-slate-400 hover:bg-slate-50"
+                              : "hover:bg-slate-50/70"
+                      }`}
+                    >
+                      <td className="pl-4 pr-2 py-3.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${item.name}`}
+                          checked={checked}
+                          onChange={() => batch.toggleOne(item.id)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div
                           className={`font-medium ${
-                            item.dueSoon ? "text-amber-950" : "text-slate-700"
+                            isCancelled ? "text-slate-500 line-through" : "text-slate-900"
                           }`}
                         >
-                          {item.reminderKind === "trial" ? `试用至 ${item.trialEndDate}` : item.nextBillingDate}
-                        </span>
-                        {item.dueSoon && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">
-                            {item.reminderKind === "trial" ? "试用即将结束" : item.reminderKind === "expiry" ? "到期不续" : item.daysUntilNextBilling === 0
-                              ? "今日扣费"
-                              : `${item.daysUntilNextBilling}天后扣费`}
-                          </span>
+                          {item.name}
+                          <div className="text-xs font-normal text-slate-500 mt-1 break-all">
+                            {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-expanded={expanded === item.id}
+                          className="text-xs text-indigo-600 mt-1 hover:underline"
+                          onClick={() => setExpanded(expanded === item.id ? null : item.id)}
+                        >
+                          {expanded === item.id ? "收起扣款历史" : "查看扣款历史"}
+                        </button>
+                        {!item.autoRenew && <div className="text-xs text-amber-700">到期不续</div>}
+                        {item.note && (
+                          <div className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
+                            {item.note}
+                          </div>
                         )}
-                        {!item.dueSoon &&
-                          item.status === "active" &&
-                          item.daysUntilNextBilling > 7 && (
-                            <span className="text-xs text-slate-400">
-                              {item.daysUntilNextBilling}天后
+                      </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <CategoryBadge name={item.categoryName} color={item.categoryColor} />
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
+                        <div className="font-semibold text-slate-900">
+                          {formatCentsToYuan(item.amountCents)}
+                          <span className="text-xs font-normal text-slate-500 ml-1">
+                            · {cycleLabel(item.billingCycle, item.intervalMonths)}
+                          </span>
+                        </div>
+                        {item.currency !== "CNY" && (
+                          <div className="text-xs text-slate-500">
+                            {item.currency}{" "}
+                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                          </div>
+                        )}
+                        {item.billingCycle !== "monthly" && (
+                          <div className="text-xs text-slate-400">
+                            折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
+                        {item.startDate}
+                      </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <div className="flex items-center gap-2 tabular-nums">
+                          <span
+                            className={`font-medium ${
+                              item.dueSoon ? "text-amber-950" : "text-slate-700"
+                            }`}
+                          >
+                            {item.reminderKind === "trial"
+                              ? `试用至 ${item.trialEndDate}`
+                              : item.nextBillingDate}
+                          </span>
+                          {item.dueSoon && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">
+                              {item.reminderKind === "trial"
+                                ? "试用即将结束"
+                                : item.reminderKind === "expiry"
+                                  ? "到期不续"
+                                  : item.daysUntilNextBilling === 0
+                                    ? "今日扣费"
+                                    : `${item.daysUntilNextBilling}天后扣费`}
                             </span>
                           )}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          item.status === "active" && !item.expired
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-slate-100 text-slate-500 border border-slate-200"
-                        }`}
-                      >
-                        {subscriptionStatusLabel(item)}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleStatus(item)}
-                          className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          {!item.dueSoon &&
+                            item.status === "active" &&
+                            item.daysUntilNextBilling > 7 && (
+                              <span className="text-xs text-slate-400">
+                                {item.daysUntilNextBilling}天后
+                              </span>
+                            )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                            item.status === "active" && !item.expired
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-slate-100 text-slate-500 border border-slate-200"
+                          }`}
                         >
-                          {item.status === "active" ? "取消" : "恢复"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          aria-label={`编辑 ${item.name}`}
-                          className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(item)}
-                          aria-label={`删除 ${item.name}`}
-                          className="p-1.5 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded === item.id && <tr><td colSpan={7} className="bg-slate-50 px-5 py-3 text-xs text-slate-700">
-                    <ChargeHistory id={item.id} />
-                  </td></tr>}
+                          {subscriptionStatusLabel(item)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void toggleStatus(item)}
+                            className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          >
+                            {item.status === "active" ? "取消" : "恢复"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            aria-label={`编辑 ${item.name}`}
+                            className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            aria-label={`删除 ${item.name}`}
+                            className="p-1.5 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {expanded === item.id && (
+                      <tr>
+                        <td colSpan={8} className="bg-slate-50 px-5 py-3 text-xs text-slate-700">
+                          <ChargeHistory id={item.id} />
+                        </td>
+                      </tr>
+                    )}
                   </Fragment>
                 );
               })
@@ -654,232 +835,38 @@ export function SubscriptionsClient({
         </table>
       </div>
 
-      {/* Add / Edit Modal */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="sub-modal-title"
-        >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[94dvh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 id="sub-modal-title" className="text-lg font-semibold text-slate-900">
-                {editingId === null ? "新增订阅" : "编辑订阅"}
-              </h2>
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="关闭弹窗"
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <SubscriptionFormModal
+        open={modalOpen}
+        editingId={editingId}
+        form={form}
+        setForm={setForm}
+        categories={categories}
+        providers={providers}
+        formError={formError}
+        submitting={submitting}
+        nameInputRef={nameInputRef}
+        errorRef={formErrorRef}
+        onCycleOrStartChange={updateCycleOrStart}
+        onRecalcNextBillingDate={recalcNextBillingDate}
+        onManualNextDateChange={(value) => {
+          setDateEdited(true);
+          setManualNextDate(true);
+          setForm((f) => ({ ...f, nextBillingDate: value }));
+        }}
+        onClose={() => !submitting && setModalOpen(false)}
+        onSubmit={handleSubmit}
+      />
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              {formError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                  {formError}
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="sub-name" className="block text-xs font-medium text-slate-700 mb-1">
-                  订阅名称 <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  id="sub-name"
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="例如：iCloud+、Spotify、京东 PLUS..."
-                  className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <PaymentFields form={form} suggestions={providers} update={fields => setForm(f => ({ ...f, ...fields }))} />
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="sub-amount" className="block text-xs font-medium text-slate-700 mb-1">
-                    实付人民币金额（元） <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="sub-amount"
-                    type="text"
-                    inputMode="decimal"
-                    required
-                    value={form.amountYuan}
-                    onChange={(e) => setForm((f) => ({ ...f, amountYuan: e.target.value }))}
-                    placeholder="0.00"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="sub-cycle" className="block text-xs font-medium text-slate-700 mb-1">
-                    扣费周期 <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    id="sub-cycle"
-                    value={form.billingCycle}
-                    onChange={(e) =>
-                      updateCycleOrStart(form.startDate, e.target.value as BillingCycle)
-                    }
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="weekly">周付</option>
-                    <option value="quarterly">季付</option>
-                    <option value="monthly">月付（每月）</option>
-                    <option value="yearly">年付（每年）</option>
-                    <option value="custom">每 N 个月</option>
-                  </select>
-                  {form.billingCycle === "custom" && <label className="mt-2 block text-xs">间隔月数
-                    <input className="ml-2 w-24 rounded border p-1" type="number" min={1} max={1200} required
-                      value={form.intervalMonths || ""} onChange={e => {
-                        const n = Number(e.target.value);
-                        if (Number.isInteger(n) && n >= 0 && n <= 1200) updateCycleOrStart(form.startDate, "custom", n);
-                      }} />
-                  </label>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-700">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={form.autoRenew}
-                    onChange={e => setForm(f => ({ ...f, autoRenew: e.target.checked }))} />
-                  自动续费{!form.autoRenew && "（到期不续）"}
-                </label>
-                <label>试用截止日
-                  <input type="date" min={form.startDate} value={form.trialEndDate}
-                    className="w-full h-10 mt-1 px-3 text-sm border border-slate-300 rounded-lg"
-                    onChange={e => setForm(f => ({ ...f, trialEndDate: e.target.value }))} />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="sub-start-date" className="block text-xs font-medium text-slate-700 mb-1">
-                    开始日期 <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="sub-start-date"
-                    type="date"
-                    required
-                    value={form.startDate}
-                    onChange={(e) => updateCycleOrStart(e.target.value, form.billingCycle)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="sub-next-date" className="block text-xs font-medium text-slate-700">
-                      {form.autoRenew ? "下次扣费日" : "到期日"}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={recalcNextBillingDate}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-800"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>自动推算</span>
-                    </button>
-                  </div>
-                  <input
-                    id="sub-next-date"
-                    type="date"
-                    required
-                    value={form.nextBillingDate}
-                    onChange={(e) => {
-                      setDateEdited(true);
-                      setManualNextDate(true);
-                      setForm((f) => ({ ...f, nextBillingDate: e.target.value }));
-                    }}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="sub-category" className="block text-xs font-medium text-slate-700 mb-1">
-                    分类 <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    id="sub-category"
-                    value={form.categoryId}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, categoryId: Number(e.target.value) }))
-                    }
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="sub-status" className="block text-xs font-medium text-slate-700 mb-1">
-                    状态
-                  </label>
-                  <select
-                    id="sub-status"
-                    value={form.status}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        status: e.target.value as SubscriptionStatus,
-                      }))
-                    }
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="active">在用</option>
-                    <option value="cancelled">已取消</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="sub-note" className="block text-xs font-medium text-slate-700 mb-1">
-                  备注
-                </label>
-                <textarea
-                  id="sub-note"
-                  rows={2}
-                  value={form.note}
-                  onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-                  placeholder="可选，记录扣费方式（如支付宝免密）或账号信息"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={submitting}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  {submitting ? "保存中..." : editingId === null ? "确认添加" : "保存修改"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <BatchActionModal
+        open={batch.modalOpen}
+        entityLabel="订阅"
+        preview={batch.preview}
+        loadingPreview={batch.loadingPreview}
+        executing={batch.executing}
+        error={batch.modalError}
+        onCancel={batch.closeModal}
+        onConfirm={() => void batch.confirmBatch()}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

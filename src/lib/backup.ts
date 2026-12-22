@@ -1,6 +1,4 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, sql } from "drizzle-orm";
@@ -24,10 +22,8 @@ export const MAX_RESTORE_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_SMALL_BODY_BYTES = 16 * 1024; // 16 KB
 export const MAIN_BACKUP_TABLES = ["categories", "purchases", "subscriptions"] as const;
 export const SNAPSHOT_FILENAME_PREFIX = "finance-backup-";
-export const BACKUP_LOCK_FILENAME = ".backup.lock";
+export const BACKUP_LOCK_FILENAME = ".lock.sqlite";
 export const DEFAULT_BACKUP_LOCK_TIMEOUT_MS = 30_000;
-export const DEFAULT_BACKUP_LOCK_STALE_MS = 120_000;
-export const BACKUP_LOCK_POLL_INTERVAL_MS = 25;
 
 const MANAGED_SNAPSHOT_FILENAME_RE =
   /^finance-backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})(?:-(\d{3}))?\.db$/;
@@ -375,262 +371,82 @@ export function verifySnapshotFile(
   }
 }
 
+export class BackupLockBusyError extends Error {
+  readonly status = 409;
+
+  constructor(message = "另一个备份或恢复操作正在进行，请稍后重试") {
+    super(message);
+    this.name = "BackupLockBusyError";
+  }
+}
+
 export interface BackupLockOptions {
   timeoutMs?: number;
-  staleMs?: number;
-  pollIntervalMs?: number;
-  heartbeatIntervalMs?: number;
   backupsDir?: string;
 }
 
-interface LockFilePayload {
-  pid: number;
-  hostname: string;
-  token: string;
-  createdAt: number;
-}
-
-export interface StaleLockCandidate {
-  raw: string;
-  token?: string;
-  pid?: number;
-  hostname?: string;
-  createdAt?: number;
-}
-
-function isPidAlive(pid: number): boolean | null {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return null;
+export function getBackupLockTimeoutMs(
+  raw: string | undefined = process.env.BACKUP_LOCK_TIMEOUT_MS,
+): number {
+  const trimmed = raw?.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) {
+    return DEFAULT_BACKUP_LOCK_TIMEOUT_MS;
   }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return DEFAULT_BACKUP_LOCK_TIMEOUT_MS;
+  }
+  return parsed;
+}
+
+export function acquireBackupSqliteLock(
+  options: BackupLockOptions = {},
+): (commit?: boolean) => void {
+  const backupsDir = options.backupsDir ?? getBackupsDir();
+  const timeoutMs = options.timeoutMs ?? getBackupLockTimeoutMs();
+
+  fs.mkdirSync(backupsDir, { recursive: true });
+  const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
+  const lockDb = new Database(lockPath, { timeout: timeoutMs });
+
   try {
-    process.kill(pid, 0);
-    return true;
+    lockDb.pragma(`busy_timeout = ${Math.max(0, Math.floor(timeoutMs))}`);
+    lockDb.exec("BEGIN EXCLUSIVE");
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") {
-      return false;
-    }
-    if (code === "EPERM") {
-      return true;
-    }
-    return null;
-  }
-}
-
-function inspectLockStaleness(
-  lockPath: string,
-  staleMs: number,
-): { stale: false } | { stale: true; candidate: StaleLockCandidate } {
-  try {
-    const stat = fs.lstatSync(lockPath);
-    const raw = fs.readFileSync(lockPath, "utf-8");
-    const now = Date.now();
-    const mtimeExpired = now - stat.mtimeMs >= staleMs;
-
-    let parsed: Partial<LockFilePayload> | null = null;
     try {
-      const data = JSON.parse(raw) as unknown;
-      if (isPlainRecord(data)) {
-        parsed = data as Partial<LockFilePayload>;
-      }
+      lockDb.close();
     } catch {
-      parsed = null;
+      // Ignore close error after failed lock acquisition
     }
-
+    const code = (err as { code?: string } | null)?.code;
     if (
-      parsed &&
-      typeof parsed.hostname === "string" &&
-      parsed.hostname.trim() !== "" &&
-      typeof parsed.pid === "number" &&
-      Number.isSafeInteger(parsed.pid) &&
-      parsed.pid > 0
+      code === "SQLITE_BUSY" ||
+      code === "SQLITE_BUSY_RECOVERY" ||
+      code === "SQLITE_BUSY_SNAPSHOT"
     ) {
-      if (parsed.hostname === os.hostname()) {
-        const alive = isPidAlive(parsed.pid);
-        if (alive === true) {
-          return { stale: false };
-        }
-        if (alive === false) {
-          return {
-            stale: true,
-            candidate: {
-              raw,
-              token: typeof parsed.token === "string" ? parsed.token : undefined,
-              pid: parsed.pid,
-              hostname: parsed.hostname,
-              createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : undefined,
-            },
-          };
-        }
-      }
-
-      // Different host or unable to determine process liveness: fall back to mtime timeout
-      if (!mtimeExpired) {
-        return { stale: false };
-      }
-      return {
-        stale: true,
-        candidate: {
-          raw,
-          token: typeof parsed.token === "string" ? parsed.token : undefined,
-          pid: parsed.pid,
-          hostname: parsed.hostname,
-          createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : undefined,
-        },
-      };
-    }
-
-    // Unparseable or incomplete lock payload: only expire after staleMs timeout
-    if (!mtimeExpired) {
-      return { stale: false };
-    }
-    return { stale: true, candidate: { raw } };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return { stale: false };
-    }
-    return { stale: false };
-  }
-}
-
-function isSameLockCandidate(actualRaw: string, expected: StaleLockCandidate): boolean {
-  if (actualRaw === expected.raw) {
-    return true;
-  }
-  try {
-    const actual = JSON.parse(actualRaw) as Partial<LockFilePayload>;
-    return (
-      typeof expected.token === "string" &&
-      typeof actual.token === "string" &&
-      actual.token === expected.token &&
-      actual.pid === expected.pid &&
-      actual.hostname === expected.hostname &&
-      actual.createdAt === expected.createdAt
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function tryReclaimStaleLock(
-  lockPath: string,
-  backupsDir: string,
-  candidate: StaleLockCandidate,
-  uniqueId: string = crypto.randomUUID(),
-): boolean {
-  const staleTmpPath = path.join(backupsDir, `${BACKUP_LOCK_FILENAME}.stale-${uniqueId}`);
-  try {
-    fs.renameSync(lockPath, staleTmpPath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
+      throw new BackupLockBusyError();
     }
     throw err;
   }
 
-  try {
-    const movedRaw = fs.readFileSync(staleTmpPath, "utf-8");
-    if (isSameLockCandidate(movedRaw, candidate)) {
-      fs.unlinkSync(staleTmpPath);
-      return true;
-    }
-
-    // Lock changed right before rename; restore slot if empty and abandon reclamation.
+  let released = false;
+  return (commit = true) => {
+    if (released) return;
+    released = true;
     try {
-      fs.linkSync(staleTmpPath, lockPath);
+      if (lockDb.inTransaction) {
+        lockDb.exec(commit ? "COMMIT" : "ROLLBACK");
+      }
     } catch {
-      // Another lock already exists at lockPath
-    }
-    try {
-      fs.unlinkSync(staleTmpPath);
-    } catch {
-      // Ignore cleanup failure
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-export async function acquireBackupFileLock(
-  options: BackupLockOptions = {},
-): Promise<() => void> {
-  const backupsDir = options.backupsDir ?? getBackupsDir();
-  const timeoutMs = options.timeoutMs ?? DEFAULT_BACKUP_LOCK_TIMEOUT_MS;
-  const staleMs = options.staleMs ?? DEFAULT_BACKUP_LOCK_STALE_MS;
-  const pollIntervalMs = options.pollIntervalMs ?? BACKUP_LOCK_POLL_INTERVAL_MS;
-  const heartbeatIntervalMs =
-    options.heartbeatIntervalMs ?? Math.max(1000, Math.floor(staleMs / 3));
-
-  fs.mkdirSync(backupsDir, { recursive: true });
-  const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
-  const token = crypto.randomUUID();
-  const hostname = os.hostname();
-  const startedAt = Date.now();
-  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY;
-
-  while (true) {
-    try {
-      const fd = fs.openSync(lockPath, flags, 0o600);
+      // Best-effort commit/rollback before closing lock connection
+    } finally {
       try {
-        const payload: LockFilePayload = {
-          pid: process.pid,
-          hostname,
-          token,
-          createdAt: Date.now(),
-        };
-        fs.writeFileSync(fd, JSON.stringify(payload), "utf-8");
-      } finally {
-        fs.closeSync(fd);
+        lockDb.close();
+      } catch {
+        // Ignore close failure
       }
-
-      const heartbeatTimer = setInterval(() => {
-        try {
-          const currentRaw = fs.readFileSync(lockPath, "utf-8");
-          const current = JSON.parse(currentRaw) as Partial<LockFilePayload>;
-          if (current.token === token) {
-            const now = new Date();
-            fs.utimesSync(lockPath, now, now);
-          }
-        } catch {
-          // Lock already removed
-        }
-      }, heartbeatIntervalMs);
-      heartbeatTimer.unref();
-
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        clearInterval(heartbeatTimer);
-        try {
-          const currentRaw = fs.readFileSync(lockPath, "utf-8");
-          const parsed = JSON.parse(currentRaw) as Partial<LockFilePayload>;
-          if (parsed.token === token) {
-            fs.unlinkSync(lockPath);
-          }
-        } catch {
-          // Lock file already removed or unowned
-        }
-      };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw err;
-      }
-
-      const inspection = inspectLockStaleness(lockPath, staleMs);
-      if (inspection.stale) {
-        tryReclaimStaleLock(lockPath, backupsDir, inspection.candidate, crypto.randomUUID());
-        continue;
-      }
-
-      if (Date.now() - startedAt >= timeoutMs) {
-        throw new Error("获取备份文件锁超时，可能有其他进程正在执行备份或恢复");
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
     }
-  }
+  };
 }
 
 export async function withBackupLock<T>(
@@ -645,11 +461,14 @@ export async function withBackupLock<T>(
   globalThis.__financeBackupLock = prev.then(() => current, () => current);
   await prev;
   try {
-    const releaseFileLock = await acquireBackupFileLock(lockOptions);
+    const releaseSqliteLock = acquireBackupSqliteLock(lockOptions);
+    let succeeded = false;
     try {
-      return await fn();
+      const result = await fn();
+      succeeded = true;
+      return result;
     } finally {
-      releaseFileLock();
+      releaseSqliteLock(succeeded);
     }
   } finally {
     releaseMemoryLock();

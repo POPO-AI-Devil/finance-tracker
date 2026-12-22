@@ -10,7 +10,10 @@ export function useBatchActions({
 }: {
   endpointBase: "/api/purchases/batch" | "/api/subscriptions/batch";
   defaultCategoryId: number;
-  onSuccess: (message: string) => Promise<void> | void;
+  onSuccess: (
+    message: string,
+    meta?: { action: "updateCategory" | "delete"; ids: number[] },
+  ) => Promise<void> | void;
 }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [targetCategoryId, setTargetCategoryId] = useState<number>(defaultCategoryId);
@@ -104,11 +107,13 @@ export function useBatchActions({
         pendingAction.action === "updateCategory"
           ? `已将 ${data.updatedCount ?? selectedIds.length} 条记录修改为「${data.categoryName ?? ""}」`
           : `已永久删除 ${data.deletedCount ?? selectedIds.length} 条记录`;
+      const executedIds = [...selectedIds];
+      const executedAction = pendingAction.action;
       setModalOpen(false);
       setPreview(null);
       setPendingAction(null);
       setSelectedIds([]);
-      await onSuccess(message);
+      await onSuccess(message, { action: executedAction, ids: executedIds });
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "批量操作执行失败");
     } finally {

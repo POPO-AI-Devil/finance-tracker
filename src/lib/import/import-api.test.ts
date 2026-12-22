@@ -140,4 +140,29 @@ describe("CSV import API routes and request guard", () => {
     expect(listPurchases()).toHaveLength(1);
     expect(listSnapshots()).toHaveLength(1);
   });
+
+  it("rejects CSV files exceeding CSV_IMPORT_MAX_ROWS with 400 on preview and execute", async () => {
+    vi.stubEnv("CSV_IMPORT_MAX_ROWS", "2");
+    const csvText = "名称,金额,日期\nA,10,2026-12-22\nB,20,2026-12-22\nC,30,2026-12-22";
+
+    const previewRes = await previewCsvApi(
+      new Request("http://localhost/api/import/csv/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csvText }),
+      }),
+    );
+    expect(previewRes.status).toBe(400);
+    expect((await previewRes.json()).error).toContain("最多 2 行");
+
+    const execRes = await executeCsvApi(
+      new Request("http://localhost/api/import/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, csvText }),
+      }),
+    );
+    expect(execRes.status).toBe(400);
+    expect((await execRes.json()).error).toContain("最多 2 行");
+  });
 });

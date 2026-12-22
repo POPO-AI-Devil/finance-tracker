@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, Copy, Info } from "lucide-react";
-import { formatCentsToYuan, formatOriginalAmount } from "@/lib/finance";
+import { cycleLabel, formatCentsToYuan, formatOriginalAmount } from "@/lib/finance";
 import type { CsvImportPreviewResult, CsvPreviewRow } from "@/lib/import/preview";
 import type { CsvRowStatus } from "@/lib/import/rows";
 
@@ -213,7 +213,11 @@ export function CsvImportPreviewTable({
                       <span className="text-sky-700">负数金额视为退款，默认跳过不导入</span>
                     )}
                     {row.status === "ready" && (
-                      <span className="text-emerald-700">校验通过</span>
+                      <span className="text-emerald-700">
+                        {row.billingCycle
+                          ? `校验通过（${cycleLabel(row.billingCycle, row.intervalMonths)} · 下次 ${row.nextBillingDate}）`
+                          : "校验通过"}
+                      </span>
                     )}
                   </td>
                 </tr>

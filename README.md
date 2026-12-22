@@ -211,6 +211,7 @@ tar -tf "$backup" &&
 | ntfy | `NOTIFY_NTFY_ENABLED`、`NOTIFY_NTFY_URL`、`NOTIFY_NTFY_TOPIC`、`NOTIFY_NTFY_TOKEN` |
 | Telegram | `NOTIFY_TELEGRAM_ENABLED`、`NOTIFY_TELEGRAM_BOT_TOKEN`、`NOTIFY_TELEGRAM_CHAT_ID` |
 | 邮件 | `NOTIFY_EMAIL_ENABLED`、`NOTIFY_SMTP_HOST`、`NOTIFY_SMTP_PORT`、`NOTIFY_SMTP_USER`、`NOTIFY_SMTP_PASS`、`NOTIFY_SMTP_FROM`、`NOTIFY_SMTP_TO` |
+| 安全与网络 | `NOTIFY_ALLOW_PRIVATE_NETWORKS`（`true`/`false`；未配置时若 `ALLOWED_ORIGINS` 非空默认 `false`，否则默认 `true`，控制是否放行私网/环回；云元数据与链路本地地址始终拦截）、`NOTIFY_ALLOWED_HOSTS`（逗号分隔主机名/IP 白名单，关闭私网放行时仍允许，受硬拦截约束）、`NOTIFY_NTFY_ALLOW_HTTP`（公网非白名单 ntfy 默认强制 `https://`，设为 `true` 时允许 `http://`）、`NOTIFY_SMTP_ALLOW_INSECURE`（587 端口非本机 SMTP 默认强制 `requireTLS: true`，设为 `true` 时允许关闭以兼容测试中继） |
 
 页面保存的 Token 和密码加密存入 SQLite，接口只返回设置状态。密钥在数据库旁的 `<数据库文件名>.notify-key`，请单独妥善备份，迁移时一起保留，丢失后需要重新填写凭据。更换 ntfy 地址或 SMTP 主机、端口时请重新输入或清除原凭据。通过环境变量提供凭据时建议同时固定对应服务器地址和端口。
 

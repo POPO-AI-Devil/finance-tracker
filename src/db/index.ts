@@ -26,6 +26,15 @@ export function getDbFilePath(): string {
   return path.join(process.cwd(), "data", "finance.db");
 }
 
+export function getDisplayDbPath(): string {
+  const fullPath = getDbFilePath();
+  const rel = path.relative(/*turbopackIgnore: true*/ process.cwd(), fullPath);
+  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+    return `./${rel.split(path.sep).join("/")}`;
+  }
+  return fullPath;
+}
+
 function getMigrationsFolder(): string {
   return path.join(/*turbopackIgnore: true*/ process.cwd(), "drizzle");
 }

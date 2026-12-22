@@ -2,12 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
-import {
-  calculateMonthlyEquivalentCents,
-  getDaysUntilNextBilling,
-  isSubscriptionDueSoon,
-  resolveEffectiveNextBillingDate,
-} from "@/lib/finance";
+import { getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
+import { enrichSubscriptionRow } from "@/lib/queries";
 import { validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -35,10 +31,13 @@ export async function PATCH(
     return NextResponse.json({ error: "订阅记录不存在" }, { status: 404 });
   }
 
+  const today = getTodayDateString();
+
   // Support lightweight status-only toggle ({ status: "active" | "cancelled" })
   if (
     body &&
     typeof body === "object" &&
+    !Array.isArray(body) &&
     Object.keys(body).length === 1 &&
     "status" in body
   ) {
@@ -49,12 +48,15 @@ export async function PATCH(
 
     const nextDate =
       status === "active"
-        ? resolveEffectiveNextBillingDate({
-            startDate: existing.startDate,
-            nextBillingDate: existing.nextBillingDate,
-            billingCycle: existing.billingCycle,
-            status: "active",
-          })
+        ? resolveEffectiveNextBillingDate(
+            {
+              startDate: existing.startDate,
+              nextBillingDate: existing.nextBillingDate,
+              billingCycle: existing.billingCycle,
+              status: "active",
+            },
+            today,
+          )
         : existing.nextBillingDate;
 
     const updated = db
@@ -75,17 +77,14 @@ export async function PATCH(
       .get();
 
     return NextResponse.json({
-      subscription: {
-        ...updated,
-        categoryName: category?.name ?? "其他",
-        categoryColor: category?.color ?? "#64748b",
-        monthlyEquivalentCents: calculateMonthlyEquivalentCents(
-          updated.amountCents,
-          updated.billingCycle,
-        ),
-        daysUntilNextBilling: getDaysUntilNextBilling(updated.nextBillingDate),
-        dueSoon: isSubscriptionDueSoon(updated),
-      },
+      subscription: enrichSubscriptionRow(
+        {
+          ...updated,
+          categoryName: category?.name ?? "其他",
+          categoryColor: category?.color ?? "#64748b",
+        },
+        today,
+      ),
     });
   }
 
@@ -103,10 +102,21 @@ export async function PATCH(
     return NextResponse.json({ error: "所选分类不存在" }, { status: 400 });
   }
 
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(
+    {
+      startDate: parsed.data.startDate,
+      nextBillingDate: parsed.data.nextBillingDate,
+      billingCycle: parsed.data.billingCycle,
+      status: parsed.data.status,
+    },
+    today,
+  );
+
   const updated = db
     .update(subscriptions)
     .set({
       ...parsed.data,
+      nextBillingDate: normalizedNextBillingDate,
       updatedAt: new Date().toISOString(),
     })
     .where(eq(subscriptions.id, subId))
@@ -114,17 +124,14 @@ export async function PATCH(
     .get();
 
   return NextResponse.json({
-    subscription: {
-      ...updated,
-      categoryName: category.name,
-      categoryColor: category.color,
-      monthlyEquivalentCents: calculateMonthlyEquivalentCents(
-        updated.amountCents,
-        updated.billingCycle,
-      ),
-      daysUntilNextBilling: getDaysUntilNextBilling(updated.nextBillingDate),
-      dueSoon: isSubscriptionDueSoon(updated),
-    },
+    subscription: enrichSubscriptionRow(
+      {
+        ...updated,
+        categoryName: category.name,
+        categoryColor: category.color,
+      },
+      today,
+    ),
   });
 }
 

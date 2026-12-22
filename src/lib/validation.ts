@@ -1,6 +1,7 @@
 import {
   calculateNextBillingDate,
   isValidDateString,
+  isValidYearMonth,
   parseYuanToCents,
   type BillingCycle,
   type SubscriptionStatus,
@@ -211,4 +212,65 @@ export function validateCategoryPayload(raw: unknown): ValidationResult<{ name: 
     ok: true,
     data: { name, color },
   };
+}
+
+export interface PurchaseFilterParams {
+  month?: string;
+  categoryId?: number;
+  search?: string;
+}
+
+export function parseMonthQueryParam(
+  searchParams: URLSearchParams,
+): ValidationResult<{ month?: string }> {
+  const rawMonth = searchParams.get("month");
+  if (rawMonth === null || rawMonth === "") {
+    return { ok: true, data: { month: undefined } };
+  }
+  const trimmed = rawMonth.trim();
+  if (!isValidYearMonth(trimmed)) {
+    return { ok: false, error: "月份参数格式无效，应为 YYYY-MM" };
+  }
+  return { ok: true, data: { month: trimmed } };
+}
+
+export function parsePurchaseFilterParams(
+  searchParams: URLSearchParams,
+): ValidationResult<PurchaseFilterParams> {
+  const monthResult = parseMonthQueryParam(searchParams);
+  if (!monthResult.ok) {
+    return monthResult;
+  }
+
+  const rawCategoryId = searchParams.get("categoryId");
+  let categoryId: number | undefined;
+  if (rawCategoryId !== null && rawCategoryId !== "") {
+    const trimmed = rawCategoryId.trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) {
+      return { ok: false, error: "分类 ID 参数无效" };
+    }
+    const parsedId = Number(trimmed);
+    if (!Number.isSafeInteger(parsedId) || parsedId <= 0) {
+      return { ok: false, error: "分类 ID 参数无效" };
+    }
+    categoryId = parsedId;
+  }
+
+  const rawSearch = searchParams.get("search");
+  const search = rawSearch && rawSearch.trim() ? rawSearch.trim() : undefined;
+
+  return {
+    ok: true,
+    data: {
+      month: monthResult.data.month,
+      categoryId,
+      search,
+    },
+  };
+}
+
+export function buildSafeCsvFilename(prefix: string, suffix: string): string {
+  const safePrefix = prefix.replace(/[^A-Za-z0-9_-]/g, "") || "export";
+  const safeSuffix = suffix.replace(/[^A-Za-z0-9_-]/g, "") || "data";
+  return `${safePrefix}-${safeSuffix}.csv`;
 }

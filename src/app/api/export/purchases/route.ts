@@ -1,20 +1,22 @@
+import { NextResponse } from "next/server";
 import { formatPurchasesCsv } from "@/lib/csv";
 import { getTodayDateString } from "@/lib/finance";
 import { listPurchases } from "@/lib/queries";
+import { buildSafeCsvFilename, parsePurchaseFilterParams } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const month = searchParams.get("month") ?? undefined;
-  const rawCategoryId = searchParams.get("categoryId");
-  const categoryId = rawCategoryId ? Number(rawCategoryId) : undefined;
-  const search = searchParams.get("search") ?? undefined;
+  const parsed = parsePurchaseFilterParams(searchParams);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
-  const items = listPurchases({ month, categoryId, search });
+  const items = listPurchases(parsed.data);
   const csv = formatPurchasesCsv(items);
   const dateSuffix = getTodayDateString();
-  const filename = month ? `purchases-${month}.csv` : `purchases-${dateSuffix}.csv`;
+  const filename = buildSafeCsvFilename("purchases", parsed.data.month ?? dateSuffix);
 
   return new Response(csv, {
     status: 200,

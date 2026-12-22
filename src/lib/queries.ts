@@ -102,6 +102,43 @@ export function listCategoriesWithUsage(): CategoryWithUsage[] {
   }));
 }
 
+export function escapeLikePattern(term: string): string {
+  return term.replace(/[\\%_]/g, "\\$&");
+}
+
+export function enrichSubscriptionRow(
+  row: {
+    id: number;
+    name: string;
+    amountCents: number;
+    billingCycle: BillingCycle;
+    startDate: string;
+    nextBillingDate: string;
+    status: SubscriptionStatus;
+    categoryId: number;
+    categoryName: string;
+    categoryColor: string;
+    note: string;
+    createdAt: string;
+    updatedAt: string;
+  },
+  referenceDate: string = getTodayDateString(),
+): SubscriptionItem {
+  const effectiveNextBillingDate = resolveEffectiveNextBillingDate(row, referenceDate);
+  const daysUntilNextBilling = getDaysUntilNextBilling(effectiveNextBillingDate, referenceDate);
+  const dueSoon = isSubscriptionDueSoon(
+    { nextBillingDate: effectiveNextBillingDate, status: row.status },
+    referenceDate,
+  );
+  return {
+    ...row,
+    nextBillingDate: effectiveNextBillingDate,
+    monthlyEquivalentCents: calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
+    daysUntilNextBilling,
+    dueSoon,
+  };
+}
+
 export function listPurchases(filters?: {
   month?: string;
   categoryId?: number;
@@ -117,7 +154,8 @@ export function listPurchases(filters?: {
     conditions.push(eq(purchases.categoryId, filters.categoryId));
   }
   if (filters?.search && filters.search.trim()) {
-    conditions.push(like(purchases.name, `%${filters.search.trim()}%`));
+    const escaped = escapeLikePattern(filters.search.trim());
+    conditions.push(sql`${purchases.name} like ${`%${escaped}%`} escape '\\'`);
   }
 
   const baseQuery = db
@@ -175,21 +213,7 @@ export function listSubscriptions(referenceDate: string = getTodayDateString()):
     .innerJoin(categories, eq(subscriptions.categoryId, categories.id))
     .all();
 
-  const items: SubscriptionItem[] = rows.map((row) => {
-    const effectiveNextBillingDate = resolveEffectiveNextBillingDate(row, referenceDate);
-    const daysUntilNextBilling = getDaysUntilNextBilling(effectiveNextBillingDate, referenceDate);
-    const dueSoon = isSubscriptionDueSoon(
-      { nextBillingDate: effectiveNextBillingDate, status: row.status },
-      referenceDate,
-    );
-    return {
-      ...row,
-      nextBillingDate: effectiveNextBillingDate,
-      monthlyEquivalentCents: calculateMonthlyEquivalentCents(row.amountCents, row.billingCycle),
-      daysUntilNextBilling,
-      dueSoon,
-    };
-  });
+  const items: SubscriptionItem[] = rows.map((row) => enrichSubscriptionRow(row, referenceDate));
 
   items.sort((a, b) => {
     if (a.status !== b.status) {
@@ -215,6 +239,7 @@ export function listSubscriptions(referenceDate: string = getTodayDateString()):
 
 export function getDashboardData(requestedMonth?: string) {
   const db = getDb();
+  const today = getTodayDateString();
   const currentMonth = getCurrentYearMonth();
   const targetMonth =
     requestedMonth && isValidYearMonth(requestedMonth) ? requestedMonth : currentMonth;
@@ -258,9 +283,10 @@ export function getDashboardData(requestedMonth?: string) {
     subscriptions: allSubscriptions,
     categories: allCategories,
     trendMonths: 12,
+    referenceDate: today,
   });
 
-  const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions();
+  const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
   const dueSoonSubscriptions = subscriptionItems.filter((sub) => sub.dueSoon);
 
   const monthSet = new Set<string>(getRecentYearMonths(currentMonth, 12));

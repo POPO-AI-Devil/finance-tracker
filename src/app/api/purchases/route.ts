@@ -3,18 +3,18 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, purchases } from "@/db/schema";
 import { listPurchases } from "@/lib/queries";
-import { validatePurchasePayload } from "@/lib/validation";
+import { parsePurchaseFilterParams, validatePurchasePayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const month = searchParams.get("month") ?? undefined;
-  const rawCategoryId = searchParams.get("categoryId");
-  const categoryId = rawCategoryId ? Number(rawCategoryId) : undefined;
-  const search = searchParams.get("search") ?? undefined;
+  const parsed = parsePurchaseFilterParams(searchParams);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
-  const items = listPurchases({ month, categoryId, search });
+  const items = listPurchases(parsed.data);
   const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
 
   return NextResponse.json({

@@ -2,12 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
-import {
-  calculateMonthlyEquivalentCents,
-  getDaysUntilNextBilling,
-  isSubscriptionDueSoon,
-} from "@/lib/finance";
-import { listSubscriptions } from "@/lib/queries";
+import { getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
+import { enrichSubscriptionRow, listSubscriptions } from "@/lib/queries";
 import { validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -45,11 +41,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "所选分类不存在" }, { status: 400 });
   }
 
+  const today = getTodayDateString();
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(
+    {
+      startDate: parsed.data.startDate,
+      nextBillingDate: parsed.data.nextBillingDate,
+      billingCycle: parsed.data.billingCycle,
+      status: parsed.data.status,
+    },
+    today,
+  );
+
   const now = new Date().toISOString();
   const inserted = db
     .insert(subscriptions)
     .values({
       ...parsed.data,
+      nextBillingDate: normalizedNextBillingDate,
       createdAt: now,
       updatedAt: now,
     })
@@ -58,17 +66,14 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     {
-      subscription: {
-        ...inserted,
-        categoryName: category.name,
-        categoryColor: category.color,
-        monthlyEquivalentCents: calculateMonthlyEquivalentCents(
-          inserted.amountCents,
-          inserted.billingCycle,
-        ),
-        daysUntilNextBilling: getDaysUntilNextBilling(inserted.nextBillingDate),
-        dueSoon: isSubscriptionDueSoon(inserted),
-      },
+      subscription: enrichSubscriptionRow(
+        {
+          ...inserted,
+          categoryName: category.name,
+          categoryColor: category.color,
+        },
+        today,
+      ),
     },
     { status: 201 },
   );

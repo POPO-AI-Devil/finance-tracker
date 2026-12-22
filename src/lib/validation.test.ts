@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { escapeLikePattern } from "./queries";
 import {
+  buildSafeCsvFilename,
   MAX_AMOUNT_CENTS,
+  parseMonthQueryParam,
+  parsePurchaseFilterParams,
   validateCategoryPayload,
   validatePurchasePayload,
   validateSubscriptionPayload,
@@ -44,5 +48,39 @@ describe("payload validation and safe amount bounds", () => {
       note: "",
     });
     expect(badDates.ok).toBe(false);
+  });
+
+  it("validates query filter parameters and builds safe CSV filenames", () => {
+    expect(parseMonthQueryParam(new URLSearchParams("month=2026-12"))).toEqual({
+      ok: true,
+      data: { month: "2026-12" },
+    });
+    expect(parseMonthQueryParam(new URLSearchParams("month=2026-13")).ok).toBe(false);
+    expect(
+      parseMonthQueryParam(new URLSearchParams("month=2026-12\r\nX-Inject: 1")).ok,
+    ).toBe(false);
+
+    expect(
+      parsePurchaseFilterParams(new URLSearchParams('month=bad"name;x=1')).ok,
+    ).toBe(false);
+    expect(
+      parsePurchaseFilterParams(new URLSearchParams("categoryId=abc")).ok,
+    ).toBe(false);
+    expect(
+      parsePurchaseFilterParams(new URLSearchParams("categoryId=0")).ok,
+    ).toBe(false);
+    expect(
+      parsePurchaseFilterParams(new URLSearchParams("month=2026-12&categoryId=3&search=键盘")),
+    ).toEqual({
+      ok: true,
+      data: { month: "2026-12", categoryId: 3, search: "键盘" },
+    });
+
+    expect(buildSafeCsvFilename("purchases", 'bad"name;\r\n')).toBe("purchases-badname.csv");
+    expect(buildSafeCsvFilename("purchases", "2026-12")).toBe("purchases-2026-12.csv");
+  });
+
+  it("escapes SQLite LIKE wildcards % and _", () => {
+    expect(escapeLikePattern("100%_off\\test")).toBe("100\\%\\_off\\\\test");
   });
 });

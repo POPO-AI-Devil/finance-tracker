@@ -45,7 +45,7 @@ it("guards both write routes, masks secrets and prioritizes environment settings
     expect(response.status).toBe(403);
   }
   expect(getPublicNotifySettings().rules).toEqual({ sendTime: "09:00", leadDays: [3], trialEnabled: true });
-  expect(updateNotifySettings({ ntfy, telegram: { botToken: "bot-secret" },
+  expect(updateNotifySettings({ ntfy, telegram: { botToken: "123:bot-secret" },
     email: { host: "smtp.example.org", password: "mail-secret" } }).ok).toBe(true);
   expect(JSON.stringify(getDb().select().from(settings).all())).not.toContain("secret");
   expect(getPublicNotifySettings().ntfy.tokenConfigured).toBe(true);

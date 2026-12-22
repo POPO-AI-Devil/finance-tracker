@@ -43,6 +43,13 @@
       "when": 1797932746242,
       "tag": "0005_budgets_and_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797933988293,
+      "tag": "0006_purchases_filter_indexes",
+      "breakpoints": true
     }
   ]
 }

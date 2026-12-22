@@ -17,6 +17,12 @@ import {
 } from "@/db/schema";
 import { budgetKeyFor } from "./budgets";
 import { missingChargeDates, getTodayDateString, isValidDateString, type BillingCycle, type SubscriptionStatus } from "./finance";
+import {
+  chmodPrivateFile,
+  chmodSqliteFiles,
+  ensurePrivateDir,
+  verifySqliteFileHeaderSync,
+} from "./fs-security";
 import { SECRET_SETTING_KEYS, getEffectiveNotifySettings } from "./notify/settings";
 import type { NotifyChannel } from "./notify/types";
 import {
@@ -546,7 +552,21 @@ export function verifySnapshotFile(
   snapshotPath: string,
   expectedCounts?: TableRowCounts,
 ): SnapshotVerificationResult {
-  if (!fs.existsSync(snapshotPath)) {
+  try {
+    const headerCheck = verifySqliteFileHeaderSync(snapshotPath);
+    if (!headerCheck.ok) {
+      return {
+        ok: false,
+        integrityOk: false,
+        integrityMessages: [],
+        rowCountsMatch: expectedCounts ? false : null,
+        counts: null,
+        expectedCounts,
+        error: headerCheck.error,
+      };
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "无法读取快照文件";
     return {
       ok: false,
       integrityOk: false,
@@ -554,20 +574,7 @@ export function verifySnapshotFile(
       rowCountsMatch: expectedCounts ? false : null,
       counts: null,
       expectedCounts,
-      error: "快照文件不存在",
-    };
-  }
-
-  const stat = fs.lstatSync(snapshotPath);
-  if (!stat.isFile() || stat.size === 0) {
-    return {
-      ok: false,
-      integrityOk: false,
-      integrityMessages: [],
-      rowCountsMatch: expectedCounts ? false : null,
-      counts: null,
-      expectedCounts,
-      error: stat.size === 0 ? "快照文件为空" : "快照路径不是常规文件",
+      error: message,
     };
   }
 
@@ -679,12 +686,13 @@ export async function acquireBackupSqliteLock(
   const maxBackoffMs = Math.max(1, options.maxBackoffMs ?? MAX_BACKUP_LOCK_BACKOFF_MS);
   let delayMs = Math.max(1, Math.min(options.initialBackoffMs ?? INITIAL_BACKUP_LOCK_BACKOFF_MS, maxBackoffMs));
 
-  fs.mkdirSync(backupsDir, { recursive: true });
+  ensurePrivateDir(backupsDir);
   const lockPath = path.join(backupsDir, BACKUP_LOCK_FILENAME);
   const deadline = Date.now() + timeoutMs;
 
   while (true) {
     const lockDb = new Database(lockPath, { timeout: 0 });
+    chmodPrivateFile(lockPath);
     try {
       lockDb.pragma("busy_timeout = 0");
       lockDb.exec("BEGIN EXCLUSIVE");
@@ -846,7 +854,7 @@ async function createSnapshotInternal(options?: {
   const now = options?.now ?? new Date();
   const sqlite = getSqlite();
   const backupsDir = getBackupsDir();
-  fs.mkdirSync(backupsDir, { recursive: true });
+  ensurePrivateDir(backupsDir);
 
   const filename = generateUniqueSnapshotFilename(backupsDir, now);
   const tmpPath = path.join(backupsDir, `.tmp-${filename}`);
@@ -854,6 +862,7 @@ async function createSnapshotInternal(options?: {
 
   try {
     await sqlite.backup(tmpPath);
+    chmodPrivateFile(tmpPath);
     const expectedCounts = readTableRowCounts(sqlite);
     const verification = verifySnapshotFile(tmpPath, expectedCounts);
     if (!verification.ok) {
@@ -862,6 +871,7 @@ async function createSnapshotInternal(options?: {
 
     fs.renameSync(tmpPath, finalPath);
     fs.utimesSync(finalPath, now, now);
+    chmodPrivateFile(finalPath);
 
     const prunedFilenames =
       options?.prune === false
@@ -898,7 +908,9 @@ async function createSnapshotInternal(options?: {
 async function copyIntoLiveDatabase(sourcePath: string) {
   const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
   try {
-    await source.backup(getDbFilePath(), { progress: ({ remainingPages }) => remainingPages });
+    const dbFilePath = getDbFilePath();
+    await source.backup(dbFilePath, { progress: ({ remainingPages }) => remainingPages });
+    chmodSqliteFiles(dbFilePath);
   } finally {
     source.close();
   }

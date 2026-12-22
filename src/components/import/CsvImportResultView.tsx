@@ -1,12 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import type { CsvImportExecuteResult } from "@/lib/import/execute";
 import type { CsvImportPreviewResult } from "@/lib/import/preview";
 
+const FAIL_PAGE_SIZE = 50;
+
 export function CsvImportResultView({
   preview,
-  forceCount,
+  forceImportSet,
+  forceImportAllDuplicates,
   skipErrorRows,
   executing,
   result,
@@ -15,7 +19,8 @@ export function CsvImportResultView({
   onReset,
 }: {
   preview: CsvImportPreviewResult;
-  forceCount: number;
+  forceImportSet: Set<number>;
+  forceImportAllDuplicates: boolean;
   skipErrorRows: boolean;
   executing: boolean;
   result: CsvImportExecuteResult | null;
@@ -23,10 +28,37 @@ export function CsvImportResultView({
   onConfirmExecute: () => void;
   onReset: () => void;
 }) {
+  const [failPage, setFailPage] = useState(1);
+
   if (!result) {
-    const plannedImportCount = preview.summary.readyCount + forceCount;
-    const duplicateSkipped = preview.summary.duplicateCount - forceCount;
-    const toCreateCategories = preview.unmatchedCategories.filter((c) => c.action === "create");
+    const effectiveForceCount = forceImportAllDuplicates
+      ? preview.summary.duplicateCount
+      : forceImportSet.size;
+    const plannedImportCount = preview.summary.readyCount + effectiveForceCount;
+    const duplicateSkipped = preview.summary.duplicateCount - effectiveForceCount;
+
+    const toCreateCategories = preview.unmatchedCategories.filter((cat) => {
+      if (cat.action !== "create") return false;
+      if (!preview.rowsTruncated) {
+        return preview.rows.some(
+          (row) =>
+            row.rawCategory.trim() === cat.name &&
+            (row.status === "ready" ||
+              (row.status === "duplicate" &&
+                (forceImportAllDuplicates || forceImportSet.has(row.rowNumber)))),
+        );
+      }
+      return (
+        cat.readyCount > 0 ||
+        (forceImportAllDuplicates && cat.duplicateCount > 0) ||
+        preview.rows.some(
+          (row) =>
+            row.rawCategory.trim() === cat.name &&
+            row.status === "duplicate" &&
+            forceImportSet.has(row.rowNumber),
+        )
+      );
+    });
 
     return (
       <div className="space-y-4">
@@ -34,27 +66,38 @@ export function CsvImportResultView({
           <h3 className="text-sm font-semibold text-slate-900">确认导入明细</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-lg bg-white border border-slate-200 p-3">
-              <div className="text-slate-500">即将导入（{preview.targetType === "subscription" ? "订阅" : "购物记录"}）</div>
+              <div className="text-slate-500">
+                即将导入（{preview.targetType === "subscription" ? "订阅" : "购物记录"}）
+              </div>
               <div className="text-lg font-bold text-emerald-700 mt-0.5">{plannedImportCount} 条</div>
-              {forceCount > 0 && (
-                <div className="text-[11px] text-amber-700 mt-0.5">含强制导入疑似重复 {forceCount} 条</div>
+              {effectiveForceCount > 0 && (
+                <div className="text-[11px] text-amber-700 mt-0.5">
+                  含强制导入疑似重复 {effectiveForceCount} 条
+                </div>
               )}
             </div>
             <div className="rounded-lg bg-white border border-slate-200 p-3">
               <div className="text-slate-500">将跳过</div>
               <div className="text-lg font-bold text-slate-800 mt-0.5">
-                {duplicateSkipped + preview.summary.refundCount + (skipErrorRows ? preview.summary.errorCount : 0)} 条
+                {duplicateSkipped +
+                  preview.summary.refundCount +
+                  (skipErrorRows ? preview.summary.errorCount : 0)}{" "}
+                条
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 重复 {duplicateSkipped} · 退款 {preview.summary.refundCount}
-                {skipErrorRows && preview.summary.errorCount > 0 ? ` · 错误 ${preview.summary.errorCount}` : ""}
+                {skipErrorRows && preview.summary.errorCount > 0
+                  ? ` · 错误 ${preview.summary.errorCount}`
+                  : ""}
               </div>
             </div>
             <div className="rounded-lg bg-white border border-slate-200 p-3">
               <div className="text-slate-500">错误行</div>
               <div
                 className={`text-lg font-bold mt-0.5 ${
-                  preview.summary.errorCount > 0 && !skipErrorRows ? "text-rose-700" : "text-slate-800"
+                  preview.summary.errorCount > 0 && !skipErrorRows
+                    ? "text-rose-700"
+                    : "text-slate-800"
                 }`}
               >
                 {preview.summary.errorCount} 条
@@ -117,13 +160,18 @@ export function CsvImportResultView({
     );
   }
 
+  const failTotalPages = Math.max(1, Math.ceil(result.failures.length / FAIL_PAGE_SIZE));
+  const safeFailPage = Math.min(failPage, failTotalPages);
+  const pageFailures = result.failures.slice(
+    (safeFailPage - 1) * FAIL_PAGE_SIZE,
+    safeFailPage * FAIL_PAGE_SIZE,
+  );
+
   return (
     <div className="space-y-4">
       <div
         className={`rounded-xl border p-5 space-y-4 ${
-          result.ok
-            ? "border-emerald-200 bg-emerald-50/50"
-            : "border-rose-200 bg-rose-50/60"
+          result.ok ? "border-emerald-200 bg-emerald-50/50" : "border-rose-200 bg-rose-50/60"
         }`}
       >
         <div className="flex items-start gap-3">
@@ -180,10 +228,38 @@ export function CsvImportResultView({
 
         {result.failures.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-xs font-semibold text-rose-900">失败明细与原因：</div>
-            <div className="max-h-48 overflow-y-auto rounded-lg bg-white border border-rose-200 divide-y divide-rose-100 text-xs">
-              {result.failures.map((item) => (
-                <div key={`${item.rowNumber}-${item.name}`} className="px-3 py-2 flex items-start justify-between gap-3">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-rose-900">
+              <span>失败明细与原因（共 {result.failures.length} 条）：</span>
+              {failTotalPages > 1 && (
+                <div className="flex items-center gap-2 font-normal text-rose-800">
+                  <button
+                    type="button"
+                    disabled={safeFailPage <= 1}
+                    onClick={() => setFailPage((p) => Math.max(1, p - 1))}
+                    className="px-2 py-0.5 rounded border border-rose-200 bg-white disabled:opacity-40"
+                  >
+                    上一页
+                  </button>
+                  <span>
+                    {safeFailPage}/{failTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeFailPage >= failTotalPages}
+                    onClick={() => setFailPage((p) => Math.min(failTotalPages, p + 1))}
+                    className="px-2 py-0.5 rounded border border-rose-200 bg-white disabled:opacity-40"
+                  >
+                    下一页
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="max-h-56 overflow-y-auto rounded-lg bg-white border border-rose-200 divide-y divide-rose-100 text-xs">
+              {pageFailures.map((item) => (
+                <div
+                  key={`${item.rowNumber}-${item.name}`}
+                  className="px-3 py-2 flex items-start justify-between gap-3"
+                >
                   <span className="font-medium text-slate-800 shrink-0">
                     第 {item.rowNumber} 行 · {item.name}
                   </span>

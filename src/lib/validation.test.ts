@@ -8,9 +8,13 @@ import {
   buildSafeCsvFilename,
   MAX_AMOUNT_CENTS,
   mergeExpensePatch,
+  parseDashboardQueryParams,
   parseMonthQueryParam,
   parsePurchaseFilterParams,
   parseSubscriptionFilterParams,
+  parseYearQueryParam,
+  validateBudgetBatchPayload,
+  validateBudgetPayload,
   validateCategoryPayload,
   validatePurchasePayload,
   validateSubscriptionPayload,
@@ -210,5 +214,87 @@ it("strictly rejects non-numeric categoryId, non-string note/channel/nextBilling
   expect(validateCategoryPayload({ name: "测试", color: " #4f46e5 " })).toEqual({
     ok: true,
     data: { name: "测试", color: "#4f46e5" },
+  });
+});
+
+describe("budget and dashboard/annual query validation", () => {
+  it("validates single and batch budget payloads", () => {
+    expect(validateBudgetPayload({ categoryId: null, month: null, amountYuan: "5,000.50" })).toEqual({
+      ok: true,
+      data: { categoryId: null, month: null, amountCents: 500050 },
+    });
+    expect(validateBudgetPayload({ categoryId: 2, month: "2026-12", amountCents: 120000 })).toEqual({
+      ok: true,
+      data: { categoryId: 2, month: "2026-12", amountCents: 120000 },
+    });
+    expect(validateBudgetPayload({ categoryId: 0, month: null, amountCents: 100 }).ok).toBe(false);
+    expect(validateBudgetPayload({ categoryId: null, month: "2026-13", amountCents: 100 }).ok).toBe(false);
+    expect(validateBudgetPayload({ categoryId: null, month: null, amountCents: 0 }).ok).toBe(false);
+    expect(validateBudgetPayload({ categoryId: null, month: null, amountCents: -100 }).ok).toBe(false);
+
+    expect(
+      validateBudgetBatchPayload({
+        month: "2026-12",
+        items: [
+          { categoryId: null, amountYuan: "6000" },
+          { categoryId: 1, amountYuan: "" },
+          { categoryId: 2, amountCents: 50000 },
+        ],
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        month: "2026-12",
+        items: [
+          { categoryId: null, amountCents: 600000 },
+          { categoryId: 1, amountCents: null },
+          { categoryId: 2, amountCents: 50000 },
+        ],
+      },
+    });
+
+    // Duplicate scopes rejected
+    expect(
+      validateBudgetBatchPayload({
+        month: null,
+        items: [
+          { categoryId: 1, amountCents: 1000 },
+          { categoryId: 1, amountCents: 2000 },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("validates dashboard presets, custom date ranges, and annual year query params", () => {
+    expect(parseDashboardQueryParams(new URLSearchParams())).toEqual({
+      ok: true,
+      data: { preset: "this_month" },
+    });
+    expect(parseDashboardQueryParams(new URLSearchParams("month=2026-12"))).toEqual({
+      ok: true,
+      data: { month: "2026-12" },
+    });
+    expect(parseDashboardQueryParams(new URLSearchParams("preset=last_12_months"))).toEqual({
+      ok: true,
+      data: { preset: "last_12_months" },
+    });
+    expect(
+      parseDashboardQueryParams(new URLSearchParams("from=2026-01-01&to=2026-03-31")),
+    ).toEqual({
+      ok: true,
+      data: { preset: "custom", from: "2026-01-01", to: "2026-03-31" },
+    });
+
+    expect(parseDashboardQueryParams(new URLSearchParams("preset=invalid")).ok).toBe(false);
+    expect(parseDashboardQueryParams(new URLSearchParams("from=2026-03-31&to=2026-01-01")).ok).toBe(false);
+    expect(parseDashboardQueryParams(new URLSearchParams("from=2026-02-29&to=2026-03-01")).ok).toBe(false);
+    expect(parseDashboardQueryParams(new URLSearchParams("preset=this_month&from=2026-01-01&to=2026-01-31")).ok).toBe(false);
+
+    expect(parseYearQueryParam(new URLSearchParams("year=2026"))).toEqual({
+      ok: true,
+      data: { year: 2026 },
+    });
+    expect(parseYearQueryParam(new URLSearchParams("year=abc")).ok).toBe(false);
+    expect(parseYearQueryParam(new URLSearchParams("year=1800")).ok).toBe(false);
   });
 });

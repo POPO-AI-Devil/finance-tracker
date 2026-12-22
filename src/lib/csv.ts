@@ -1,4 +1,4 @@
-import { formatOriginalAmount, subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
+import { cycleLabel, formatOriginalAmount, subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
 
 const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
 
@@ -59,6 +59,7 @@ export interface SubscriptionCsvRecord extends PaymentCsv {
   name: string;
   amountCents: number;
   billingCycle: BillingCycle;
+  intervalMonths?: number;
   startDate: string;
   nextBillingDate: string;
   status: SubscriptionStatus;
@@ -88,7 +89,7 @@ export function formatSubscriptionsCsv(records: SubscriptionCsvRecord[]): string
   const rows = records.map((item) => [
     item.name,
     formatCentsForInput(item.amountCents),
-    item.billingCycle === "monthly" ? "月付" : "年付",
+    cycleLabel(item.billingCycle, item.intervalMonths),
     item.startDate,
     item.nextBillingDate,
     subscriptionStatusLabel(item),

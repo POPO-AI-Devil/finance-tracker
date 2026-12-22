@@ -11,15 +11,17 @@ export default async function SubscriptionsPage({
   const resolved = await searchParams;
   const subData = listSubscriptions();
   const categories = listCategoriesWithUsage();
+  const openNew = resolved.new === "1";
 
   return (
     <SubscriptionsClient
+      key={openNew ? "new" : "list"}
       initialSubscriptions={subData.items}
       initialActiveMonthlyTotalCents={subData.activeMonthlyTotalCents}
       initialActiveCount={subData.activeCount}
       initialDueSoonCount={subData.dueSoonCount}
       categories={categories}
-      initialOpenNew={resolved.new === "1"}
+      initialOpenNew={openNew}
     />
   );
 }

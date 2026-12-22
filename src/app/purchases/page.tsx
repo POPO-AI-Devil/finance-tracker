@@ -11,12 +11,14 @@ export default async function PurchasesPage({
   const resolved = await searchParams;
   const purchases = listPurchases();
   const categories = listCategoriesWithUsage();
+  const openNew = resolved.new === "1";
 
   return (
     <PurchasesClient
+      key={openNew ? "new" : "list"}
       initialPurchases={purchases}
       categories={categories}
-      initialOpenNew={resolved.new === "1"}
+      initialOpenNew={openNew}
     />
   );
 }

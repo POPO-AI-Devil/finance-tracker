@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
+import { getDisplayDbPath } from "@/db";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "个人记账本 | Finance Tracker",
@@ -12,10 +15,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const dbPath = getDisplayDbPath();
   return (
     <html lang="zh-CN" className="h-full antialiased">
       <body className="min-h-full bg-slate-50 text-slate-900">
-        <AppShell>{children}</AppShell>
+        <AppShell dbPath={dbPath}>{children}</AppShell>
       </body>
     </html>
   );

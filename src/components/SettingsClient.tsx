@@ -257,7 +257,7 @@ export function SettingsClient({
             </div>
             <p>
               所有数据均存储在本地 SQLite 单文件中，不上传任何服务器。定期复制{" "}
-              <code className="px-1 py-0.5 rounded bg-slate-100 font-mono">./data/finance.db</code>{" "}
+              <code className="px-1 py-0.5 rounded bg-slate-100 font-mono">{dbPath}</code>{" "}
               即可完成完整备份。
             </p>
           </div>

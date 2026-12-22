@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Download,
   Pencil,
@@ -41,12 +42,15 @@ export function PurchasesClient({
   categories: CategoryWithUsage[];
   initialOpenNew?: boolean;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState<PurchaseItem[]>(initialPurchases);
   const [monthFilter, setMonthFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [searchInput, setSearchInput] = useState<string>("");
   const [loadingList, setLoadingList] = useState<boolean>(false);
   const [listError, setListError] = useState<string | null>(null);
+  const hasMountedRef = useRef<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const defaultCategoryId = categories[0]?.id ?? 1;
 
@@ -83,6 +87,10 @@ export function PurchasesClient({
     categoryId: string;
     search: string;
   }) {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoadingList(true);
     setListError(null);
     try {
@@ -93,6 +101,7 @@ export function PurchasesClient({
       const qs = params.toString();
       const res = await fetch(`/api/purchases${qs ? `?${qs}` : ""}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
       if (!res.ok) {
         throw new Error("获取购物记录失败");
@@ -100,14 +109,23 @@ export function PurchasesClient({
       const data = (await res.json()) as { purchases: PurchaseItem[] };
       setItems(data.purchases);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       setListError(err instanceof Error ? err.message : "获取购物记录失败");
     } finally {
-      setLoadingList(false);
+      if (abortControllerRef.current === controller) {
+        setLoadingList(false);
+      }
     }
   }
 
-  // Debounce search query changes while keeping select filters immediate
+  // Skip initial SSR-hydrated render; debounce search and abort stale requests
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       void fetchPurchases({
         month: monthFilter,
@@ -117,6 +135,19 @@ export function PurchasesClient({
     }, 180);
     return () => clearTimeout(timer);
   }, [monthFilter, categoryFilter, searchInput]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  function closeModal() {
+    setModalOpen(false);
+    if (initialOpenNew) {
+      router.replace("/purchases", { scroll: false });
+    }
+  }
 
   function openAddModal() {
     setEditingId(null);
@@ -172,12 +203,12 @@ export function PurchasesClient({
         throw new Error(payload.error ?? "保存失败");
       }
 
-      setModalOpen(false);
       await fetchPurchases({
         month: monthFilter,
         categoryId: categoryFilter,
         search: searchInput,
       });
+      closeModal();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -328,17 +359,17 @@ export function PurchasesClient({
       )}
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50/90 border-b border-slate-200 text-xs font-semibold text-slate-500">
             <tr>
-              <th className="px-5 py-3.5 w-32">日期</th>
-              <th className="px-5 py-3.5">商品名称</th>
-              <th className="px-5 py-3.5 w-28">分类</th>
-              <th className="px-5 py-3.5 w-28">购买渠道</th>
-              <th className="px-5 py-3.5 w-32 text-right">金额</th>
-              <th className="px-5 py-3.5">备注</th>
-              <th className="px-5 py-3.5 w-28 text-right">操作</th>
+              <th className="px-4 py-3.5 w-28">日期</th>
+              <th className="px-4 py-3.5">商品名称</th>
+              <th className="px-4 py-3.5 w-24">分类</th>
+              <th className="px-4 py-3.5 w-24">购买渠道</th>
+              <th className="px-4 py-3.5 w-28 text-right">金额</th>
+              <th className="px-4 py-3.5">备注</th>
+              <th className="px-4 py-3.5 w-24 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -355,23 +386,23 @@ export function PurchasesClient({
             ) : (
               items.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="px-5 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
+                  <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
                     {item.purchaseDate}
                   </td>
-                  <td className="px-5 py-3.5 font-medium text-slate-900">{item.name}</td>
-                  <td className="px-5 py-3.5 whitespace-nowrap">
+                  <td className="px-4 py-3.5 font-medium text-slate-900">{item.name}</td>
+                  <td className="px-4 py-3.5 whitespace-nowrap">
                     <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                   </td>
-                  <td className="px-5 py-3.5 text-slate-600 whitespace-nowrap">
+                  <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
                     {item.channel || <span className="text-slate-300">-</span>}
                   </td>
-                  <td className="px-5 py-3.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                  <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                     {formatCentsToYuan(item.amountCents)}
                   </td>
-                  <td className="px-5 py-3.5 text-slate-500 max-w-xs truncate">
+                  <td className="px-4 py-3.5 text-slate-500 max-w-xs truncate">
                     {item.note || <span className="text-slate-300">-</span>}
                   </td>
-                  <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
@@ -413,7 +444,7 @@ export function PurchasesClient({
               </h2>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 aria-label="关闭弹窗"
                 className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
               >
@@ -545,7 +576,7 @@ export function PurchasesClient({
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
                   disabled={submitting}
                   className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
                 >

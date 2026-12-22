@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CalendarClock,
@@ -53,6 +54,7 @@ export function SubscriptionsClient({
   categories: CategoryWithUsage[];
   initialOpenNew?: boolean;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
   const [activeMonthlyTotalCents, setActiveMonthlyTotalCents] = useState<number>(
     initialActiveMonthlyTotalCents,
@@ -107,6 +109,13 @@ export function SubscriptionsClient({
       setDueSoonCount(data.dueSoonCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载订阅列表失败");
+    }
+  }
+
+  function closeModal() {
+    setModalOpen(false);
+    if (initialOpenNew) {
+      router.replace("/subscriptions", { scroll: false });
     }
   }
 
@@ -198,8 +207,8 @@ export function SubscriptionsClient({
         throw new Error(payload.error ?? "保存订阅失败");
       }
 
-      setModalOpen(false);
       await refreshSubscriptions();
+      closeModal();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存订阅失败");
     } finally {
@@ -383,17 +392,17 @@ export function SubscriptionsClient({
       )}
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50/90 border-b border-slate-200 text-xs font-semibold text-slate-500">
             <tr>
-              <th className="px-5 py-3.5">订阅名称</th>
-              <th className="px-5 py-3.5 w-28">分类</th>
-              <th className="px-5 py-3.5 w-40">金额 / 周期</th>
-              <th className="px-5 py-3.5 w-32">开始日期</th>
-              <th className="px-5 py-3.5 w-44">下次扣费日</th>
-              <th className="px-5 py-3.5 w-28">状态</th>
-              <th className="px-5 py-3.5 w-36 text-right">操作</th>
+              <th className="px-4 py-3.5 min-w-[160px]">订阅名称</th>
+              <th className="px-4 py-3.5 w-24">分类</th>
+              <th className="px-4 py-3.5 w-32">金额 / 周期</th>
+              <th className="px-4 py-3.5 w-28">开始日期</th>
+              <th className="px-4 py-3.5 w-36">下次扣费日</th>
+              <th className="px-4 py-3.5 w-20">状态</th>
+              <th className="px-4 py-3.5 w-32 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -417,7 +426,7 @@ export function SubscriptionsClient({
                           : "hover:bg-slate-50/70"
                     }`}
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <div
                         className={`font-medium ${
                           isCancelled ? "text-slate-500 line-through" : "text-slate-900"
@@ -432,11 +441,11 @@ export function SubscriptionsClient({
                       )}
                     </td>
 
-                    <td className="px-5 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                     </td>
 
-                    <td className="px-5 py-3.5 tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
                       <div className="font-semibold text-slate-900">
                         {formatCentsToYuan(item.amountCents)}
                         <span className="text-xs font-normal text-slate-500 ml-1">
@@ -450,11 +459,11 @@ export function SubscriptionsClient({
                       )}
                     </td>
 
-                    <td className="px-5 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
                       {item.startDate}
                     </td>
 
-                    <td className="px-5 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-2 tabular-nums">
                         <span
                           className={`font-medium ${
@@ -480,7 +489,7 @@ export function SubscriptionsClient({
                       </div>
                     </td>
 
-                    <td className="px-5 py-3.5 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           item.status === "active"
@@ -492,7 +501,7 @@ export function SubscriptionsClient({
                       </span>
                     </td>
 
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
@@ -542,7 +551,7 @@ export function SubscriptionsClient({
               </h2>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
                 aria-label="关闭弹窗"
                 className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
               >
@@ -709,7 +718,7 @@ export function SubscriptionsClient({
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
                   disabled={submitting}
                   className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
                 >

@@ -4,6 +4,11 @@ import { getDb } from "@/db";
 import { settings } from "@/db/schema";
 import type { ValidationResult } from "@/lib/validation";
 import {
+  parseNtfyServerUrlSyntax,
+  validateNtfyServerUrlPolicy,
+  validateSmtpHostPolicy,
+} from "./network-guard";
+import {
   DEFAULT_LEAD_DAYS,
   DEFAULT_SEND_TIME,
   DEFAULT_TRIAL_ENABLED,
@@ -53,8 +58,22 @@ export const SECRET_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
 
 const ALL_SETTING_KEYS = Object.values(SETTING_KEYS);
 
+export const TELEGRAM_BOT_TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
+const SINGLE_EMAIL_RE =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const MAX_EMAIL_RECIPIENTS = 20;
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
-  return Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return false;
+  }
+  for (const key of Object.keys(raw)) {
+    if (PROTOTYPE_KEYS.has(key)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function readEnvString(name: string): string | undefined {
@@ -119,39 +138,16 @@ function parseDbSendTime(raw: string | undefined): string {
 }
 
 export function normalizeNtfyServerUrl(raw: string): ValidationResult<string> {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { ok: true, data: DEFAULT_NTFY_SERVER_URL };
-  }
-  if (/[\r\n]/.test(trimmed)) {
-    return { ok: false, error: "ntfy 服务器地址不能包含换行符" };
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { ok: false, error: "ntfy 服务器地址格式无效，须为 http(s) URL" };
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { ok: false, error: "ntfy 服务器地址仅支持 http 或 https 协议" };
-  }
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
-    return { ok: false, error: "ntfy 服务器地址不应包含账号信息、查询参数或锚点" };
-  }
-  const cleanPath = parsed.pathname.replace(/\/+$/, "");
-  return {
-    ok: true,
-    data: `${parsed.origin}${cleanPath}`,
-  };
+  return validateNtfyServerUrlPolicy(raw, DEFAULT_NTFY_SERVER_URL);
 }
 
-function validateSafeSingleLine(
+export function validateSafeSingleLine(
   value: string,
   label: string,
   maxLength = 256,
 ): ValidationResult<string> {
-  if (/[\r\n]/.test(value)) {
-    return { ok: false, error: `${label}不能包含换行符` };
+  if (/[\r\n\0]/.test(value)) {
+    return { ok: false, error: `${label}不能包含换行或空字符` };
   }
   const trimmed = value.trim();
   if (trimmed.length > maxLength) {
@@ -160,16 +156,43 @@ function validateSafeSingleLine(
   return { ok: true, data: trimmed };
 }
 
-function validateAddressField(value: string, label: string): ValidationResult<string> {
-  const lineCheck = validateSafeSingleLine(value, label, 320);
+export function isValidSingleEmailAddress(email: string): boolean {
+  if (!email || email.length > 254) return false;
+  const atIdx = email.indexOf("@");
+  if (atIdx <= 0 || atIdx > 64) return false;
+  return SINGLE_EMAIL_RE.test(email);
+}
+
+export function validateEmailFromField(value: string): ValidationResult<string> {
+  const lineCheck = validateSafeSingleLine(value, "发件人", 254);
   if (!lineCheck.ok) return lineCheck;
   const trimmed = lineCheck.data;
   if (!trimmed) return { ok: true, data: "" };
-  const parts = trimmed.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => !p.includes("@"))) {
-    return { ok: false, error: `${label}格式无效，请填写有效的邮箱地址` };
+  if (trimmed.includes(",") || trimmed.includes(";") || /\s/.test(trimmed)) {
+    return { ok: false, error: "发件人仅允许填写单个合法邮箱地址" };
+  }
+  if (!isValidSingleEmailAddress(trimmed)) {
+    return { ok: false, error: "发件人邮箱格式无效" };
   }
   return { ok: true, data: trimmed };
+}
+
+export function validateEmailToField(value: string): ValidationResult<string> {
+  const lineCheck = validateSafeSingleLine(value, "收件人", 320);
+  if (!lineCheck.ok) return lineCheck;
+  const trimmed = lineCheck.data;
+  if (!trimmed) return { ok: true, data: "" };
+  const parts = trimmed.split(",").map((p) => p.trim());
+  if (parts.some((p) => !p)) {
+    return { ok: false, error: "收件人列表包含空邮箱地址" };
+  }
+  if (parts.length > MAX_EMAIL_RECIPIENTS) {
+    return { ok: false, error: `收件人数量不能超过 ${MAX_EMAIL_RECIPIENTS} 个` };
+  }
+  if (parts.some((p) => !isValidSingleEmailAddress(p))) {
+    return { ok: false, error: "收件人包含格式无效的邮箱地址" };
+  }
+  return { ok: true, data: parts.join(", ") };
 }
 
 export function isNotifySchedulerDisabledByEnv(): boolean {
@@ -202,8 +225,9 @@ export function readStoredNotifySettingsWithState(): StoredNotifySettingsState {
     .all();
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
-  const serverUrlRes = normalizeNtfyServerUrl(
+  const serverUrlRes = parseNtfyServerUrlSyntax(
     map.get(SETTING_KEYS.ntfyServerUrl) ?? DEFAULT_NTFY_SERVER_URL,
+    DEFAULT_NTFY_SERVER_URL,
   );
   const ntfyTokenRes = openSecretDetail(
     SETTING_KEYS.ntfyToken,
@@ -227,7 +251,7 @@ export function readStoredNotifySettingsWithState(): StoredNotifySettingsState {
       },
       ntfy: {
         enabled: parseDbBoolean(map.get(SETTING_KEYS.ntfyEnabled), false),
-        serverUrl: serverUrlRes.ok ? serverUrlRes.data : DEFAULT_NTFY_SERVER_URL,
+        serverUrl: serverUrlRes.ok ? serverUrlRes.data.url : DEFAULT_NTFY_SERVER_URL,
         topic: map.get(SETTING_KEYS.ntfyTopic) ?? "",
         token: ntfyTokenRes.value,
       },
@@ -321,9 +345,9 @@ export function applyEnvOverrides(base: NotifySettings): {
 
   const envNtfyUrl = readEnvString("NOTIFY_NTFY_URL");
   if (envNtfyUrl !== undefined) {
-    const parsed = normalizeNtfyServerUrl(envNtfyUrl);
+    const parsed = parseNtfyServerUrlSyntax(envNtfyUrl, DEFAULT_NTFY_SERVER_URL);
     if (parsed.ok) {
-      resolved.ntfy.serverUrl = parsed.data;
+      resolved.ntfy.serverUrl = parsed.data.url;
       envOverrides.ntfyServerUrl = true;
     }
   }
@@ -494,11 +518,11 @@ export function validateChannelConfigForDelivery(
     if (!config.ntfy.topic.trim()) {
       return { ok: false, error: "启用或测试 ntfy 推送前，请填写 Topic" };
     }
-    if (/[\s/\\?#]/.test(config.ntfy.topic.trim())) {
+    if (/[\s/\\?#\0]/.test(config.ntfy.topic.trim())) {
       return { ok: false, error: "ntfy Topic 不能包含空格或 / ? # 等特殊字符" };
     }
-    if (/[\r\n]/.test(config.ntfy.token)) {
-      return { ok: false, error: "ntfy Token 不能包含换行符" };
+    if (/[\r\n\0]/.test(config.ntfy.token)) {
+      return { ok: false, error: "ntfy Token 不能包含换行或空字符" };
     }
     return { ok: true, data: true };
   }
@@ -508,7 +532,7 @@ export function validateChannelConfigForDelivery(
     if (!token) {
       return { ok: false, error: "启用或测试 Telegram 推送前，请填写 Bot Token" };
     }
-    if (/[\s/\\?#]/.test(token)) {
+    if (token.length > 256 || !TELEGRAM_BOT_TOKEN_RE.test(token)) {
       return { ok: false, error: "Telegram Bot Token 格式无效" };
     }
     if (!config.telegram.chatId.trim()) {
@@ -520,6 +544,8 @@ export function validateChannelConfigForDelivery(
   if (!config.email.host.trim()) {
     return { ok: false, error: "启用或测试邮件推送前，请填写 SMTP 主机" };
   }
+  const smtpHostCheck = validateSmtpHostPolicy(config.email.host);
+  if (!smtpHostCheck.ok) return smtpHostCheck;
   if (
     !Number.isSafeInteger(config.email.port) ||
     config.email.port < 1 ||
@@ -530,12 +556,12 @@ export function validateChannelConfigForDelivery(
   if (!config.email.from.trim()) {
     return { ok: false, error: "启用或测试邮件推送前，请填写发件人邮箱" };
   }
-  const fromCheck = validateAddressField(config.email.from, "发件人");
+  const fromCheck = validateEmailFromField(config.email.from);
   if (!fromCheck.ok) return fromCheck;
   if (!config.email.to.trim()) {
     return { ok: false, error: "启用或测试邮件推送前，请填写收件人邮箱" };
   }
-  const toCheck = validateAddressField(config.email.to, "收件人");
+  const toCheck = validateEmailToField(config.email.to);
   if (!toCheck.ok) return toCheck;
 
   return { ok: true, data: true };
@@ -557,10 +583,13 @@ function mergeSecretUpdate(
   if (typeof incoming !== "string") {
     return { ok: false, error: `${label}必须为文本` };
   }
-  if (/[\r\n]/.test(incoming)) {
-    return { ok: false, error: `${label}不能包含换行符` };
+  if (/[\r\n\0]/.test(incoming)) {
+    return { ok: false, error: `${label}不能包含换行或空字符` };
   }
   const trimmed = incoming.trim();
+  if (trimmed.length > 512) {
+    return { ok: false, error: `${label}长度不能超过 512 个字符` };
+  }
   if (isUnreadable && trimmed === "") {
     return { ok: true, data: current };
   }
@@ -667,7 +696,10 @@ export function mergeNotifySettingsPatch(
       Boolean(options?.unreadableSecrets?.telegramBotToken),
     );
     if (!botTokenRes.ok) return botTokenRes;
-    if (botTokenRes.data && /[\s/\\?#]/.test(botTokenRes.data)) {
+    if (
+      botTokenRes.data &&
+      (botTokenRes.data.length > 256 || !TELEGRAM_BOT_TOKEN_RE.test(botTokenRes.data))
+    ) {
       return { ok: false, error: "Telegram Bot Token 格式无效" };
     }
     next.telegram.botToken = botTokenRes.data;
@@ -696,7 +728,7 @@ export function mergeNotifySettingsPatch(
       if (typeof patch.email.host !== "string") {
         return { ok: false, error: "SMTP 主机须为文本" };
       }
-      const hostRes = validateSafeSingleLine(patch.email.host, "SMTP 主机", 255);
+      const hostRes = validateSmtpHostPolicy(patch.email.host);
       if (!hostRes.ok) return hostRes;
       next.email.host = hostRes.data;
     }
@@ -735,7 +767,7 @@ export function mergeNotifySettingsPatch(
       if (typeof patch.email.from !== "string") {
         return { ok: false, error: "发件人邮箱须为文本" };
       }
-      const fromRes = validateAddressField(patch.email.from, "发件人");
+      const fromRes = validateEmailFromField(patch.email.from);
       if (!fromRes.ok) return fromRes;
       next.email.from = fromRes.data;
     }
@@ -743,7 +775,7 @@ export function mergeNotifySettingsPatch(
       if (typeof patch.email.to !== "string") {
         return { ok: false, error: "收件人邮箱须为文本" };
       }
-      const toRes = validateAddressField(patch.email.to, "收件人");
+      const toRes = validateEmailToField(patch.email.to);
       if (!toRes.ok) return toRes;
       next.email.to = toRes.data;
     }

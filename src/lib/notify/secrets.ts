@@ -1,6 +1,17 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { getDbFilePath } from "@/db";
+
+function tryTightenKeyPermissions(path: string): void {
+  try {
+    const stat = lstatSync(path);
+    if (stat.isFile() && (stat.mode & 0o777) !== 0o600) {
+      chmodSync(path, 0o600);
+    }
+  } catch {
+    // Best-effort permission hardening; missing key files still fail on readFileSync.
+  }
+}
 
 // SQLite snapshots are downloadable. Keep the key outside the database.
 function readKey(create: boolean): Buffer {
@@ -12,6 +23,7 @@ function readKey(create: boolean): Buffer {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
   }
+  tryTightenKeyPermissions(path);
   return readFileSync(path);
 }
 

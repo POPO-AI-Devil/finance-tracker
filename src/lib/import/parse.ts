@@ -1,3 +1,17 @@
+export const DEFAULT_CSV_IMPORT_MAX_ROWS = 20_000;
+
+export function getCsvImportMaxRows(raw: string | undefined = process.env.CSV_IMPORT_MAX_ROWS): number {
+  const trimmed = raw?.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) {
+    return DEFAULT_CSV_IMPORT_MAX_ROWS;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return DEFAULT_CSV_IMPORT_MAX_ROWS;
+  }
+  return parsed;
+}
+
 export interface ParsedCsvRow {
   rowNumber: number;
   lineNumber: number;
@@ -17,13 +31,24 @@ function isBlankRow(cells: string[]): boolean {
  * Parses RFC 4180 CSV text supporting quoted fields, escaped double-quotes (""),
  * embedded newlines inside quotes, and CRLF / LF / CR line endings.
  */
-export function parseCsvText(rawText: string): ParsedCsvTable {
+export function parseCsvText(
+  rawText: string,
+  maxRows: number = getCsvImportMaxRows(),
+): ParsedCsvTable {
   const text = rawText.startsWith("\uFEFF") ? rawText.slice(1) : rawText;
   if (!text.trim()) {
     throw new Error("CSV 文件内容为空");
   }
 
   const rawRecords: Array<{ lineNumber: number; cells: string[] }> = [];
+  const pushRecord = (cells: string[], startLine: number) => {
+    if (isBlankRow(cells)) return;
+    if (rawRecords.length > maxRows) {
+      throw new Error(`CSV 数据行数超过最大限制（最多 ${maxRows} 行），请拆分文件后分批导入`);
+    }
+    rawRecords.push({ lineNumber: startLine, cells });
+  };
+
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
@@ -74,9 +99,7 @@ export function parseCsvText(rawText: string): ParsedCsvTable {
           i += 1;
         }
         row.push(cell);
-        if (!isBlankRow(row)) {
-          rawRecords.push({ lineNumber: rowStartLine, cells: row });
-        }
+        pushRecord(row, rowStartLine);
         row = [];
         cell = "";
         justClosedQuote = false;
@@ -109,9 +132,7 @@ export function parseCsvText(rawText: string): ParsedCsvTable {
         i += 1;
       }
       row.push(cell);
-      if (!isBlankRow(row)) {
-        rawRecords.push({ lineNumber: rowStartLine, cells: row });
-      }
+      pushRecord(row, rowStartLine);
       row = [];
       cell = "";
       fieldStarted = false;
@@ -130,9 +151,7 @@ export function parseCsvText(rawText: string): ParsedCsvTable {
 
   if (fieldStarted || justClosedQuote || row.length > 0) {
     row.push(cell);
-    if (!isBlankRow(row)) {
-      rawRecords.push({ lineNumber: rowStartLine, cells: row });
-    }
+    pushRecord(row, rowStartLine);
   }
 
   if (rawRecords.length === 0) {

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { parseCsvText } from "./parse";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_CSV_IMPORT_MAX_ROWS, getCsvImportMaxRows, parseCsvText } from "./parse";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("RFC 4180 CSV parser", () => {
   it("parses quoted commas, escaped double quotes, and embedded newlines", () => {
@@ -46,5 +50,20 @@ describe("RFC 4180 CSV parser", () => {
     expect(() => parseCsvText('名称,金额\n"abc"def,10.00')).toThrow(/引号格式无效/);
     expect(() => parseCsvText('名称,金额\nabc"def,10.00')).toThrow(/引号格式无效/);
     expect(() => parseCsvText("   ")).toThrow(/为空/);
+  });
+
+  it("enforces configurable CSV_IMPORT_MAX_ROWS with default 20000", () => {
+    expect(getCsvImportMaxRows(undefined)).toBe(DEFAULT_CSV_IMPORT_MAX_ROWS);
+    expect(getCsvImportMaxRows("0")).toBe(DEFAULT_CSV_IMPORT_MAX_ROWS);
+    expect(getCsvImportMaxRows("-5")).toBe(DEFAULT_CSV_IMPORT_MAX_ROWS);
+    expect(getCsvImportMaxRows("abc")).toBe(DEFAULT_CSV_IMPORT_MAX_ROWS);
+    vi.stubEnv("CSV_IMPORT_MAX_ROWS", "3");
+    expect(getCsvImportMaxRows()).toBe(3);
+
+    const threeRows = "名称,金额\nA,1\nB,2\nC,3\n";
+    expect(parseCsvText(threeRows).rows).toHaveLength(3);
+
+    const fourRows = "名称,金额\nA,1\nB,2\nC,3\nD,4\n";
+    expect(() => parseCsvText(fourRows)).toThrow(/最多 3 行/);
   });
 });

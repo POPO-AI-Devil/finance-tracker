@@ -49,7 +49,11 @@ export function PurchasesClient({
   const [searchInput, setSearchInput] = useState<string>("");
   const [loadingList, setLoadingList] = useState<boolean>(false);
   const [listError, setListError] = useState<string | null>(null);
-  const hasMountedRef = useRef<boolean>(false);
+  const lastFetchedFiltersRef = useRef({
+    month: "",
+    categoryId: "",
+    search: "",
+  });
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const defaultCategoryId = categories[0]?.id ?? 1;
@@ -107,6 +111,7 @@ export function PurchasesClient({
         throw new Error("获取购物记录失败");
       }
       const data = (await res.json()) as { purchases: PurchaseItem[] };
+      lastFetchedFiltersRef.current = nextFilters;
       setItems(data.purchases);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -120,10 +125,15 @@ export function PurchasesClient({
     }
   }
 
-  // Skip initial SSR-hydrated render; debounce search and abort stale requests
+  // Skip initial SSR-hydrated render (even under Strict Mode double-mount);
+  // debounce search and abort stale requests when filters actually change.
   useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
+    const last = lastFetchedFiltersRef.current;
+    if (
+      last.month === monthFilter &&
+      last.categoryId === categoryFilter &&
+      last.search === searchInput
+    ) {
       return;
     }
     const timer = setTimeout(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -110,8 +110,12 @@ function SecretStatusBadge({
 
 export function NotifySettingsSection({
   initialState,
+  refreshKey = 0,
+  restoredCredentialChannels = [],
 }: {
   initialState: InitialNotifyState;
+  refreshKey?: number;
+  restoredCredentialChannels?: NotifyChannel[];
 }) {
   const [settings, setSettings] = useState<PublicNotifySettings>(initialState.settings);
   const [logs, setLogs] = useState<NotificationLogItem[]>(initialState.logs);
@@ -174,6 +178,33 @@ export function NotifySettingsSection({
     unreadableChannelLabels.push("邮件（SMTP 密码）");
   }
 
+  const restoredChannelSet = new Set(restoredCredentialChannels);
+  const restoredCredentialLabels: string[] = [];
+  if (
+    !settings.ntfy.tokenUnreadable &&
+    !settings.ntfy.tokenConfigured &&
+    !env.ntfyToken &&
+    restoredChannelSet.has("ntfy")
+  ) {
+    restoredCredentialLabels.push("ntfy（Token，如有）");
+  }
+  if (
+    !settings.telegram.botTokenUnreadable &&
+    !settings.telegram.botTokenConfigured &&
+    !env.telegramBotToken &&
+    (restoredChannelSet.has("telegram") || settings.telegram.enabled)
+  ) {
+    restoredCredentialLabels.push("Telegram Bot（Bot Token）");
+  }
+  if (
+    !settings.email.passwordUnreadable &&
+    !settings.email.passwordConfigured &&
+    !env.emailPassword &&
+    (restoredChannelSet.has("email") || (settings.email.enabled && settings.email.user.trim().length > 0))
+  ) {
+    restoredCredentialLabels.push("邮件（SMTP 密码）");
+  }
+
   function syncDraftsFromPublic(next: PublicNotifySettings) {
     setSettings(next);
     setLeadDaysText(next.rules.leadDays.join(","));
@@ -197,6 +228,38 @@ export function NotifySettingsSection({
     setEmailFrom(next.email.from);
     setEmailTo(next.email.to);
   }
+
+  useEffect(() => {
+    if (refreshKey === 0) return;
+    let cancelled = false;
+    async function reloadFromServer() {
+      try {
+        const [settingsRes, logsRes] = await Promise.all([
+          fetch("/api/notify/settings", { cache: "no-store" }),
+          fetch("/api/notify/logs?limit=20", { cache: "no-store" }),
+        ]);
+        if (cancelled) return;
+        if (settingsRes.ok) {
+          const settingsData = (await settingsRes.json()) as { settings?: PublicNotifySettings };
+          if (!cancelled && settingsData.settings) {
+            syncDraftsFromPublic(settingsData.settings);
+          }
+        }
+        if (logsRes.ok) {
+          const logsData = (await logsRes.json()) as { logs?: NotificationLogItem[] };
+          if (!cancelled && logsData.logs) {
+            setLogs(logsData.logs);
+          }
+        }
+      } catch {
+        // Ignore transient reload failures; router.refresh still updates server state.
+      }
+    }
+    void reloadFromServer();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
 
   function buildNtfyPatch(): NonNullable<NotifySettingsPatch["ntfy"]> {
     return {
@@ -384,6 +447,23 @@ export function NotifySettingsSection({
             </div>
             <p className="text-xs text-amber-800">
               对应渠道已保存的加密凭据无法解密。保存其他规则时会保留原密文不会被空值覆盖；只有重新填写新凭据或点击对应字段右侧「清除」才会替换。
+            </p>
+          </div>
+        </div>
+      )}
+
+      {restoredCredentialLabels.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-medium">
+              已恢复非敏感推送配置，备份不包含加密凭据与密钥文件，请重新填写以下凭据：{restoredCredentialLabels.join("、")}
+            </div>
+            <p className="text-xs text-amber-800">
+              如需继续使用对应渠道推送，请补充 Token 或密码后保存推送设置（无需凭据的渠道可忽略）。
             </p>
           </div>
         </div>

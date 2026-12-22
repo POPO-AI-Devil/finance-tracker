@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { JsonRestorePreview, PublicSnapshotInfo } from "@/lib/backup";
+import type { NotifyChannel } from "@/lib/notify/types";
 import { ConfirmModal } from "./ConfirmModal";
 
 
@@ -43,12 +44,23 @@ function formatTimestamp(iso: string): string {
   });
 }
 
+function channelDisplayName(channel: NotifyChannel): string {
+  switch (channel) {
+    case "ntfy":
+      return "ntfy";
+    case "telegram":
+      return "Telegram Bot";
+    case "email":
+      return "邮件（SMTP）";
+  }
+}
+
 export function BackupRestoreSection({
   initialState,
   onDataRestored,
 }: {
   initialState: InitialBackupState;
-  onDataRestored: () => Promise<void> | void;
+  onDataRestored: (meta?: { notifyCredentialChannels?: NotifyChannel[] }) => Promise<void> | void;
 }) {
   const [snapshots, setSnapshots] = useState<PublicSnapshotInfo[]>(initialState.snapshots);
   const [backupsDir, setBackupsDir] = useState<string>(initialState.backupsDir);
@@ -207,6 +219,8 @@ export function BackupRestoreSection({
         error?: string;
         preRestoreSnapshot?: PublicSnapshotInfo;
         imported?: { categories: number; purchases: number; subscriptions: number };
+        importedSettingsCount?: number;
+        notifyCredentialChannels?: NotifyChannel[];
       };
       if (!res.ok || !payload.imported) {
         throw new Error(payload.error ?? "恢复数据失败");
@@ -215,11 +229,21 @@ export function BackupRestoreSection({
       const snapName = payload.preRestoreSnapshot?.filename
         ? `，已预先保存快照 ${payload.preRestoreSnapshot.filename}`
         : "";
+      const credentialChannels = payload.notifyCredentialChannels ?? [];
+      const notifyNote =
+        credentialChannels.length > 0
+          ? `；已恢复推送非敏感配置，请前往上方「提醒推送」重新填写凭据（${credentialChannels.map(channelDisplayName).join("、")}）`
+          : (payload.importedSettingsCount ?? 0) > 0
+            ? `；已恢复 ${payload.importedSettingsCount} 项推送设置`
+            : "";
       setNotice(
-        `已恢复 ${payload.imported.categories} 个分类、${payload.imported.purchases} 笔购物记录、${payload.imported.subscriptions} 项订阅${snapName}`,
+        `已恢复 ${payload.imported.categories} 个分类、${payload.imported.purchases} 笔购物记录、${payload.imported.subscriptions} 项订阅${snapName}${notifyNote}`,
       );
       clearPendingRestore();
-      await Promise.all([refreshBackups(), Promise.resolve(onDataRestored())]);
+      await Promise.all([
+        refreshBackups(),
+        Promise.resolve(onDataRestored({ notifyCredentialChannels: credentialChannels })),
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "恢复数据失败");
       setConfirmOpen(false);
@@ -328,6 +352,7 @@ export function BackupRestoreSection({
                 {restorePreview.willImport.categories} 个分类 ·{" "}
                 {restorePreview.willImport.purchases} 笔购物记录 ·{" "}
                 {restorePreview.willImport.subscriptions} 项订阅 · {restorePreview.willImport.charges} 笔扣款
+                {restorePreview.willImport.settings > 0 ? ` · ${restorePreview.willImport.settings} 项设置` : ""}
               </div>
             </div>
             <div className="rounded-lg bg-white border border-slate-200 p-3 space-y-1">
@@ -336,6 +361,7 @@ export function BackupRestoreSection({
                 {restorePreview.currentCounts.categories} 个分类 ·{" "}
                 {restorePreview.currentCounts.purchases} 笔购物记录 ·{" "}
                 {restorePreview.currentCounts.subscriptions} 项订阅 · {restorePreview.currentCounts.charges} 笔扣款
+                {restorePreview.currentCounts.settings > 0 ? ` · ${restorePreview.currentCounts.settings} 项设置` : ""}
               </div>
             </div>
           </div>

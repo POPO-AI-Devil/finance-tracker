@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Database, Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { CATEGORY_COLOR_SWATCHES } from "@/db/presets";
+import type { NotifyChannel } from "@/lib/notify/types";
 import type { CategoryWithUsage } from "@/lib/queries";
 import { BackupRestoreSection, type InitialBackupState } from "./BackupRestoreSection";
 import { CategoryBadge } from "./CategoryBadge";
@@ -31,6 +32,8 @@ export function SettingsClient({
 
   const [deleteTarget, setDeleteTarget] = useState<CategoryWithUsage | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [notifyRefreshKey, setNotifyRefreshKey] = useState(0);
+  const [restoredCredentialChannels, setRestoredCredentialChannels] = useState<NotifyChannel[]>([]);
 
   async function refreshCategories() {
     const res = await fetch("/api/categories", { cache: "no-store" });
@@ -272,11 +275,17 @@ export function SettingsClient({
         </section>
       </div>
 
-      <NotifySettingsSection initialState={initialNotifyState} />
+      <NotifySettingsSection
+        initialState={initialNotifyState}
+        refreshKey={notifyRefreshKey}
+        restoredCredentialChannels={restoredCredentialChannels}
+      />
 
       <BackupRestoreSection
         initialState={initialBackupState}
-        onDataRestored={async () => {
+        onDataRestored={async (meta) => {
+          setRestoredCredentialChannels(meta?.notifyCredentialChannels ?? []);
+          setNotifyRefreshKey((k) => k + 1);
           await refreshCategories();
           router.refresh();
         }}

@@ -239,3 +239,12 @@ tar -tf "$backup" &&
 - **全局快捷键**：焦点不在文本输入/选择控件且无弹窗打开时，按 `N` 新建购物记录、按 `Shift+N` 新建订阅、按 `/` 聚焦列表搜索框、按 `?`（或点击侧栏「快捷键帮助」）打开快捷键说明；弹窗打开时按 `Esc` 关闭弹窗。
 - **批量操作**：购物与订阅列表支持多选批量修改分类和批量删除；执行前会调用 `/api/{purchases,subscriptions}/batch/preview` 预览受影响条数与金额（订阅删除同时统计关联扣款历史数），批量删除须勾选二次确认并显式携带 `confirm: true`，后端在单个 SQLite 事务内原子提交，所有新写接口均接入 `src/lib/request-guard.ts` 校验同源与 JSON Content-Type。
 - **筛选 URL 同步与服务端分页**：购物（新增备注关键字、支付方式、金额区间、任意起止日期）与订阅（新增名称搜索、分类、「已过期」状态）的所有筛选条件均同步至 URL query string，支持刷新及浏览器前进后退恢复；购物列表默认每页 50 条（支持 20/50/100/200 切换），筛选与跨页合计金额均在服务端由 SQL 完成并配复合索引迁移，CSV 导出仍返回筛选条件下的完整全集。
+
+## 安全与文件限制说明
+
+- **写接口与请求体限制**：全站状态变更接口（`POST`/`PATCH`/`PUT`/`DELETE`）统一校验同源来源（`Sec-Fetch-Site`、`Origin`/`Host`、`ALLOWED_ORIGINS`）及 `Content-Type: application/json`（`DELETE` 除外），并按接口分级限制 JSON 请求体大小（普通接口 `16 KB`、批量操作 `64 KB`、CSV 导入默认 `10 MB`、JSON 备份恢复默认 `50 MB` 且 `BACKUP_JSON_MAX_MB` 最大钳位至 `100 MB`）。
+- **上传与文件格式校验**：
+  - **CSV 导入**：前端与后端同时校验 `.csv` 扩展名、MIME / Data URL 白名单（`text/csv`、`application/csv`、`application/vnd.ms-excel`、`text/plain`），严格拒绝含 NUL 字节（`0x00`）、常见二进制魔数、UTF-16/32 BOM 及控制字符比例过高的伪装文件；解析器限制最多 `64` 列、单单元格最多 `4,096` 字符、单文件默认最多 `20,000` 行（`CSV_IMPORT_MAX_ROWS`），并对预览显示字段与 `forceImportRows` 长度进行截断/限制。
+  - **JSON 备份恢复**：校验 `.json` 扩展名与 MIME 白名单及文件头无 NUL/二进制魔数；严格校验 Schema 白名单（拒绝未知键与 `__proto__`/`constructor`/`prototype`）、嵌套深度（`<= 16`）、各表最大条目数、时间戳格式及全部字符串的 NUL 禁令。
+- **本地数据与快照权限**：数据目录与 `backups/` 目录默认使用 `0o700` 权限，SQLite 数据库文件与快照文件使用 `0o600` 权限；快照校验与下载通过 `O_RDONLY | O_NOFOLLOW` 打开并验证 `"SQLite format 3\0"` 文件头魔数后流式输出，拒绝符号链接。
+- **响应头与信息脱敏**：全站下发 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy` 与 `Content-Security-Policy`（含 `frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`），所有 `/api/*` 响应携带 `Cache-Control: no-store`；工作目录外的 `FINANCE_DB_PATH` 在界面与 API 中以 `.../<上级目录>/<文件名>` 脱敏展示，500 异常仅记录服务端日志而不向客户端透传底层 `fs`/SQLite 错误详情。

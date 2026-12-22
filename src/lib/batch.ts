@@ -3,7 +3,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, charges, purchases, subscriptions } from "@/db/schema";
 import { readJsonBodyWithLimit } from "./backup";
-import { guardWriteRequest } from "./request-guard";
+import { guardWriteRequest, serverErrorResponse } from "./request-guard";
 import { validateBatchPayload, type BatchPayload } from "./validation";
 
 const MAX_BATCH_BODY_BYTES = 64 * 1024; // 64 KB
@@ -225,7 +225,6 @@ export async function handleBatchPostRequest(
     if (err instanceof BatchError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    const message = err instanceof Error ? err.message : "批量操作失败";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return serverErrorResponse(`batch:${kind}:${mode}`, err, "批量操作失败，请查看服务端日志");
   }
 }

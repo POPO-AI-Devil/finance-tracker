@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions } from "@/db/schema";
-import { guardWriteRequest } from "@/lib/request-guard";
+import { guardWriteRequest, serverErrorResponse } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -20,62 +20,66 @@ export async function DELETE(
     return NextResponse.json({ error: "分类 ID 无效" }, { status: 400 });
   }
 
-  const db = getDb();
+  try {
+    const db = getDb();
 
-  const target = db.select().from(categories).where(eq(categories.id, categoryId)).get();
-  if (!target) {
-    return NextResponse.json({ error: "分类不存在" }, { status: 404 });
-  }
-
-  if (target.name === DEFAULT_FALLBACK_CATEGORY_NAME) {
-    return NextResponse.json(
-      { error: "「其他」为系统保留默认分类，不可删除" },
-      { status: 400 },
-    );
-  }
-
-  const result = db.transaction((tx) => {
-    let fallback = tx
-      .select()
-      .from(categories)
-      .where(eq(categories.name, DEFAULT_FALLBACK_CATEGORY_NAME))
-      .get();
-
-    if (!fallback) {
-      fallback = tx
-        .insert(categories)
-        .values({
-          name: DEFAULT_FALLBACK_CATEGORY_NAME,
-          color: "#64748b",
-          isPreset: true,
-          sortOrder: 99,
-          createdAt: new Date().toISOString(),
-        })
-        .returning()
-        .get();
+    const target = db.select().from(categories).where(eq(categories.id, categoryId)).get();
+    if (!target) {
+      return NextResponse.json({ error: "分类不存在" }, { status: 404 });
     }
 
-    const updatedPurchases = tx
-      .update(purchases)
-      .set({ categoryId: fallback.id, updatedAt: new Date().toISOString() })
-      .where(eq(purchases.categoryId, categoryId))
-      .run();
+    if (target.name === DEFAULT_FALLBACK_CATEGORY_NAME) {
+      return NextResponse.json(
+        { error: "「其他」为系统保留默认分类，不可删除" },
+        { status: 400 },
+      );
+    }
 
-    const updatedSubscriptions = tx
-      .update(subscriptions)
-      .set({ categoryId: fallback.id, updatedAt: new Date().toISOString() })
-      .where(eq(subscriptions.categoryId, categoryId))
-      .run();
+    const result = db.transaction((tx) => {
+      let fallback = tx
+        .select()
+        .from(categories)
+        .where(eq(categories.name, DEFAULT_FALLBACK_CATEGORY_NAME))
+        .get();
 
-    tx.delete(categories).where(eq(categories.id, categoryId)).run();
+      if (!fallback) {
+        fallback = tx
+          .insert(categories)
+          .values({
+            name: DEFAULT_FALLBACK_CATEGORY_NAME,
+            color: "#64748b",
+            isPreset: true,
+            sortOrder: 99,
+            createdAt: new Date().toISOString(),
+          })
+          .returning()
+          .get();
+      }
 
-    return {
-      deletedId: categoryId,
-      fallbackCategoryName: fallback.name,
-      reassignedPurchases: updatedPurchases.changes,
-      reassignedSubscriptions: updatedSubscriptions.changes,
-    };
-  });
+      const updatedPurchases = tx
+        .update(purchases)
+        .set({ categoryId: fallback.id, updatedAt: new Date().toISOString() })
+        .where(eq(purchases.categoryId, categoryId))
+        .run();
 
-  return NextResponse.json(result);
+      const updatedSubscriptions = tx
+        .update(subscriptions)
+        .set({ categoryId: fallback.id, updatedAt: new Date().toISOString() })
+        .where(eq(subscriptions.categoryId, categoryId))
+        .run();
+
+      tx.delete(categories).where(eq(categories.id, categoryId)).run();
+
+      return {
+        deletedId: categoryId,
+        fallbackCategoryName: fallback.name,
+        reassignedPurchases: updatedPurchases.changes,
+        reassignedSubscriptions: updatedSubscriptions.changes,
+      };
+    });
+
+    return NextResponse.json(result);
+  } catch (err) {
+    return serverErrorResponse("categories:delete", err, "删除分类失败，请查看服务端日志");
+  }
 }

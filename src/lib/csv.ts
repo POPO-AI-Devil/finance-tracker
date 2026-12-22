@@ -1,6 +1,7 @@
 import { cycleLabel, formatOriginalAmount, subscriptionStatusLabel, formatCentsForInput, type BillingCycle, type SubscriptionStatus } from "./finance";
 
-const FORMULA_INJECTION_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/;
+// Match leading Tab/CR/LF (even after C0 control chars) or leading control/whitespace [0x00-0x20|\s]* before formula chars =,+,-,@
+const FORMULA_INJECTION_RE = /^(?:[\u0000-\u001f]*[\t\r\n]|[\u0000-\u0020\s]*[=+\-@])/;
 
 export const PURCHASE_CSV_HEADERS = [
   "名称",

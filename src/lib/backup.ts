@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { asc, notInArray, sql } from "drizzle-orm";
-import { getDb, getDbFilePath, getSqlite, runMigrations } from "@/db";
+import { formatDisplayPath, getDb, getDbFilePath, getSqlite, runMigrations } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import {
   budgets,
@@ -448,12 +448,7 @@ export function getBackupsDir(dbPath: string = getDbFilePath()): string {
 }
 
 export function getDisplayBackupsDir(): string {
-  const fullPath = getBackupsDir();
-  const rel = path.relative(/*turbopackIgnore: true*/ process.cwd(), fullPath);
-  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-    return `./${rel.split(path.sep).join("/")}`;
-  }
-  return fullPath;
+  return formatDisplayPath(getBackupsDir());
 }
 
 export function isAutoBackupEnabled(): boolean {
@@ -654,6 +649,15 @@ export class SnapshotNotFoundError extends Error {
   constructor(message = "快照文件不存在") {
     super(message);
     this.name = "SnapshotNotFoundError";
+  }
+}
+
+export class SnapshotRestoreError extends Error {
+  readonly status = 500;
+
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "SnapshotRestoreError";
   }
 }
 
@@ -917,10 +921,10 @@ async function copyIntoLiveDatabase(sourcePath: string) {
 }
 
 export async function restoreSnapshot(filename: string, confirm: boolean) {
-  if (confirm !== true) throw new Error("恢复快照需要明确确认");
+  if (confirm !== true) throw new SnapshotRestoreError("恢复快照需要明确确认");
   return withBackupLock(async () => {
     const source = resolveSafeSnapshotPath(filename);
-    if (!source) throw new Error("快照文件名无效");
+    if (!source) throw new SnapshotRestoreError("快照文件名无效");
     let stat: fs.Stats;
     try {
       stat = fs.lstatSync(source);
@@ -930,7 +934,7 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
     if (stat.isSymbolicLink() || !stat.isFile()) {
       throw new SnapshotNotFoundError();
     }
-    if (!verifySnapshotFile(source).ok) throw new Error("快照完整性校验失败");
+    if (!verifySnapshotFile(source).ok) throw new SnapshotRestoreError("快照完整性校验失败");
     // Never prune the selected source or the rollback copy during restoration.
     const { snapshot } = await createSnapshotInternal({ prune: false });
     const sqlite = getSqlite();
@@ -938,7 +942,9 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
       await copyIntoLiveDatabase(source);
       runMigrations(getDb());
       if (sqlite.pragma("integrity_check", { simple: true }) !== "ok" ||
-          (sqlite.pragma("foreign_key_check") as unknown[]).length !== 0) throw new Error("恢复后完整性校验失败");
+          (sqlite.pragma("foreign_key_check") as unknown[]).length !== 0) {
+        throw new SnapshotRestoreError("恢复后完整性校验失败");
+      }
       // Check the application schema even if the snapshot claims to be up to date.
       getDb().select().from(subscriptions).limit(1).all();
       getDb().select().from(charges).limit(1).all();
@@ -951,11 +957,13 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
     } catch (error) {
       try {
         await copyIntoLiveDatabase(snapshot.path);
-        if (!verifySnapshotFile(getDbFilePath(), snapshot.counts ?? undefined).ok) throw new Error();
+        if (!verifySnapshotFile(getDbFilePath(), snapshot.counts ?? undefined).ok) {
+          throw new Error("rollback verification failed");
+        }
       } catch {
-        throw new Error(`自动回滚失败，请使用恢复前快照 ${snapshot.filename}`);
+        throw new SnapshotRestoreError(`自动回滚失败，请使用恢复前快照 ${snapshot.filename}`);
       }
-      throw new Error("快照恢复失败，已回滚至原数据库", { cause: error });
+      throw new SnapshotRestoreError("快照恢复失败，已回滚至原数据库", { cause: error });
     }
   });
 }

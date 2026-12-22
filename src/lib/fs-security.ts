@@ -27,9 +27,7 @@ export function chmodPrivateFile(filePath: string): void {
 
 export function chmodSqliteFiles(dbPath: string): void {
   for (const target of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`, `${dbPath}-journal`]) {
-    if (fs.existsSync(target)) {
-      chmodPrivateFile(target);
-    }
+    chmodPrivateFile(target);
   }
 }
 

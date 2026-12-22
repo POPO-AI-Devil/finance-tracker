@@ -12,7 +12,7 @@ import { POST as previewRestoreApi } from "@/app/api/backups/restore/preview/rou
 import { POST as restoreBackupApi } from "@/app/api/backups/restore/route";
 import { GET as exportJsonApi } from "@/app/api/export/json/route";
 import { NotifySettingsSection } from "@/components/NotifySettingsSection";
-import { getDb, getSqlite } from "@/db";
+import { formatDisplayPath, getDb, getDisplayDbPath, getSqlite } from "@/db";
 import { budgets, categories, charges, notificationLog, purchases, settings, subscriptions } from "@/db/schema";
 import { register as registerInstrumentation } from "@/instrumentation";
 import { validateJsonFileMeta, validateJsonHeaderBytes } from "@/lib/file-validation";
@@ -29,6 +29,7 @@ import {
   exportJsonBackup,
   getBackupKeepCount,
   getBackupsDir,
+  getDisplayBackupsDir,
   getJsonMaxBytes,
   JSON_BACKUP_SCHEMA_VERSION,
   listSnapshots,
@@ -1618,4 +1619,58 @@ it("sets 0o700/0o600 permissions, verifies SQLite magic with O_NOFOLLOW, and str
   expect(downloadRes.headers.get("Content-Length")).toBe(String(fs.statSync(snapshot.path).size));
   const downloadedBuf = Buffer.from(await downloadRes.arrayBuffer());
   expect(downloadedBuf.equals(fs.readFileSync(snapshot.path))).toBe(true);
+});
+
+it("masks out-of-cwd database and backup paths and sanitizes unexpected 500 API errors", async () => {
+  // Out-of-cwd path in tempDir must be masked as .../<parent>/<file>
+  const secretDir = path.join(tempDir, "nested-host-secret", "app-data");
+  const outsideDb = path.join(secretDir, "finance.db");
+  vi.stubEnv("FINANCE_DB_PATH", outsideDb);
+  resetDbSingleton();
+
+  const displayDb = getDisplayDbPath();
+  const displayBackups = getDisplayBackupsDir();
+  expect(displayDb).toBe(".../app-data/finance.db");
+  expect(displayBackups).toBe(".../app-data/backups");
+  expect(displayDb).not.toContain(tempDir);
+  expect(displayBackups).not.toContain(tempDir);
+
+  // Inside-cwd path keeps relative ./ format
+  const cwdRel = formatDisplayPath(path.join(process.cwd(), "data", "finance.db"));
+  expect(cwdRel).toBe("./data/finance.db");
+
+  // GET /api/backups returns masked backupsDir instead of host absolute path
+  const listRes = await listBackupsApi();
+  expect(listRes.status).toBe(200);
+  const listJson = await listRes.json();
+  expect(listJson.backupsDir).toBe(".../app-data/backups");
+  expect(JSON.stringify(listJson)).not.toContain(tempDir);
+
+  // Simulate unexpected filesystem/SQLite error during backup creation -> generic 500 without leaking host paths
+  getDb();
+  const backupsDir = getBackupsDir();
+  fs.rmSync(backupsDir, { recursive: true, force: true });
+  fs.writeFileSync(backupsDir, "blocking-file-not-a-directory");
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const failRes = await createBackupApi(
+      new Request("http://127.0.0.1:3000/api/backups", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "http://127.0.0.1:3000",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    expect(failRes.status).toBe(500);
+    const failBody = await failRes.json();
+    expect(failBody.error).toBe("创建数据库快照失败，请查看服务端日志");
+    expect(failBody.error).not.toContain(tempDir);
+    expect(failBody.error).not.toContain("ENOTDIR");
+    expect(errSpy).toHaveBeenCalled();
+  } finally {
+    errSpy.mockRestore();
+  }
 });

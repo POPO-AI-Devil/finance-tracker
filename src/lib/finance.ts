@@ -531,10 +531,8 @@ export function calculateMonthlyDashboardSummary(params: {
     const charges = monthlyCharges(subscriptions, params.charges ? history.get(month) ?? [] : undefined, month, referenceDate);
 
     for (const p of payments.get(month) ?? []) {
-      if (p.purchaseDate.startsWith(month)) {
-        purchaseTotalCents += p.amountCents;
-        purchaseCount += 1;
-      }
+      purchaseTotalCents += p.amountCents;
+      purchaseCount += 1;
     }
 
     return {
@@ -577,10 +575,8 @@ export function calculateMonthlyDashboardSummary(params: {
   };
 
   for (const p of payments.get(targetMonth) ?? []) {
-    if (p.purchaseDate.startsWith(targetMonth)) {
-      addProvider(p);
-      ensureBucket(p.categoryId).purchaseCents += p.amountCents;
-    }
+    addProvider(p);
+    ensureBucket(p.categoryId).purchaseCents += p.amountCents;
   }
 
   for (const { sub, amountCents } of currentTotals.events) {

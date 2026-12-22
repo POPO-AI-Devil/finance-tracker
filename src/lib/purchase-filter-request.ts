@@ -1,27 +1,195 @@
+import { isValidDateString, isValidYearMonth, parseYuanToCents } from "./finance";
+
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 200;
+
 export interface PurchaseFilterState {
   month: string;
   categoryId: string;
   search: string;
+  provider?: string;
+  paymentMethod?: string;
+  note?: string;
+  minAmount?: string;
+  maxAmount?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface NormalizedPurchaseFilterState {
+  month: string;
+  categoryId: string;
+  search: string;
+  provider: string;
+  paymentMethod: string;
+  note: string;
+  minAmount: string;
+  maxAmount: string;
+  startDate: string;
+  endDate: string;
+  page: number;
+  pageSize: number;
+}
+
+export const EMPTY_PURCHASE_FILTERS: NormalizedPurchaseFilterState = {
+  month: "",
+  categoryId: "",
+  search: "",
+  provider: "",
+  paymentMethod: "",
+  note: "",
+  minAmount: "",
+  maxAmount: "",
+  startDate: "",
+  endDate: "",
+  page: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+};
+
+export function normalizePurchaseFilters(
+  filters: PurchaseFilterState,
+): NormalizedPurchaseFilterState {
+  const page =
+    typeof filters.page === "number" && Number.isInteger(filters.page) && filters.page >= 1
+      ? filters.page
+      : 1;
+  const pageSize =
+    typeof filters.pageSize === "number" &&
+    Number.isInteger(filters.pageSize) &&
+    filters.pageSize >= 1 &&
+    filters.pageSize <= MAX_PAGE_SIZE
+      ? filters.pageSize
+      : DEFAULT_PAGE_SIZE;
+
+  return {
+    month: filters.month ?? "",
+    categoryId: filters.categoryId ?? "",
+    search: filters.search ?? "",
+    provider: filters.provider ?? "",
+    paymentMethod: filters.paymentMethod ?? "",
+    note: filters.note ?? "",
+    minAmount: filters.minAmount ?? "",
+    maxAmount: filters.maxAmount ?? "",
+    startDate: filters.startDate ?? "",
+    endDate: filters.endDate ?? "",
+    page,
+    pageSize,
+  };
 }
 
 export function arePurchaseFiltersEqual(
   a: PurchaseFilterState,
   b: PurchaseFilterState,
 ): boolean {
+  const na = normalizePurchaseFilters(a);
+  const nb = normalizePurchaseFilters(b);
   return (
-    a.month === b.month &&
-    a.categoryId === b.categoryId &&
-    a.search === b.search
+    na.month === nb.month &&
+    na.categoryId === nb.categoryId &&
+    na.search === nb.search &&
+    na.provider === nb.provider &&
+    na.paymentMethod === nb.paymentMethod &&
+    na.note === nb.note &&
+    na.minAmount === nb.minAmount &&
+    na.maxAmount === nb.maxAmount &&
+    na.startDate === nb.startDate &&
+    na.endDate === nb.endDate &&
+    na.page === nb.page &&
+    na.pageSize === nb.pageSize
   );
 }
 
-export function buildPurchasesApiQuery(filters: PurchaseFilterState): string {
+export function buildPurchasesQueryString(
+  filters: PurchaseFilterState,
+  options: { includePagination?: boolean } = {},
+): string {
+  const { includePagination = true } = options;
+  const n = normalizePurchaseFilters(filters);
   const params = new URLSearchParams();
-  if (filters.month) params.set("month", filters.month);
-  if (filters.categoryId) params.set("categoryId", filters.categoryId);
-  if (filters.search.trim()) params.set("search", filters.search.trim());
-  const qs = params.toString();
+  if (n.month) params.set("month", n.month);
+  if (n.categoryId) params.set("categoryId", n.categoryId);
+  if (n.provider.trim()) params.set("provider", n.provider.trim());
+  if (n.paymentMethod.trim()) params.set("paymentMethod", n.paymentMethod.trim());
+  if (n.search.trim()) params.set("search", n.search.trim());
+  if (n.note.trim()) params.set("note", n.note.trim());
+  if (n.minAmount.trim()) params.set("minAmount", n.minAmount.trim());
+  if (n.maxAmount.trim()) params.set("maxAmount", n.maxAmount.trim());
+  if (n.startDate) params.set("startDate", n.startDate);
+  if (n.endDate) params.set("endDate", n.endDate);
+  if (includePagination) {
+    if (n.page > 1) params.set("page", String(n.page));
+    if (n.pageSize !== DEFAULT_PAGE_SIZE) params.set("pageSize", String(n.pageSize));
+  }
+  return params.toString();
+}
+
+export function buildPurchasesApiQuery(filters: PurchaseFilterState): string {
+  const qs = buildPurchasesQueryString(filters, { includePagination: true });
   return `/api/purchases${qs ? `?${qs}` : ""}`;
+}
+
+export function buildPurchasesExportUrl(filters: PurchaseFilterState): string {
+  const qs = buildPurchasesQueryString(filters, { includePagination: false });
+  return `/api/export/purchases${qs ? `?${qs}` : ""}`;
+}
+
+export function parsePurchasesUrlFilters(
+  searchParams: Pick<URLSearchParams, "get">,
+): NormalizedPurchaseFilterState {
+  const rawMonth = searchParams.get("month")?.trim() ?? "";
+  const month = rawMonth && isValidYearMonth(rawMonth) ? rawMonth : "";
+
+  const rawCategoryId = searchParams.get("categoryId")?.trim() ?? "";
+  const categoryId = /^[1-9]\d*$/.test(rawCategoryId) ? rawCategoryId : "";
+
+  const provider = searchParams.get("provider")?.trim() ?? "";
+  const paymentMethod = searchParams.get("paymentMethod")?.trim() ?? "";
+  const search = searchParams.get("search") ?? "";
+  const note = searchParams.get("note") ?? "";
+
+  const rawMin = searchParams.get("minAmount")?.trim() ?? "";
+  const minCents = rawMin ? parseYuanToCents(rawMin) : null;
+  const minAmount = minCents !== null && minCents >= 0 ? rawMin : "";
+
+  const rawMax = searchParams.get("maxAmount")?.trim() ?? "";
+  const maxCents = rawMax ? parseYuanToCents(rawMax) : null;
+  const maxAmount = maxCents !== null && maxCents >= 0 ? rawMax : "";
+
+  const rawStart = searchParams.get("startDate")?.trim() ?? "";
+  const startDate = rawStart && isValidDateString(rawStart) ? rawStart : "";
+
+  const rawEnd = searchParams.get("endDate")?.trim() ?? "";
+  const endDate = rawEnd && isValidDateString(rawEnd) ? rawEnd : "";
+
+  const rawPage = searchParams.get("page")?.trim() ?? "";
+  const parsedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1;
+  const page = Number.isSafeInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+
+  const rawPageSize = searchParams.get("pageSize")?.trim() ?? "";
+  const parsedPageSize = /^[1-9]\d*$/.test(rawPageSize) ? Number(rawPageSize) : DEFAULT_PAGE_SIZE;
+  const pageSize =
+    Number.isSafeInteger(parsedPageSize) &&
+    parsedPageSize >= 1 &&
+    parsedPageSize <= MAX_PAGE_SIZE
+      ? parsedPageSize
+      : DEFAULT_PAGE_SIZE;
+
+  return {
+    month,
+    categoryId,
+    search,
+    provider,
+    paymentMethod,
+    note,
+    minAmount,
+    maxAmount,
+    startDate,
+    endDate,
+    page,
+    pageSize,
+  };
 }
 
 function isAbortError(err: unknown): boolean {
@@ -31,21 +199,25 @@ function isAbortError(err: unknown): boolean {
   );
 }
 
-export interface PurchaseFilterCoordinatorOptions<T> {
+export interface PurchaseFilterCoordinatorOptions<T, TResult = T[]> {
   initialFilters: PurchaseFilterState;
   debounceMs?: number;
   fetchPurchases: (
     filters: PurchaseFilterState,
     signal: AbortSignal,
-  ) => Promise<T[]>;
-  onSuccess: (items: T[], filters: PurchaseFilterState) => void;
+  ) => Promise<TResult>;
+  onSuccess: (result: TResult, filters: PurchaseFilterState) => void;
   onError: (message: string | null) => void;
   onLoadingChange: (loading: boolean) => void;
+  onCommit?: (filters: PurchaseFilterState, syncUrl: boolean) => void;
 }
 
 export interface PurchaseFilterCoordinator {
   schedule: (filters: PurchaseFilterState) => void;
-  fetchNow: (filters: PurchaseFilterState) => Promise<void>;
+  fetchNow: (
+    filters: PurchaseFilterState,
+    options?: { syncUrl?: boolean },
+  ) => Promise<void>;
   cancelPending: () => void;
   dispose: () => void;
   getLatestSeq: () => number;
@@ -55,14 +227,16 @@ export interface PurchaseFilterCoordinator {
  * Coordinates debounced purchase filter requests so any filter change immediately
  * aborts the previous request and stale out-of-order responses never overwrite newer state.
  */
-export function createPurchaseFilterCoordinator<T>(
-  options: PurchaseFilterCoordinatorOptions<T>,
+export function createPurchaseFilterCoordinator<T, TResult = T[]>(
+  options: PurchaseFilterCoordinatorOptions<T, TResult>,
 ): PurchaseFilterCoordinator {
   const debounceMs = options.debounceMs ?? 180;
   let latestSeq = 0;
   let activeController: AbortController | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let committedFilters: PurchaseFilterState = { ...options.initialFilters };
+  let committedFilters: NormalizedPurchaseFilterState = normalizePurchaseFilters(
+    options.initialFilters,
+  );
   let hasError = false;
 
   function clearDebounceTimer() {
@@ -92,7 +266,11 @@ export function createPurchaseFilterCoordinator<T>(
     }
   }
 
-  async function fetchNow(nextFilters: PurchaseFilterState): Promise<void> {
+  async function fetchNow(
+    nextFilters: PurchaseFilterState,
+    fetchOptions: { syncUrl?: boolean } = {},
+  ): Promise<void> {
+    const syncUrl = fetchOptions.syncUrl ?? true;
     clearDebounceTimer();
     const seq = ++latestSeq;
     activeController?.abort();
@@ -101,14 +279,15 @@ export function createPurchaseFilterCoordinator<T>(
 
     options.onLoadingChange(true);
     clearErrorIfNeeded();
+    options.onCommit?.(nextFilters, syncUrl);
 
     try {
-      const items = await options.fetchPurchases(nextFilters, controller.signal);
+      const result = await options.fetchPurchases(nextFilters, controller.signal);
       if (seq !== latestSeq || controller.signal.aborted) {
         return;
       }
-      committedFilters = { ...nextFilters };
-      options.onSuccess(items, nextFilters);
+      committedFilters = normalizePurchaseFilters(nextFilters);
+      options.onSuccess(result, nextFilters);
     } catch (err) {
       if (seq !== latestSeq || controller.signal.aborted || isAbortError(err)) {
         return;
@@ -136,7 +315,7 @@ export function createPurchaseFilterCoordinator<T>(
     const snapshot: PurchaseFilterState = { ...nextFilters };
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      void fetchNow(snapshot);
+      void fetchNow(snapshot, { syncUrl: true });
     }, debounceMs);
   }
 

@@ -29,6 +29,13 @@
       "when": 1797927133990,
       "tag": "0003_billing_anchor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797930380732,
+      "tag": "0004_notify_settings_and_log",
+      "breakpoints": true
     }
   ]
 }

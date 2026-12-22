@@ -324,6 +324,33 @@ describe("SQL-backed dashboard range and annual summary API", () => {
       (await getDashboard(new Request("http://localhost/api/dashboard?from=2026-12-20&to=2026-12-01"))).status,
     ).toBe(400);
 
+    // 3b. Sub-month custom range returns daily monthlyTrend; cross-month returns monthly
+    const subMonthRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?preset=custom&from=2026-12-01&to=2026-12-15"),
+    );
+    expect(subMonthRes.status).toBe(200);
+    const subMonthJson = await subMonthRes.json();
+    expect(subMonthJson.summary.trendGranularity).toBe("day");
+    expect(subMonthJson.summary.monthlyTrend).toHaveLength(15);
+    expect(
+      subMonthJson.summary.monthlyTrend.reduce(
+        (sum: number, p: { totalCents: number }) => sum + p.totalCents,
+        0,
+      ),
+    ).toBe(270000);
+
+    const crossMonthRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?preset=custom&from=2026-11-15&to=2026-12-15"),
+    );
+    expect(crossMonthRes.status).toBe(200);
+    const crossMonthJson = await crossMonthRes.json();
+    expect(crossMonthJson.summary.trendGranularity).toBe("month");
+    expect(crossMonthJson.summary.monthlyTrend).toHaveLength(2);
+    expect(crossMonthJson.summary.monthlyTrend.map((m: { month: string }) => m.month)).toEqual([
+      "2026-11",
+      "2026-12",
+    ]);
+
     // 4. Annual endpoint /api/annual?year=2026
     const annualRes = await getAnnual(new Request("http://localhost/api/annual?year=2026"));
     expect(annualRes.status).toBe(200);

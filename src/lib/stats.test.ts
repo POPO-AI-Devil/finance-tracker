@@ -292,6 +292,68 @@ describe("date-range aggregation with budgets, comparisons, and annual summary",
     expect(summary.categoryBreakdown[0].budget?.paid.usedCents).toBe(0);
   });
 
+  it("returns daily monthlyTrend within one month and monthly aggregation across months", () => {
+    // Sub-month range inside 2026-12: returns daily points with non-zero totals
+    const withinMonth = calculateDateRangeSummary({
+      preset: "custom",
+      from: "2026-12-01",
+      to: "2026-12-15",
+      purchases,
+      charges,
+      subscriptions,
+      categories,
+      referenceDate: "2026-12-22",
+    });
+    expect(withinMonth.trendGranularity).toBe("day");
+    expect(withinMonth.trend).toHaveLength(15);
+    expect(withinMonth.monthlyTrend).toHaveLength(15);
+    expect(withinMonth.monthlyTrend.find((p) => p.month === "2026-12-05")).toMatchObject({
+      label: "12/05",
+      purchaseCents: 85000,
+      subscriptionCents: 0,
+      totalCents: 85000,
+    });
+    expect(withinMonth.monthlyTrend.find((p) => p.month === "2026-12-10")).toMatchObject({
+      label: "12/10",
+      purchaseCents: 0,
+      subscriptionCents: 1800,
+      totalCents: 1800,
+    });
+    expect(withinMonth.monthlyTrend.reduce((s, p) => s + p.totalCents, 0)).toBe(
+      withinMonth.totalCents,
+    );
+
+    // Cross-month short range (2026-11-15 .. 2026-12-15): aggregates by month
+    const crossMonth = calculateDateRangeSummary({
+      preset: "custom",
+      from: "2026-11-15",
+      to: "2026-12-15",
+      purchases,
+      charges,
+      subscriptions,
+      categories,
+      referenceDate: "2026-12-22",
+    });
+    expect(crossMonth.trendGranularity).toBe("month");
+    expect(crossMonth.trend).toHaveLength(2);
+    expect(crossMonth.monthlyTrend).toEqual([
+      {
+        month: "2026-11",
+        label: "26/11",
+        purchaseCents: 50000,
+        subscriptionCents: 14500,
+        totalCents: 64500,
+      },
+      {
+        month: "2026-12",
+        label: "26/12",
+        purchaseCents: 105000,
+        subscriptionCents: 1800,
+        totalCents: 106800,
+      },
+    ]);
+  });
+
   it("computes annual summary with paid subscription total, rankings, monthly bars, and top 10 purchases", () => {
     const manyPurchases = Array.from({ length: 12 }, (_, idx) => ({
       id: idx + 1,

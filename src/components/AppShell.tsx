@@ -4,13 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
-  LayoutDashboard,
   CalendarDays,
+  Keyboard,
+  LayoutDashboard,
   Repeat,
   Settings,
   ShoppingBag,
   Wallet,
 } from "lucide-react";
+import {
+  KeyboardShortcuts,
+  TOGGLE_SHORTCUT_HELP_EVENT,
+} from "./KeyboardShortcuts";
 
 const NAV_ITEMS = [
   { href: "/", label: "统计看板", icon: LayoutDashboard },
@@ -78,12 +83,28 @@ export function AppShell({
           </nav>
         </div>
 
-            <div className="p-4 mx-3 mb-14 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
-              <div className="font-medium text-slate-700">本机离线存储</div>
-              <div className="truncate" title={dbPath}>
-                数据文件: {dbPath}
+            <div className="px-3 mb-14 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_SHORTCUT_HELP_EVENT))}
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Keyboard className="w-3.5 h-3.5 text-slate-400" />
+                  <span>快捷键帮助</span>
+                </span>
+                <kbd className="px-1.5 py-0.5 text-[11px] font-mono bg-white border border-slate-200 rounded text-slate-500">
+                  ?
+                </kbd>
+              </button>
+
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-500 space-y-1">
+                <div className="font-medium text-slate-700">本机离线存储</div>
+                <div className="truncate" title={dbPath}>
+                  数据文件: {dbPath}
+                </div>
+                <div>金额精度: 整数分 · CNY (¥)</div>
               </div>
-              <div>金额精度: 整数分 · CNY (¥)</div>
             </div>
           </div>
         </div>
@@ -92,6 +113,7 @@ export function AppShell({
       <main className="flex-1 min-w-0">
         <div className="max-w-7xl mx-auto px-8 py-7">{children}</div>
       </main>
+      <KeyboardShortcuts />
     </div>
   );
 }

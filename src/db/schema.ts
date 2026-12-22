@@ -9,11 +9,19 @@ export const categories = sqliteTable("categories", {
   createdAt: text("created_at").notNull(),
 });
 
+const paymentColumns = () => ({
+  provider: text("provider").notNull().default(""),
+  paymentMethod: text("payment_method").notNull().default(""),
+  currency: text("currency").notNull().default("CNY"),
+  originalAmountCents: integer("original_amount_cents").notNull().default(0),
+});
+
 export const purchases = sqliteTable(
   "purchases",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     name: text("name").notNull(),
+    ...paymentColumns(),
     amountCents: integer("amount_cents").notNull(),
     categoryId: integer("category_id")
       .notNull()
@@ -35,7 +43,10 @@ export const subscriptions = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     name: text("name").notNull(),
+    ...paymentColumns(),
     amountCents: integer("amount_cents").notNull(),
+    autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(true),
+    trialEndDate: text("trial_end_date"),
     billingCycle: text("billing_cycle", { enum: ["monthly", "yearly"] }).notNull(),
     startDate: text("start_date").notNull(), // YYYY-MM-DD
     nextBillingDate: text("next_billing_date").notNull(), // YYYY-MM-DD

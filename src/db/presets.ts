@@ -13,6 +13,9 @@ export const PRESET_CATEGORIES: PresetCategory[] = [
   { name: "服饰", color: "#ec4899", sortOrder: 4 },
   { name: "交通", color: "#14b8a6", sortOrder: 5 },
   { name: "娱乐", color: "#8b5cf6", sortOrder: 6 },
+  { name: "AI 服务", color: "#10b981", sortOrder: 7 },
+  { name: "云服务", color: "#2563eb", sortOrder: 8 },
+  { name: "软件工具", color: "#d97706", sortOrder: 9 },
   { name: "其他", color: "#64748b", sortOrder: 99 },
 ];
 

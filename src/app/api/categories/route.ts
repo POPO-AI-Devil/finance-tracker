@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories } from "@/db/schema";
+import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
 import { listCategoriesWithUsage } from "@/lib/queries";
+import { guardWriteRequest } from "@/lib/request-guard";
 import { validateCategoryPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -13,14 +15,18 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
+  }
+  if (bodyRes.empty) {
+    return NextResponse.json({ error: "请求体不能为空" }, { status: 400 });
   }
 
-  const parsed = validateCategoryPayload(body);
+  const parsed = validateCategoryPayload(bodyRes.data);
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }

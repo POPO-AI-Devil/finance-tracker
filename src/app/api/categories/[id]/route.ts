@@ -3,16 +3,20 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { DEFAULT_FALLBACK_CATEGORY_NAME } from "@/db/presets";
 import { categories, purchases, subscriptions } from "@/db/schema";
+import { guardWriteRequest } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const blocked = guardWriteRequest(request, { requireJsonContentType: false });
+  if (blocked) return blocked;
+
   const { id } = await context.params;
   const categoryId = Number(id);
-  if (!Number.isInteger(categoryId) || categoryId <= 0) {
+  if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
     return NextResponse.json({ error: "分类 ID 无效" }, { status: 400 });
   }
 

@@ -130,3 +130,58 @@ it("keeps CSV and invalid history reads side effect free and scopes valid histor
   await history(req, { params: Promise.resolve({ id: String(id) }) });
   expect(getDb().select().from(charges).all()).toHaveLength(2);
 });
+
+it("enforces positive integer id, CSRF guard (403/415), and body size limit (413) on charge PATCH", async () => {
+  const { id } = insertSubscription();
+  const ctx = { params: Promise.resolve({ id: String(id) }) };
+
+  for (const badId of ["0", "-1", "abc", "1.5"]) {
+    const res = await changeCharge(
+      new Request(`http://127.0.0.1:3000/api/subscriptions/${badId}/charges`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: 1, status: "paid" }),
+      }),
+      { params: Promise.resolve({ id: badId }) },
+    );
+    expect(res.status).toBe(400);
+  }
+
+  expect((await changeCharge(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${id}/charges`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        Origin: "https://evil.example",
+        "Sec-Fetch-Site": "cross-site",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id: 1, status: "paid" }),
+    }),
+    ctx,
+  )).status).toBe(403);
+
+  expect((await changeCharge(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${id}/charges`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        "Content-Type": "text/plain",
+      },
+      body: JSON.stringify({ id: 1, status: "paid" }),
+    }),
+    ctx,
+  )).status).toBe(415);
+
+  expect((await changeCharge(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${id}/charges`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id: 1, status: "paid", pad: "x".repeat(17 * 1024) }),
+    }),
+    ctx,
+  )).status).toBe(413);
+});

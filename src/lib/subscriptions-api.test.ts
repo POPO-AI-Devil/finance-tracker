@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { GET as dashboard } from "@/app/api/dashboard/route";
 import { GET as exportSubscriptions } from "@/app/api/export/subscriptions/route";
 import { GET as list } from "@/app/api/subscriptions/route";
-import { PATCH } from "@/app/api/subscriptions/[id]/route";
+import { DELETE, PATCH } from "@/app/api/subscriptions/[id]/route";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
 
@@ -47,7 +47,11 @@ it("freezes the date shown by GET when PATCH disables renewal without a date", a
 
   async function patch(body: object) {
     const response = await PATCH(
-      new Request(url + "/" + row.id, { method: "PATCH", body: JSON.stringify(body) }),
+      new Request(url + "/" + row.id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
       { params: Promise.resolve({ id: String(row.id) }) },
     );
     expect(response.status).toBe(200);
@@ -207,4 +211,87 @@ it("rejects non-numeric categoryId and non-string note on subscription PATCH wit
     note: "保留订阅备注",
     nextBillingDate: "2027-01-01",
   });
+});
+
+it("guards subscription PATCH and DELETE against cross-site (403), non-JSON (415), and oversized bodies (413)", async () => {
+  const db = getDb();
+  const [cat] = db.select().from(categories).all();
+  const now = new Date().toISOString();
+  const [row] = db.insert(subscriptions).values({
+    name: "Guard Sub",
+    amountCents: 1000,
+    originalAmountCents: 1000,
+    categoryId: cat.id,
+    billingCycle: "monthly",
+    startDate: "2026-12-01",
+    nextBillingDate: "2027-01-01",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  }).returning().all();
+
+  const ctx = { params: Promise.resolve({ id: String(row.id) }) };
+
+  expect((await PATCH(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${row.id}`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        Origin: "https://evil.example",
+        "Sec-Fetch-Site": "cross-site",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ status: "cancelled" }),
+    }),
+    ctx,
+  )).status).toBe(403);
+
+  expect((await PATCH(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${row.id}`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        Origin: "http://127.0.0.1:3000",
+        "Content-Type": "text/plain",
+      },
+      body: JSON.stringify({ status: "cancelled" }),
+    }),
+    ctx,
+  )).status).toBe(415);
+
+  expect((await PATCH(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${row.id}`, {
+      method: "PATCH",
+      headers: {
+        Host: "127.0.0.1:3000",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ note: "x".repeat(17 * 1024) }),
+    }),
+    ctx,
+  )).status).toBe(413);
+
+  expect((await DELETE(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${row.id}`, {
+      method: "DELETE",
+      headers: {
+        Host: "127.0.0.1:3000",
+        Origin: "https://evil.example",
+        "Sec-Fetch-Site": "cross-site",
+      },
+    }),
+    ctx,
+  )).status).toBe(403);
+
+  expect((await DELETE(
+    new Request(`http://127.0.0.1:3000/api/subscriptions/${row.id}`, {
+      method: "DELETE",
+      headers: {
+        Host: "127.0.0.1:3000",
+        Origin: "http://127.0.0.1:3000",
+        "Sec-Fetch-Site": "same-origin",
+      },
+    }),
+    ctx,
+  )).status).toBe(200);
 });

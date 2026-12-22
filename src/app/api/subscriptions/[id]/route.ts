@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
+import { MAX_SMALL_BODY_BYTES, readJsonBodyWithLimit } from "@/lib/backup";
 import { scheduleAnchor, getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
 import { enrichSubscriptionRow } from "@/lib/queries";
+import { guardWriteRequest } from "@/lib/request-guard";
 import { mergeExpensePatch, validateSubscriptionPayload } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -13,18 +15,23 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const blocked = guardWriteRequest(request);
+  if (blocked) return blocked;
+
   const { id } = await context.params;
   const subId = Number(id);
-  if (!Number.isInteger(subId) || subId <= 0) {
+  if (!Number.isSafeInteger(subId) || subId <= 0) {
     return NextResponse.json({ error: "订阅 ID 无效" }, { status: 400 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "请求体不是有效的 JSON" }, { status: 400 });
+  const bodyRes = await readJsonBodyWithLimit(request, MAX_SMALL_BODY_BYTES);
+  if (!bodyRes.ok) {
+    return NextResponse.json({ error: bodyRes.error }, { status: bodyRes.status });
   }
+  if (bodyRes.empty) {
+    return NextResponse.json({ error: "请求体不能为空" }, { status: 400 });
+  }
+  let body: unknown = bodyRes.data;
 
   const db = getDb();
   const existing = db.select().from(subscriptions).where(eq(subscriptions.id, subId)).get();
@@ -154,12 +161,15 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const blocked = guardWriteRequest(request, { requireJsonContentType: false });
+  if (blocked) return blocked;
+
   const { id } = await context.params;
   const subId = Number(id);
-  if (!Number.isInteger(subId) || subId <= 0) {
+  if (!Number.isSafeInteger(subId) || subId <= 0) {
     return NextResponse.json({ error: "订阅 ID 无效" }, { status: 400 });
   }
 

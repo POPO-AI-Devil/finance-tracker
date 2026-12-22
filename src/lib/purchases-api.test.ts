@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DELETE as deleteCategory } from "@/app/api/categories/[id]/route";
 import { POST as createCategory } from "@/app/api/categories/route";
 import { GET as getDashboard } from "@/app/api/dashboard/route";
 import { GET as listPurchases, POST as createPurchase } from "@/app/api/purchases/route";
@@ -136,5 +137,81 @@ describe("purchases and categories strict validation API tests", () => {
     const nonEmptyRes = await getDashboard(new Request("http://localhost/api/dashboard?month=2026-12"));
     expect(nonEmptyRes.status).toBe(200);
     expect((await nonEmptyRes.json()).hasAnyRecords).toBe(true);
+  });
+
+  it("guards category POST and DELETE against cross-site (403), non-JSON (415), and oversized bodies (413)", async () => {
+    expect((await createCategory(
+      new Request("http://127.0.0.1:3000/api/categories", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "https://evil.example",
+          "Sec-Fetch-Site": "cross-site",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "跨站分类" }),
+      }),
+    )).status).toBe(403);
+
+    expect((await createCategory(
+      new Request("http://127.0.0.1:3000/api/categories", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "http://127.0.0.1:3000",
+          "Content-Type": "text/plain",
+        },
+        body: JSON.stringify({ name: "纯文本分类" }),
+      }),
+    )).status).toBe(415);
+
+    expect((await createCategory(
+      new Request("http://127.0.0.1:3000/api/categories", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "x".repeat(17 * 1024) }),
+      }),
+    )).status).toBe(413);
+
+    const createdRes = await createCategory(
+      new Request("http://127.0.0.1:3000/api/categories", {
+        method: "POST",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "http://127.0.0.1:3000",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "待删防护分类" }),
+      }),
+    );
+    expect(createdRes.status).toBe(201);
+    const { category } = await createdRes.json();
+
+    expect((await deleteCategory(
+      new Request(`http://127.0.0.1:3000/api/categories/${category.id}`, {
+        method: "DELETE",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "https://evil.example",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      }),
+      { params: Promise.resolve({ id: String(category.id) }) },
+    )).status).toBe(403);
+
+    expect((await deleteCategory(
+      new Request(`http://127.0.0.1:3000/api/categories/${category.id}`, {
+        method: "DELETE",
+        headers: {
+          Host: "127.0.0.1:3000",
+          Origin: "http://127.0.0.1:3000",
+          "Sec-Fetch-Site": "same-origin",
+        },
+      }),
+      { params: Promise.resolve({ id: String(category.id) }) },
+    )).status).toBe(200);
   });
 });

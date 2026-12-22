@@ -42,14 +42,16 @@ export async function POST(request: Request) {
   }
 
   const today = getTodayDateString();
-  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(parsed.data, today);
+  const manual = body && typeof body === "object" && "manualNextDate" in body && body.manualNextDate === true;
+  const billingAnchor = manual && parsed.data.autoRenew ? parsed.data.nextBillingDate : scheduleAnchor(parsed.data);
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate({ ...parsed.data, billingAnchor }, today);
 
   const now = new Date().toISOString();
   const inserted = db
     .insert(subscriptions)
     .values({
       ...parsed.data,
-      billingAnchor: scheduleAnchor(parsed.data),
+      billingAnchor,
       nextBillingDate: normalizedNextBillingDate,
       createdAt: now,
       updatedAt: now,

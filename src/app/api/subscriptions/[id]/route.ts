@@ -121,7 +121,11 @@ export async function PATCH(
   const manual = body && typeof body === "object" && "nextBillingDate" in body &&
     body.nextBillingDate && next.autoRenew && next.nextBillingDate !== existing.nextBillingDate &&
     next.nextBillingDate !== resolveEffectiveNextBillingDate(existing, today);
-  const billingAnchor = manual || changedCycle ? scheduleAnchor(next) : scheduleAnchor(existing);
+  let billingAnchor = manual || changedCycle ? scheduleAnchor(next) : scheduleAnchor(existing);
+  if (body && typeof body === "object" && "manualNextDate" in body && next.autoRenew) {
+    if (body.manualNextDate === true) billingAnchor = next.nextBillingDate;
+    if (body.manualNextDate === false) billingAnchor = next.startDate;
+  }
   const normalizedNextBillingDate = resolveEffectiveNextBillingDate({ ...next, billingAnchor }, today);
 
   const updated = db

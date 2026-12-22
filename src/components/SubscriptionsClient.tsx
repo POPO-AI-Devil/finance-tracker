@@ -105,6 +105,7 @@ export function SubscriptionsClient({
 
   const [modalOpen, setModalOpen] = useState<boolean>(initialOpenNew);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [dateEdited, setDateEdited] = useState(false);
   const [manualNextDate, setManualNextDate] = useState<boolean>(false);
   const [form, setForm] = useState<SubscriptionFormState>(createEmptyForm);
   const [formError, setFormError] = useState<string | null>(null);
@@ -144,6 +145,7 @@ export function SubscriptionsClient({
 
   function openAddModal() {
     setEditingId(null);
+    setDateEdited(false);
     setManualNextDate(false);
     setForm(createEmptyForm());
     setFormError(null);
@@ -152,6 +154,7 @@ export function SubscriptionsClient({
 
   function openEditModal(item: SubscriptionItem) {
     setEditingId(item.id);
+    setDateEdited(false);
     const autoDate = calculateNextBillingDate(item.startDate, item.billingCycle, undefined, item.intervalMonths);
     setManualNextDate(item.nextBillingDate !== autoDate);
     setForm({
@@ -197,6 +200,7 @@ export function SubscriptionsClient({
       return;
     }
     setManualNextDate(false);
+    setDateEdited(true);
     setForm((prev) => ({
       ...prev,
       nextBillingDate: calculateNextBillingDate(prev.startDate, prev.billingCycle, undefined, prev.intervalMonths || 1),
@@ -235,6 +239,7 @@ export function SubscriptionsClient({
           intervalMonths: form.intervalMonths,
           startDate: form.startDate,
           nextBillingDate: form.nextBillingDate,
+          ...(dateEdited ? { manualNextDate } : {}),
           status: form.status,
           categoryId: Number(form.categoryId),
           note: form.note,
@@ -789,6 +794,7 @@ export function SubscriptionsClient({
                     required
                     value={form.nextBillingDate}
                     onChange={(e) => {
+                      setDateEdited(true);
                       setManualNextDate(true);
                       setForm((f) => ({ ...f, nextBillingDate: e.target.value }));
                     }}

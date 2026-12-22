@@ -622,7 +622,11 @@ export function getDashboardData(
   });
 
   const { items: subscriptionItems, activeMonthlyTotalCents } = listSubscriptions(today);
-  const activeSubscriptions = subscriptionItems.filter((s) => s.status === "active");
+  const activeSubscriptions = db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.status, "active"))
+    .all();
 
   const allCategories = db
     .select({

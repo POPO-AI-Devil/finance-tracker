@@ -736,10 +736,8 @@ export async function resolveAndValidateHttpTarget(
     env: options.env,
   });
 
-  // Preserve full path/query from original parsed URL (e.g. Telegram /bot.../sendMessage)
-  const parsed = new URL(rawUrl.trim());
   return {
-    url: parsed.toString(),
+    url: rawUrl.trim(),
     bareHost: syntax.data.bareHost,
     isIpLiteral: resolved.isIpLiteral,
     addresses: resolved.addresses,

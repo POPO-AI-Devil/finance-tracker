@@ -10,9 +10,12 @@ import { NotifySettingsSection } from "@/components/NotifySettingsSection";
 import { getDb } from "@/db";
 import { settings, subscriptions } from "@/db/schema";
 import { sendEmailNotification, sendTelegramNotification } from "./channels";
+import { resetNotifyTestRateLimit } from "./rate-limit";
 import { runScheduledNotifyTick } from "./scheduler";
 import { listNotificationLogs, runNotificationCheck, sendTestNotification } from "./service";
 import { SETTING_KEYS, getPublicNotifySettings, readStoredNotifySettings, updateNotifySettings } from "./settings";
+
+const publicTestLookup = async () => [{ address: "93.184.216.34", family: 4 as const }];
 
 let directory: string;
 beforeEach(() => {
@@ -25,6 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetNotifyTestRateLimit();
   globalThis.__financeNotifyLastScheduledSlot = undefined;
   globalThis.__financeSqlite?.close();
   globalThis.__financeDb = undefined;
@@ -57,13 +61,13 @@ it("guards both write routes, masks secrets and prioritizes environment settings
     ntfy: { tokenDisplay: "已设置" }, telegram: { botTokenDisplay: "已设置" },
     email: { passwordDisplay: "已设置" } });
   const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response("env-secret", { status: 401 }));
-  const result = await sendTestNotification("ntfy", { deps: { fetchImpl } });
+  const result = await sendTestNotification("ntfy", { deps: { fetchImpl, lookup: publicTestLookup } });
   expect(fetchImpl.mock.calls[0][1]?.headers).toMatchObject({ Authorization: "Bearer env-secret" });
   expect(result.ok).toBe(false);
   expect(JSON.stringify([result, listNotificationLogs()])).not.toContain("env-secret");
   expect(updateNotifySettings({ email: { host: "other.invalid" } }).ok).toBe(false);
   expect((await sendTestNotification("ntfy", { overrideConfig: { serverUrl: "https://other.invalid" },
-    deps: { fetchImpl } })).ok).toBe(false);
+    deps: { fetchImpl, lookup: publicTestLookup } })).ok).toBe(false);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
 
@@ -75,7 +79,7 @@ it("batches by channel, retries failures, and deduplicates concurrent catch-up a
   const fetchImpl = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response("", { status: 503 }))
     .mockImplementation(async () => Response.json({ ok: true }));
-  const deps = { fetchImpl };
+  const deps = { fetchImpl, lookup: publicTestLookup };
   const options = { now: new Date("2025-01-30T00:59:00Z"), deps };
   expect(await runScheduledNotifyTick(options)).toBeNull();
   await Promise.all(Array.from({ length: 3 }, () => runNotificationCheck(options)));
@@ -102,7 +106,7 @@ it("batches by channel, retries failures, and deduplicates concurrent catch-up a
 it("constructs Telegram requests and handles API-level errors", async () => {
   const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: false, description: "403" }));
   const result = await sendTelegramNotification({ enabled: true, botToken: "123:test", chatId: "-99" },
-    { title: "标题", text: "正文" }, { fetchImpl });
+    { title: "标题", text: "正文" }, { fetchImpl, lookup: publicTestLookup });
   const [url, init] = fetchImpl.mock.calls[0];
   expect(url).toBe("https://api.telegram.org/bot123:test/sendMessage");
   expect(JSON.parse(String(init?.body))).toMatchObject({ chat_id: "-99", text: "正文" });
@@ -114,7 +118,7 @@ it("uses SMTP credentials and sends a plain text message", async () => {
   const createSmtpTransport = vi.fn(() => ({ sendMail }));
   const from = "sender@example.org", to = "recipient@example.org";
   const result = await sendEmailNotification({ enabled: true, host: "smtp.example.org", port: 465,
-    user: "sender", password: "secret", from, to }, { title: "标题", text: "正文" }, { createSmtpTransport });
+    user: "sender", password: "secret", from, to }, { title: "标题", text: "正文" }, { createSmtpTransport, lookup: publicTestLookup });
   expect(result.ok).toBe(true);
   expect(createSmtpTransport).toHaveBeenCalledWith(expect.objectContaining({
     secure: true, port: 465, host: "smtp.example.org", auth: { user: "sender", pass: "secret" },
@@ -139,7 +143,7 @@ it("does not duplicate billing alert after merged trial+1-day reminder, but catc
   }).run();
 
   const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
-  const deps = { fetchImpl };
+  const deps = { fetchImpl, lookup: publicTestLookup };
 
   // 2025-03-05 09:00 Asia/Shanghai (01:00Z): sends single merged trial reminder
   await runNotificationCheck({ now: new Date("2025-03-05T01:00:00Z"), deps });
@@ -223,8 +227,8 @@ it("warns on missing .notify-key, preserves ciphertexts when saving other rules,
   expect(htmlAllMissing).toContain("邮件（SMTP 密码）");
 
   const fetchImpl = vi.fn<typeof fetch>();
-  expect((await sendTestNotification("ntfy", { deps: { fetchImpl } })).ok).toBe(false);
-  expect((await sendTestNotification("telegram", { deps: { fetchImpl } })).ok).toBe(false);
+  expect((await sendTestNotification("ntfy", { deps: { fetchImpl, lookup: publicTestLookup } })).ok).toBe(false);
+  expect((await sendTestNotification("telegram", { deps: { fetchImpl, lookup: publicTestLookup } })).ok).toBe(false);
   expect(fetchImpl).not.toHaveBeenCalled();
 
   // Saving unrelated rules (and even blank token strings without clear flag) must preserve original ciphertexts
@@ -295,7 +299,7 @@ it("warns on missing .notify-key, preserves ciphertexts when saving other rules,
   const okFetch = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
   await runNotificationCheck({
     now: new Date("2025-03-30T03:00:00Z"),
-    deps: { fetchImpl: okFetch },
+    deps: { fetchImpl: okFetch, lookup: publicTestLookup },
   });
   expect(okFetch).toHaveBeenCalledTimes(2);
 

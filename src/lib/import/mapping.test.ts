@@ -50,6 +50,12 @@ describe("CSV source detection, column mapping, and subscription field parsers",
       paymentMethod: 9,
       note: 10,
     });
+    expect(guessGenericColumnMapping(["交易时间", "商户", "金额", "备注"])).toEqual({
+      date: 0,
+      provider: 1,
+      amount: 2,
+      note: 3,
+    });
   });
 
   it("builds purchase export mapping and reverses formula neutralization", () => {

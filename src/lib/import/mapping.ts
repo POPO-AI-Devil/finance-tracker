@@ -96,7 +96,7 @@ const GENERIC_HEADER_ALIASES: Record<GenericCsvField, readonly string[]> = {
   name: ["名称", "商品名称", "商品名", "交易名称", "项目", "摘要", "name", "title"],
   amountCny: ["实付人民币", "人民币金额", "实付金额", "amountcny", "cny"],
   amount: ["金额", "金额(元)", "消费金额", "支出金额", "交易金额", "amount"],
-  date: ["日期", "购买日期", "消费日期", "交易日期", "时间", "date", "purchasedate"],
+  date: ["日期", "交易时间", "购买日期", "消费日期", "交易日期", "记账时间", "时间", "date", "purchasedate"],
   category: ["分类", "类别", "消费分类", "category"],
   channel: ["渠道", "购买渠道", "平台", "channel"],
   provider: ["服务商", "厂家", "商家", "商户", "交易对方", "provider"],

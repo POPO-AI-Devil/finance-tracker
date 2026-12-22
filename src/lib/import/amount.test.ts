@@ -83,6 +83,8 @@ describe("CSV amount and date normalization", () => {
     expect(normalizeCsvDate("2026/12/5")).toBe("2026-12-05");
     expect(normalizeCsvDate("2026.1.9")).toBe("2026-01-09");
     expect(normalizeCsvDate("2026/12/5 14:30:00")).toBe("2026-12-05");
+    expect(normalizeCsvDate("2026/12/5 9:30:00")).toBe("2026-12-05");
+    expect(normalizeCsvDate("2026/12/5 25:30:00")).toBe("2026/12/5 25:30:00");
     expect(normalizeCsvDate("2026-12-05T08:15:00Z")).toBe("2026-12-05");
     expect(normalizeCsvDate("2026/2/29")).toBe("2026-02-29");
     expect(normalizeCsvDate("not-a-date")).toBe("not-a-date");

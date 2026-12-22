@@ -1053,6 +1053,15 @@ it("guards snapshot restore, preserves a pre-restore copy and rolls back invalid
   db.insert(categories).values({ name: "After", createdAt: new Date().toISOString() }).run();
   expect((await restore(false)).status).toBe(400);
   expect((await restore(true, "cross-site")).status).toBe(403);
+  const missing = await POST(
+    new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+      body: JSON.stringify({ confirm: true }),
+    }),
+    { params: Promise.resolve({ filename: "finance-backup-19990101-000000-000.db" }) },
+  );
+  expect(missing.status).toBe(404);
   const response = await restore(true);
   const result = await response.json();
   expect(result.preRestoreSnapshot.counts.categories).toBe(11);

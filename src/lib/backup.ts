@@ -393,6 +393,15 @@ export class BackupLockBusyError extends Error {
   }
 }
 
+export class SnapshotNotFoundError extends Error {
+  readonly status = 404;
+
+  constructor(message = "快照文件不存在") {
+    super(message);
+    this.name = "SnapshotNotFoundError";
+  }
+}
+
 export interface BackupLockOptions {
   timeoutMs?: number;
   initialBackoffMs?: number;
@@ -651,7 +660,17 @@ export async function restoreSnapshot(filename: string, confirm: boolean) {
   if (confirm !== true) throw new Error("恢复快照需要明确确认");
   return withBackupLock(async () => {
     const source = resolveSafeSnapshotPath(filename);
-    if (!source || !verifySnapshotFile(source).ok) throw new Error("快照不存在或完整性校验失败");
+    if (!source) throw new Error("快照文件名无效");
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(source);
+    } catch {
+      throw new SnapshotNotFoundError();
+    }
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new SnapshotNotFoundError();
+    }
+    if (!verifySnapshotFile(source).ok) throw new Error("快照完整性校验失败");
     // Never prune the selected source or the rollback copy during restoration.
     const { snapshot } = await createSnapshotInternal({ prune: false });
     const sqlite = getSqlite();

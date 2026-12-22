@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { BackupLockBusyError } from "@/lib/backup";
+import { CsvInputError } from "@/lib/import/decode";
 import { executeCsvImport } from "@/lib/import/execute";
 import { parseCsvImportRequestBody } from "@/lib/import/request";
 import {
@@ -48,7 +49,10 @@ export async function POST(request: Request) {
     if (err instanceof BackupLockBusyError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
-    const message = err instanceof Error ? err.message : "CSV 导入失败";
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (err instanceof CsvInputError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    console.error("[import/csv] CSV 导入失败:", err);
+    return NextResponse.json({ error: "CSV 导入失败，请查看服务端日志" }, { status: 500 });
   }
 }

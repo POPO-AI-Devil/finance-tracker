@@ -64,7 +64,7 @@ export interface CategoryResolverContext {
   categoryByName: Map<string, { id: number; name: string; color: string }>;
   fallbackCategoryId: number;
   fallbackCategoryName: string;
-  categoryActions: Record<string, CategoryAction>;
+  categoryActions: ReadonlyMap<string, CategoryAction>;
   unmatchedCounts: Map<string, number>;
 }
 
@@ -100,7 +100,7 @@ function resolveRowCategory(
   }
 
   ctx.unmatchedCounts.set(trimmed, (ctx.unmatchedCounts.get(trimmed) ?? 0) + 1);
-  const action = ctx.categoryActions[trimmed] ?? "fallback";
+  const action = ctx.categoryActions.get(trimmed) ?? "fallback";
   if (action === "create") {
     const validCat = validateCategoryPayload({ name: trimmed });
     if (!validCat.ok) {

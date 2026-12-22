@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FileSpreadsheet, Upload } from "lucide-react";
+import { validateCsvFileMeta, validateCsvHeaderBytes } from "@/lib/file-validation";
 import type { CsvEncodingOption } from "@/lib/import/decode";
 import type { CsvImportExecuteResult } from "@/lib/import/execute";
 import {
@@ -53,7 +54,7 @@ export function CsvImportSection({
   const [csvBase64, setCsvBase64] = useState("");
   const [encoding, setEncoding] = useState<CsvEncodingOption>("auto");
   const [columnMapping, setColumnMapping] = useState<ColumnMapping | undefined>(undefined);
-  const [categoryActions, setCategoryActions] = useState<Record<string, CategoryAction>>({});
+  const [categoryActions, setCategoryActions] = useState<Map<string, CategoryAction>>(() => new Map());
   const [forceImportRows, setForceImportRows] = useState<number[]>([]);
   const [forceImportAllDuplicates, setForceImportAllDuplicates] = useState(false);
   const [skipErrorRows, setSkipErrorRows] = useState(false);
@@ -72,7 +73,7 @@ export function CsvImportSection({
     setCsvBase64("");
     setEncoding("auto");
     setColumnMapping(undefined);
-    setCategoryActions({});
+    setCategoryActions(new Map());
     setForceImportRows([]);
     setForceImportAllDuplicates(false);
     setSkipErrorRows(false);
@@ -85,7 +86,7 @@ export function CsvImportSection({
     base64: string;
     nextEncoding: CsvEncodingOption;
     nextMapping?: ColumnMapping;
-    nextCategoryActions: Record<string, CategoryAction>;
+    nextCategoryActions: Map<string, CategoryAction>;
     nextForceRows: number[];
     nextForceAll: boolean;
   }): Promise<CsvImportPreviewResult> {
@@ -93,7 +94,7 @@ export function CsvImportSection({
       csvBase64: params.base64,
       encoding: params.nextEncoding,
       ...(params.nextMapping !== undefined ? { columnMapping: params.nextMapping } : {}),
-      categoryActions: params.nextCategoryActions,
+      categoryActions: Object.fromEntries(params.nextCategoryActions),
       forceImportRows: params.nextForceRows,
       forceImportAllDuplicates: params.nextForceAll,
     });
@@ -117,7 +118,7 @@ export function CsvImportSection({
     base64: string;
     nextEncoding: CsvEncodingOption;
     nextMapping?: ColumnMapping;
-    nextCategoryActions: Record<string, CategoryAction>;
+    nextCategoryActions: Map<string, CategoryAction>;
     nextForceRows: number[];
     nextForceAll: boolean;
   }) {
@@ -144,19 +145,27 @@ export function CsvImportSection({
     setResult(null);
     setForceImportRows([]);
     setForceImportAllDuplicates(false);
-    setCategoryActions({});
+    setCategoryActions(new Map());
     setSkipErrorRows(false);
 
-    if (file.size === 0) {
-      setError("所选 CSV 文件为空");
+    const metaError = validateCsvFileMeta(file, maxImportBytes);
+    if (metaError) {
+      setError(metaError);
       return;
     }
-    if (file.size > maxImportBytes) {
-      setError(`文件大小（${formatBytes(file.size)}）超过最大请求限制（${formatBytes(maxImportBytes)}）`);
+
+    const headBuffer = await file.slice(0, 8192).arrayBuffer();
+    const headerError = validateCsvHeaderBytes(new Uint8Array(headBuffer));
+    if (headerError) {
+      setError(headerError);
       return;
     }
 
     const buffer = await file.arrayBuffer();
+    if (new Uint8Array(buffer).includes(0x00)) {
+      setError("文件校验失败：检测到 NUL 空字节，请上传纯文本 CSV 文件");
+      return;
+    }
     const base64 = arrayBufferToBase64(buffer);
     setFilename(file.name);
     setCsvBase64(base64);
@@ -164,7 +173,7 @@ export function CsvImportSection({
       base64,
       nextEncoding: encoding,
       nextMapping: undefined,
-      nextCategoryActions: {},
+      nextCategoryActions: new Map(),
       nextForceRows: [],
       nextForceAll: false,
     });
@@ -257,7 +266,8 @@ export function CsvImportSection({
 
   async function handleCategoryActionChange(catName: string, action: CategoryAction) {
     if (!csvBase64) return;
-    const nextActions = { ...categoryActions, [catName]: action };
+    const nextActions = new Map(categoryActions);
+    nextActions.set(catName, action);
     setCategoryActions(nextActions);
     await requestPreview({
       base64: csvBase64,
@@ -271,10 +281,10 @@ export function CsvImportSection({
 
   async function handleBulkCategoryAction(action: CategoryAction) {
     if (!preview || !csvBase64) return;
-    const nextActions: Record<string, CategoryAction> = { ...categoryActions };
+    const nextActions = new Map(categoryActions);
     for (const cat of preview.unmatchedCategories) {
       if (action === "create" && !cat.validForCreate) continue;
-      nextActions[cat.name] = action;
+      nextActions.set(cat.name, action);
     }
     setCategoryActions(nextActions);
     await requestPreview({
@@ -321,7 +331,7 @@ export function CsvImportSection({
           csvBase64,
           encoding,
           ...(columnMapping !== undefined ? { columnMapping } : {}),
-          categoryActions,
+          categoryActions: Object.fromEntries(categoryActions),
           forceImportRows,
           forceImportAllDuplicates,
           skipErrorRows,

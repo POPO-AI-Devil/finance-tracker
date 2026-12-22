@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CsvInputError } from "@/lib/import/decode";
 import { previewCsvImport } from "@/lib/import/preview";
 import { parseCsvImportRequestBody } from "@/lib/import/request";
 import {
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
     const preview = previewCsvImport(parsed.data.options);
     return NextResponse.json(preview);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "解析 CSV 失败";
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (err instanceof CsvInputError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    console.error("[import/csv/preview] 解析 CSV 失败:", err);
+    return NextResponse.json({ error: "解析 CSV 失败，请查看服务端日志" }, { status: 500 });
   }
 }

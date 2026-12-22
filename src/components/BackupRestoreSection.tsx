@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { JsonRestorePreview, PublicSnapshotInfo } from "@/lib/backup";
+import { validateJsonFileMeta, validateJsonHeaderBytes } from "@/lib/file-validation";
 import type { NotifyChannel } from "@/lib/notify/types";
 import { ConfirmModal } from "./ConfirmModal";
 
@@ -147,14 +148,32 @@ export function BackupRestoreSection({
     setNotice(null);
     clearPendingRestore();
 
-    if (file.size > initialState.jsonMaxBytes) {
-      setError(`JSON 文件超过 ${formatBytes(initialState.jsonMaxBytes)}，请改用 SQLite 快照恢复`);
+    const metaError = validateJsonFileMeta(file, initialState.jsonMaxBytes);
+    if (metaError) {
+      setError(metaError);
       return;
     }
 
     setPreviewing(true);
     try {
-      const text = await file.text();
+      const headBytes = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+      const headerError = validateJsonHeaderBytes(headBytes);
+      if (headerError) {
+        throw new Error(headerError);
+      }
+
+      const fullBuffer = await file.arrayBuffer();
+      if (new Uint8Array(fullBuffer).includes(0x00)) {
+        throw new Error("文件校验失败：检测到 NUL 空字节，请选择有效的 JSON 备份文件");
+      }
+
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(fullBuffer);
+      } catch {
+        throw new Error("所选文件不是有效的 UTF-8 JSON 格式");
+      }
+
       let parsedJson: unknown;
       try {
         parsedJson = JSON.parse(text);

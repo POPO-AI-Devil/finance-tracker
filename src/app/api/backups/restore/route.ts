@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  assertAllowedKeys,
   BackupLockBusyError,
   getJsonMaxBytes,
   readJsonBodyWithLimit,
@@ -10,6 +11,8 @@ import {
 import { guardWriteRequest } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
+
+const RESTORE_BODY_KEYS: ReadonlySet<string> = new Set(["confirm", "backup"]);
 
 export async function POST(request: Request) {
   const blocked = guardWriteRequest(request);
@@ -30,6 +33,10 @@ export async function POST(request: Request) {
   }
 
   const body = bodyRes.data as Record<string, unknown>;
+  const keysCheck = assertAllowedKeys(body, RESTORE_BODY_KEYS, "恢复请求体");
+  if (!keysCheck.ok) {
+    return NextResponse.json({ error: keysCheck.error }, { status: 400 });
+  }
   if (body.confirm !== true) {
     return NextResponse.json(
       { error: "恢复操作需要明确确认参数 confirm: true" },
@@ -61,7 +68,10 @@ export async function POST(request: Request) {
     if (err instanceof BackupLockBusyError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
-    const message = err instanceof Error ? err.message : "从 JSON 恢复数据失败";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[backups/restore] 从 JSON 恢复数据失败:", err);
+    return NextResponse.json(
+      { error: "从 JSON 恢复数据失败，请查看服务端日志" },
+      { status: 500 },
+    );
   }
 }

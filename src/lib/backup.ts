@@ -33,9 +33,32 @@ export const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const AUTO_BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 export const JSON_BACKUP_SCHEMA_VERSION = 2;
 export const JSON_BACKUP_APP_ID = "finance-tracker";
-export function getJsonMaxBytes(raw = process.env.BACKUP_JSON_MAX_MB) {
-  const mb = Number(raw);
-  return (mb > 0 && Number.isSafeInteger(mb * 1024 * 1024) ? mb : 50) * 1024 * 1024;
+export const DEFAULT_BACKUP_JSON_MAX_MB = 50;
+export const MAX_BACKUP_JSON_MAX_MB = 100;
+export const MAX_BACKUP_JSON_DEPTH = 16;
+export const MAX_CHARGE_NOTE_LENGTH = 500;
+export const MAX_TIMESTAMP_LENGTH = 64;
+export const BACKUP_TABLE_LIMITS = {
+  categories: 1_000,
+  purchases: 100_000,
+  subscriptions: 10_000,
+  charges: 200_000,
+  settings: 500,
+  budgets: 10_000,
+} as const;
+
+export function getJsonMaxBytes(raw = process.env.BACKUP_JSON_MAX_MB): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024;
+  }
+  const mb = Number(trimmed);
+  if (!Number.isFinite(mb) || mb <= 0) {
+    return DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024;
+  }
+  const clampedMb = Math.min(mb, MAX_BACKUP_JSON_MAX_MB);
+  const bytes = Math.floor(clampedMb * 1024 * 1024);
+  return bytes >= 1 ? bytes : DEFAULT_BACKUP_JSON_MAX_MB * 1024 * 1024;
 }
 export const MAX_RESTORE_BODY_BYTES = getJsonMaxBytes();
 export const MAX_SMALL_BODY_BYTES = 16 * 1024; // 16 KB
@@ -222,8 +245,196 @@ declare global {
   var __financeBackupStartupPromise: Promise<AutoBackupResult> | undefined;
 }
 
+const DANGEROUS_OBJECT_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+const BACKUP_ROOT_KEYS: ReadonlySet<string> = new Set([
+  "schemaVersion",
+  "app",
+  "exportedAt",
+  "data",
+]);
+
+const BACKUP_DATA_KEYS: ReadonlySet<string> = new Set([
+  "categories",
+  "purchases",
+  "subscriptions",
+  "charges",
+  "settings",
+  "budgets",
+]);
+
+const BACKUP_CATEGORY_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "name",
+  "color",
+  "isPreset",
+  "sortOrder",
+  "createdAt",
+]);
+
+const BACKUP_PURCHASE_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "name",
+  "provider",
+  "paymentMethod",
+  "currency",
+  "originalAmountCents",
+  "amountCents",
+  "categoryId",
+  "categoryName",
+  "purchaseDate",
+  "channel",
+  "note",
+  "createdAt",
+  "updatedAt",
+]);
+
+const BACKUP_SUBSCRIPTION_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "name",
+  "provider",
+  "paymentMethod",
+  "currency",
+  "originalAmountCents",
+  "amountCents",
+  "autoRenew",
+  "trialEndDate",
+  "billingCycle",
+  "intervalMonths",
+  "generatedThrough",
+  "billingAnchor",
+  "startDate",
+  "nextBillingDate",
+  "status",
+  "categoryId",
+  "categoryName",
+  "note",
+  "createdAt",
+  "updatedAt",
+]);
+
+const BACKUP_CHARGE_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "subscriptionId",
+  "dueDate",
+  "status",
+  "currency",
+  "originalAmountCents",
+  "amountCents",
+  "paidAt",
+  "note",
+  "createdAt",
+  "updatedAt",
+]);
+
+const BACKUP_SETTING_KEYS: ReadonlySet<string> = new Set([
+  "key",
+  "value",
+  "updatedAt",
+]);
+
+const BACKUP_BUDGET_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "budgetKey",
+  "categoryId",
+  "categoryName",
+  "month",
+  "amountCents",
+  "createdAt",
+  "updatedAt",
+]);
+
+const ISO_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
+
 function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
-  return Boolean(raw) && typeof raw === "object" && !Array.isArray(raw);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(raw);
+  return proto === Object.prototype || proto === null;
+}
+
+export function assertAllowedKeys(
+  record: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>,
+  label: string,
+): ValidationResult<true> {
+  for (const key of Object.getOwnPropertyNames(record)) {
+    if (DANGEROUS_OBJECT_KEYS.has(key)) {
+      return { ok: false, error: `${label}包含非法属性键（${key}）` };
+    }
+    if (!allowedKeys.has(key)) {
+      return { ok: false, error: `${label}包含未知字段「${key}」` };
+    }
+  }
+  return { ok: true, data: true };
+}
+
+function inspectJsonSafety(
+  root: unknown,
+  maxDepth: number = MAX_BACKUP_JSON_DEPTH,
+): ValidationResult<true> {
+  const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 1 }];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    const { value, depth } = current;
+    if (typeof value === "string") {
+      if (value.includes("\0")) {
+        return { ok: false, error: "备份 JSON 字符串包含非法 NUL 空字符" };
+      }
+      continue;
+    }
+    if (!value || typeof value !== "object") {
+      continue;
+    }
+    if (depth > maxDepth) {
+      return { ok: false, error: `备份 JSON 嵌套深度超过最大限制（${maxDepth} 层）` };
+    }
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) {
+        stack.push({ value: value[i], depth: depth + 1 });
+      }
+      continue;
+    }
+    if (!isPlainRecord(value)) {
+      return { ok: false, error: "备份 JSON 包含不支持的对象类型" };
+    }
+    for (const key of Object.getOwnPropertyNames(value)) {
+      if (DANGEROUS_OBJECT_KEYS.has(key)) {
+        return { ok: false, error: `备份 JSON 包含非法属性键（${key}）` };
+      }
+      if (key.includes("\0")) {
+        return { ok: false, error: "备份 JSON 键名包含非法 NUL 空字符" };
+      }
+      stack.push({ value: value[key], depth: depth + 1 });
+    }
+  }
+  return { ok: true, data: true };
+}
+
+export function isValidIsoTimestamp(raw: string): boolean {
+  if (raw.length === 0 || raw.length > MAX_TIMESTAMP_LENGTH || raw.includes("\0")) {
+    return false;
+  }
+  const match = ISO_TIMESTAMP_RE.exec(raw);
+  if (!match) return false;
+  const [, datePart, hhStr, mmStr, ssStr, , tz] = match;
+  if (!isValidDateString(datePart)) return false;
+  const hh = Number(hhStr);
+  const mm = Number(mmStr);
+  const ss = Number(ssStr);
+  if (hh > 23 || mm > 59 || ss > 59) return false;
+  if (tz !== "Z") {
+    const tzHh = Number(tz.slice(1, 3));
+    const tzMm = Number(tz.slice(4, 6));
+    if (tzHh > 23 || tzMm > 59) return false;
+  }
+  return !Number.isNaN(Date.parse(raw));
 }
 
 export function getBackupsDir(dbPath: string = getDbFilePath()): string {
@@ -914,20 +1125,35 @@ function parseOptionalPositiveId(rawId: unknown, label: string): ValidationResul
   return { ok: true, data: rawId };
 }
 
+function parseRequiredTimestamp(raw: unknown, label: string): ValidationResult<string> {
+  if (typeof raw !== "string") {
+    return { ok: false, error: `${label}的时间戳格式无效` };
+  }
+  const trimmed = raw.trim();
+  if (!isValidIsoTimestamp(trimmed)) {
+    return { ok: false, error: `${label}的时间戳格式或长度无效` };
+  }
+  return { ok: true, data: trimmed };
+}
+
 function parseOptionalTimestamp(raw: unknown, fallback: string, label: string): ValidationResult<string> {
   if (raw === undefined) {
     return { ok: true, data: fallback };
   }
-  if (typeof raw !== "string" || !raw.trim()) {
-    return { ok: false, error: `${label}的时间戳格式无效` };
-  }
-  return { ok: true, data: raw.trim() };
+  return parseRequiredTimestamp(raw, label);
 }
 
 export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJsonBackup> {
+  const safetyRes = inspectJsonSafety(raw, MAX_BACKUP_JSON_DEPTH);
+  if (!safetyRes.ok) {
+    return safetyRes;
+  }
+
   if (!isPlainRecord(raw)) {
     return { ok: false, error: "备份 JSON 根节点必须为对象" };
   }
+  const rootKeysCheck = assertAllowedKeys(raw, BACKUP_ROOT_KEYS, "备份根节点");
+  if (!rootKeysCheck.ok) return rootKeysCheck;
 
   if (raw.schemaVersion !== 1 && raw.schemaVersion !== JSON_BACKUP_SCHEMA_VERSION) {
     return {
@@ -945,6 +1171,8 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
   if (!isPlainRecord(raw.data)) {
     return { ok: false, error: "备份缺少 data 字段" };
   }
+  const dataKeysCheck = assertAllowedKeys(raw.data, BACKUP_DATA_KEYS, "备份 data 对象");
+  if (!dataKeysCheck.ok) return dataKeysCheck;
 
   const { categories: rawCategories, purchases: rawPurchases, subscriptions: rawSubscriptions } = raw.data;
   if (!Array.isArray(rawCategories) || !Array.isArray(rawPurchases) || !Array.isArray(rawSubscriptions)) {
@@ -956,10 +1184,29 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
       error: `备份分类列表不能为空，且必须包含默认分类「${DEFAULT_FALLBACK_CATEGORY_NAME}」`,
     };
   }
+  if (rawCategories.length > BACKUP_TABLE_LIMITS.categories) {
+    return {
+      ok: false,
+      error: `备份分类数量超过上限（最多 ${BACKUP_TABLE_LIMITS.categories} 条）`,
+    };
+  }
+  if (rawPurchases.length > BACKUP_TABLE_LIMITS.purchases) {
+    return {
+      ok: false,
+      error: `备份购物记录数量超过上限（最多 ${BACKUP_TABLE_LIMITS.purchases} 条）`,
+    };
+  }
+  if (rawSubscriptions.length > BACKUP_TABLE_LIMITS.subscriptions) {
+    return {
+      ok: false,
+      error: `备份订阅记录数量超过上限（最多 ${BACKUP_TABLE_LIMITS.subscriptions} 条）`,
+    };
+  }
 
   const nowIso = new Date().toISOString();
-  const exportedAt =
-    typeof raw.exportedAt === "string" && raw.exportedAt.trim() ? raw.exportedAt.trim() : nowIso;
+  const exportedAtRes = parseOptionalTimestamp(raw.exportedAt, nowIso, "导出时间");
+  if (!exportedAtRes.ok) return exportedAtRes;
+  const exportedAt = exportedAtRes.data;
 
   const validatedCategories: BackupCategoryRecord[] = [];
   const categoryById = new Map<number, BackupCategoryRecord>();
@@ -970,6 +1217,8 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     if (!isPlainRecord(item)) {
       return { ok: false, error: `第 ${i + 1} 个分类格式无效` };
     }
+    const catKeysCheck = assertAllowedKeys(item, BACKUP_CATEGORY_KEYS, `第 ${i + 1} 个分类`);
+    if (!catKeysCheck.ok) return catKeysCheck;
 
     if (typeof item.id !== "number" || !Number.isSafeInteger(item.id) || item.id <= 0) {
       return { ok: false, error: `第 ${i + 1} 个分类缺少有效的正整数 id` };
@@ -1033,6 +1282,15 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     if (!isPlainRecord(item)) {
       return { ok: false, error: `第 ${i + 1} 条购物记录格式无效` };
     }
+    const purchaseKeysCheck = assertAllowedKeys(item, BACKUP_PURCHASE_KEYS, `第 ${i + 1} 条购物记录`);
+    if (!purchaseKeysCheck.ok) return purchaseKeysCheck;
+
+    if (
+      item.categoryName !== undefined &&
+      (typeof item.categoryName !== "string" || item.categoryName.length > 128)
+    ) {
+      return { ok: false, error: `第 ${i + 1} 条购物记录的分类名称格式无效` };
+    }
 
     const idRes = parseOptionalPositiveId(item.id, `第 ${i + 1} 条购物记录`);
     if (!idRes.ok) return idRes;
@@ -1084,6 +1342,15 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     const item = rawSubscriptions[i];
     if (!isPlainRecord(item)) {
       return { ok: false, error: `第 ${i + 1} 条订阅记录格式无效` };
+    }
+    const subKeysCheck = assertAllowedKeys(item, BACKUP_SUBSCRIPTION_KEYS, `第 ${i + 1} 条订阅记录`);
+    if (!subKeysCheck.ok) return subKeysCheck;
+
+    if (
+      item.categoryName !== undefined &&
+      (typeof item.categoryName !== "string" || item.categoryName.length > 128)
+    ) {
+      return { ok: false, error: `第 ${i + 1} 条订阅记录的分类名称格式无效` };
     }
 
     const idRes = parseOptionalPositiveId(item.id, `第 ${i + 1} 条订阅记录`);
@@ -1157,26 +1424,62 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
   }
   const rawCharges = raw.schemaVersion === 1 ? [] : raw.data.charges;
   if (!Array.isArray(rawCharges)) return { ok: false, error: "扣款记录须为数组" };
+  if (rawCharges.length > BACKUP_TABLE_LIMITS.charges) {
+    return {
+      ok: false,
+      error: `备份扣款记录数量超过上限（最多 ${BACKUP_TABLE_LIMITS.charges} 条）`,
+    };
+  }
   const validatedCharges: Charge[] = [];
   const ids = new Set<number>();
   const dates = new Set<string>();
-  for (const item of rawCharges) {
+  for (let i = 0; i < rawCharges.length; i += 1) {
+    const item = rawCharges[i];
     const invalid = { ok: false as const, error: "扣款记录无效或重复" };
     if (!isPlainRecord(item)) return invalid;
+    const chargeKeysCheck = assertAllowedKeys(item, BACKUP_CHARGE_KEYS, `第 ${i + 1} 条扣款记录`);
+    if (!chargeKeysCheck.ok) return chargeKeysCheck;
+
     const { id, subscriptionId, dueDate, status, paidAt, note, createdAt, updatedAt } = item;
+    if (typeof note !== "string" || note.length > MAX_CHARGE_NOTE_LENGTH) {
+      return { ok: false, error: `第 ${i + 1} 条扣款记录备注须为不超过 ${MAX_CHARGE_NOTE_LENGTH} 个字符的文本` };
+    }
+    const createdRes = parseRequiredTimestamp(createdAt, `第 ${i + 1} 条扣款记录`);
+    if (!createdRes.ok) return createdRes;
+    const updatedRes = parseRequiredTimestamp(updatedAt, `第 ${i + 1} 条扣款记录`);
+    if (!updatedRes.ok) return updatedRes;
+
+    let normalizedPaidAt: string | null = null;
+    if (status === "paid") {
+      const paidRes = parseRequiredTimestamp(paidAt, `第 ${i + 1} 条扣款记录 paidAt`);
+      if (!paidRes.ok) return paidRes;
+      normalizedPaidAt = paidRes.data;
+    } else if (paidAt !== null && paidAt !== "") {
+      return invalid;
+    }
+
     const payment = validatePayment(item);
     if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || ids.has(id) ||
         typeof subscriptionId !== "number" || !subscriptionIds.has(subscriptionId) ||
         typeof dueDate !== "string" || !isValidDateString(dueDate) || dates.has(subscriptionId + "/" + dueDate) ||
         (status !== "paid" && status !== "pending" && status !== "skipped") ||
-        !(paidAt === null || typeof paidAt === "string") || (status === "paid") !== Boolean(paidAt) ||
-        typeof note !== "string" || typeof createdAt !== "string" || typeof updatedAt !== "string" ||
         !payment.ok) return invalid;
     ids.add(id);
     dates.add(subscriptionId + "/" + dueDate);
     const { currency, amountCents, originalAmountCents } = payment.data;
-    validatedCharges.push({ id, subscriptionId, dueDate, status, paidAt, note, createdAt, updatedAt,
-      currency, amountCents, originalAmountCents });
+    validatedCharges.push({
+      id,
+      subscriptionId,
+      dueDate,
+      status,
+      paidAt: normalizedPaidAt,
+      note,
+      createdAt: createdRes.data,
+      updatedAt: updatedRes.data,
+      currency,
+      amountCents,
+      originalAmountCents,
+    });
   }
 
   const validatedSettings: BackupSettingRecord[] = [];
@@ -1184,12 +1487,20 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     if (!Array.isArray(raw.data.settings)) {
       return { ok: false, error: "备份 settings 字段必须为数组" };
     }
+    if (raw.data.settings.length > BACKUP_TABLE_LIMITS.settings) {
+      return {
+        ok: false,
+        error: `备份设置项数量超过上限（最多 ${BACKUP_TABLE_LIMITS.settings} 条）`,
+      };
+    }
     const seenSettingKeys = new Set<string>();
     for (let i = 0; i < raw.data.settings.length; i += 1) {
       const item = raw.data.settings[i];
       if (!isPlainRecord(item)) {
         return { ok: false, error: `第 ${i + 1} 条设置项格式无效` };
       }
+      const settingKeysCheck = assertAllowedKeys(item, BACKUP_SETTING_KEYS, `第 ${i + 1} 条设置项`);
+      if (!settingKeysCheck.ok) return settingKeysCheck;
       if (
         typeof item.key !== "string" ||
         !item.key.trim() ||
@@ -1228,12 +1539,27 @@ export function validateJsonBackup(raw: unknown): ValidationResult<ValidatedJson
     if (!Array.isArray(raw.data.budgets)) {
       return { ok: false, error: "备份 budgets 字段必须为数组" };
     }
+    if (raw.data.budgets.length > BACKUP_TABLE_LIMITS.budgets) {
+      return {
+        ok: false,
+        error: `备份预算记录数量超过上限（最多 ${BACKUP_TABLE_LIMITS.budgets} 条）`,
+      };
+    }
     const budgetIds = new Set<number>();
     const seenBudgetKeys = new Set<string>();
     for (let i = 0; i < raw.data.budgets.length; i += 1) {
       const item = raw.data.budgets[i];
       if (!isPlainRecord(item)) {
         return { ok: false, error: `第 ${i + 1} 条预算记录格式无效` };
+      }
+      const budgetKeysCheck = assertAllowedKeys(item, BACKUP_BUDGET_KEYS, `第 ${i + 1} 条预算记录`);
+      if (!budgetKeysCheck.ok) return budgetKeysCheck;
+
+      if (
+        item.categoryName !== undefined &&
+        (typeof item.categoryName !== "string" || item.categoryName.length > 128)
+      ) {
+        return { ok: false, error: `第 ${i + 1} 条预算记录的分类名称格式无效` };
       }
 
       const idRes = parseOptionalPositiveId(item.id, `第 ${i + 1} 条预算记录`);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
-import { getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
+import { scheduleAnchor, getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
 import { enrichSubscriptionRow, listSubscriptions } from "@/lib/queries";
 import { validateSubscriptionPayload } from "@/lib/validation";
 
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     .insert(subscriptions)
     .values({
       ...parsed.data,
+      billingAnchor: scheduleAnchor(parsed.data),
       nextBillingDate: normalizedNextBillingDate,
       createdAt: now,
       updatedAt: now,

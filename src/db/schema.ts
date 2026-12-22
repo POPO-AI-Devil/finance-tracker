@@ -49,6 +49,7 @@ export const subscriptions = sqliteTable(
     trialEndDate: text("trial_end_date"),
     billingCycle: text("billing_cycle", { enum: ["monthly", "yearly", "weekly", "quarterly", "custom"] }).notNull(),
     intervalMonths: integer("interval_months").notNull().default(1),
+    billingAnchor: text("billing_anchor"),
     generatedThrough: text("generated_through"),
     startDate: text("start_date").notNull(), // YYYY-MM-DD
     nextBillingDate: text("next_billing_date").notNull(), // YYYY-MM-DD

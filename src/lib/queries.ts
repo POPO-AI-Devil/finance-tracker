@@ -30,8 +30,8 @@ export interface CategoryWithUsage {
 
 type WithCategory = { categoryName: string; categoryColor: string };
 export type PurchaseItem = typeof purchases.$inferSelect & WithCategory;
-type SubscriptionRecord = Omit<typeof subscriptions.$inferSelect, "generatedThrough" | "intervalMonths"> &
-  WithCategory & { intervalMonths?: number };
+type SubscriptionRecord = Omit<typeof subscriptions.$inferSelect, "generatedThrough" | "intervalMonths" | "billingAnchor"> &
+  WithCategory & { intervalMonths?: number; billingAnchor?: string | null };
 export interface SubscriptionItem extends SubscriptionRecord {
   monthlyEquivalentCents: number;
   daysUntilNextBilling: number;

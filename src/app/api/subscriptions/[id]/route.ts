@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, subscriptions } from "@/db/schema";
-import { getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
+import { scheduleAnchor, getTodayDateString, resolveEffectiveNextBillingDate } from "@/lib/finance";
 import { enrichSubscriptionRow } from "@/lib/queries";
 import { mergeExpensePatch, validateSubscriptionPayload } from "@/lib/validation";
 
@@ -57,6 +57,7 @@ export async function PATCH(
       .update(subscriptions)
       .set({
         status,
+        billingAnchor: scheduleAnchor(existing),
         nextBillingDate: nextDate,
         updatedAt: new Date().toISOString(),
       })
@@ -113,12 +114,21 @@ export async function PATCH(
     return NextResponse.json({ error: "所选分类不存在" }, { status: 400 });
   }
 
-  const normalizedNextBillingDate = resolveEffectiveNextBillingDate(parsed.data, today);
+  const next = parsed.data;
+  const changedCycle = next.startDate !== existing.startDate || next.billingCycle !== existing.billingCycle ||
+    (next.intervalMonths ?? 1) !== existing.intervalMonths;
+  // The form echoes the displayed (possibly clamped) date even on a price-only edit.
+  const manual = body && typeof body === "object" && "nextBillingDate" in body &&
+    body.nextBillingDate && next.autoRenew && next.nextBillingDate !== existing.nextBillingDate &&
+    next.nextBillingDate !== resolveEffectiveNextBillingDate(existing, today);
+  const billingAnchor = manual || changedCycle ? scheduleAnchor(next) : scheduleAnchor(existing);
+  const normalizedNextBillingDate = resolveEffectiveNextBillingDate({ ...next, billingAnchor }, today);
 
   const updated = db
     .update(subscriptions)
     .set({
       ...parsed.data,
+      billingAnchor,
       intervalMonths: parsed.data.intervalMonths ?? 1,
       nextBillingDate: normalizedNextBillingDate,
       updatedAt: new Date().toISOString(),

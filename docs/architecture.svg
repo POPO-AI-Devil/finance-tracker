@@ -1,0 +1,346 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 780" width="1280" height="780" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">finance-tracker 系统架构示意图</title>
+  <desc id="arch-desc">个人记账工具 finance-tracker 的整体分层架构：用户浏览器、安全边界层、Next.js 16 Standalone 应用服务层、SQLite 与本地文件存储层、外部推送通道以及 Docker 与 GitHub Actions CI 运维交付。</desc>
+  <defs>
+    <style>
+      .sans {
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      }
+      .title { font-size: 20px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 12px; font-weight: 400; fill: #64748b; }
+      .layer-title { font-size: 13px; font-weight: 700; }
+      .card-title { font-size: 12px; font-weight: 600; fill: #0f172a; }
+      .card-sub { font-size: 10.5px; font-weight: 400; fill: #475569; }
+      .pill-title { font-size: 11.5px; font-weight: 600; fill: #0f172a; }
+      .pill-sub { font-size: 10px; font-weight: 400; fill: #475569; }
+      .badge-text { font-size: 11px; font-weight: 600; }
+      .arrow-label { font-size: 10.5px; font-weight: 500; fill: #475569; }
+    </style>
+
+    <filter id="card-shadow" x="-2%" y="-2%" width="104%" height="106%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.05" />
+    </filter>
+
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#4f46e5" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#0d9488" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#d97706" />
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1280" height="780" fill="#f8fafc" />
+
+  <!-- Header -->
+  <text x="28" y="38" class="sans title">finance-tracker 系统架构示意图</text>
+  <text x="28" y="58" class="sans subtitle">单用户自托管 · 本地优先 · 整数分账务 · Next.js 16 Standalone + SQLite / Drizzle ORM</text>
+
+  <!-- Legend -->
+  <g transform="translate(830, 26)">
+    <rect x="0" y="0" width="96" height="26" rx="13" fill="#eef2ff" stroke="#c7d2fe" />
+    <circle cx="15" cy="13" r="4" fill="#4f46e5" />
+    <text x="25" y="17" class="sans badge-text" fill="#3730a3">应用服务</text>
+
+    <rect x="104" y="0" width="96" height="26" rx="13" fill="#fff1f2" stroke="#fecdd3" />
+    <circle cx="119" cy="13" r="4" fill="#e11d48" />
+    <text x="129" y="17" class="sans badge-text" fill="#9f1239">安全防线</text>
+
+    <rect x="208" y="0" width="96" height="26" rx="13" fill="#f0fdfa" stroke="#99f6e4" />
+    <circle cx="223" cy="13" r="4" fill="#0d9488" />
+    <text x="233" y="17" class="sans badge-text" fill="#115e59">数据持久</text>
+
+    <rect x="312" y="0" width="106" height="26" rx="13" fill="#fffbeb" stroke="#fde68a" />
+    <circle cx="327" cy="13" r="4" fill="#d97706" />
+    <text x="337" y="17" class="sans badge-text" fill="#92400e">外部与运维</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- LAYER 1: 用户浏览器 (Client / App Router Pages)            -->
+  <!-- ========================================================= -->
+  <g filter="url(#card-shadow)">
+    <rect x="28" y="78" width="896" height="86" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+    <path d="M 28 90 A 12 12 0 0 1 40 78 L 912 78 A 12 12 0 0 1 924 90 L 924 83 L 28 83 Z" fill="#4f46e5" />
+  </g>
+  <text x="44" y="102" class="sans layer-title" fill="#1e293b">用户浏览器（桌面 Web 端 · App Router 6 大核心页面 · 快捷键 / URL 状态同步）</text>
+  <text x="906" y="102" text-anchor="end" class="sans card-sub" fill="#64748b">Recharts 图表 · 快捷键 N · Shift+N · / · ?</text>
+
+  <!-- 6 Page Chips -->
+  <g transform="translate(44, 113)">
+    <rect x="0" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="68" y="16" text-anchor="middle" class="sans pill-title">统计看板</text>
+    <text x="68" y="31" text-anchor="middle" class="mono pill-sub">/</text>
+
+    <rect x="146" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="214" y="16" text-anchor="middle" class="sans pill-title">年度汇总</text>
+    <text x="214" y="31" text-anchor="middle" class="mono pill-sub">/annual</text>
+
+    <rect x="292" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="360" y="16" text-anchor="middle" class="sans pill-title">购物记录</text>
+    <text x="360" y="31" text-anchor="middle" class="mono pill-sub">/purchases</text>
+
+    <rect x="438" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="506" y="16" text-anchor="middle" class="sans pill-title">订阅管理</text>
+    <text x="506" y="31" text-anchor="middle" class="mono pill-sub">/subscriptions</text>
+
+    <rect x="584" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="652" y="16" text-anchor="middle" class="sans pill-title">续费日历</text>
+    <text x="652" y="31" text-anchor="middle" class="mono pill-sub">/calendar (SSR)</text>
+
+    <rect x="730" y="0" width="136" height="39" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+    <text x="798" y="16" text-anchor="middle" class="sans pill-title">分类与设置</text>
+    <text x="798" y="31" text-anchor="middle" class="mono pill-sub">/settings</text>
+  </g>
+
+  <!-- Connector 1 -> 2 -->
+  <line x1="256" y1="164" x2="256" y2="186" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)" />
+  <line x1="696" y1="164" x2="696" y2="186" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)" />
+  <rect x="334" y="168" width="284" height="17" rx="8" fill="#f8fafc" />
+  <text x="476" y="180" text-anchor="middle" class="sans arrow-label">HTTPS / HTTP 同源请求 · JSON / CSV / SQLite 流</text>
+
+  <!-- ========================================================= -->
+  <!-- LAYER 2: 安全边界层                                        -->
+  <!-- ========================================================= -->
+  <g filter="url(#card-shadow)">
+    <rect x="28" y="190" width="896" height="92" rx="12" fill="#fff1f2" stroke="#fb7185" stroke-width="1.4" stroke-dasharray="6 3" />
+  </g>
+  <text x="44" y="212" class="sans layer-title" fill="#9f1239">安全边界层（浏览器策略 + 写接口同源防线 + 文件/输入内容校验）</text>
+  <text x="906" y="212" text-anchor="end" class="sans card-sub" fill="#be123c">无内置鉴权 · 默认 127.0.0.1 绑定 · 反代需配置 ALLOWED_ORIGINS</text>
+
+  <g transform="translate(44, 223)">
+    <rect x="0" y="0" width="278" height="47" rx="8" fill="#ffffff" stroke="#fecdd3" />
+    <text x="14" y="19" class="sans card-title" fill="#881337">安全响应头 (next.config.ts)</text>
+    <text x="14" y="36" class="mono card-sub">CSP · nosniff · DENY · API no-store</text>
+
+    <rect x="294" y="0" width="278" height="47" rx="8" fill="#ffffff" stroke="#fecdd3" />
+    <text x="308" y="19" class="sans card-title" fill="#881337">写请求守卫 (request-guard)</text>
+    <text x="308" y="36" class="sans card-sub">Sec-Fetch-Site · Origin/Host · 分级体限流</text>
+
+    <rect x="588" y="0" width="278" height="47" rx="8" fill="#ffffff" stroke="#fecdd3" />
+    <text x="602" y="19" class="sans card-title" fill="#881337">文件与载荷校验 (file-validation)</text>
+    <text x="602" y="36" class="sans card-sub">MIME/魔数/NUL 拦截 · 深度/行列数限制</text>
+  </g>
+
+  <!-- Connector 2 -> 3 -->
+  <line x1="256" y1="282" x2="256" y2="304" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)" />
+  <line x1="696" y1="282" x2="696" y2="304" stroke="#4f46e5" stroke-width="1.6" marker-end="url(#arrow-indigo)" />
+  <rect x="358" y="286" width="236" height="17" rx="8" fill="#f8fafc" />
+  <text x="476" y="298" text-anchor="middle" class="sans arrow-label">通过准入校验后进入 App 服务进程</text>
+
+  <!-- ========================================================= -->
+  <!-- LAYER 3: 应用服务层 (Next.js 16 Standalone 单进程)          -->
+  <!-- ========================================================= -->
+  <g filter="url(#card-shadow)">
+    <rect x="28" y="308" width="896" height="248" rx="12" fill="#ffffff" stroke="#6366f1" stroke-width="1.6" />
+    <path d="M 28 320 A 12 12 0 0 1 40 308 L 912 308 A 12 12 0 0 1 924 320 L 924 313 L 28 313 Z" fill="#4f46e5" />
+  </g>
+  <text x="44" y="331" class="sans layer-title" fill="#312e81">应用服务层 · Next.js 16.5.3 Standalone 单进程（Node.js 24 · App Router + SSR + Route Handlers）</text>
+
+  <!-- Sub-layer 3A: REST API 路由层 -->
+  <rect x="44" y="342" width="864" height="80" rx="10" fill="#eef2ff" stroke="#c7d2fe" />
+  <text x="58" y="360" class="sans card-title" fill="#3730a3">REST API 路由层（src/app/api/** · 29 个路由文件 / 39 个 HTTP 端点 · 500 报错与路径脱敏）</text>
+
+  <g transform="translate(56, 368)">
+    <rect x="0" y="0" width="172" height="46" rx="7" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="10" y="16" class="sans pill-title">总览与探活</text>
+    <text x="10" y="30" class="mono pill-sub">/api/dashboard · /annual</text>
+    <text x="10" y="41" class="mono pill-sub">/api/health</text>
+
+    <rect x="182" y="0" width="214" height="46" rx="7" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="192" y="16" class="sans pill-title">账务、订阅与预算</text>
+    <text x="192" y="30" class="mono pill-sub">/purchases · /subscriptions</text>
+    <text x="192" y="41" class="mono pill-sub">/categories · /budgets · /batch</text>
+
+    <rect x="406" y="0" width="198" height="46" rx="7" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="416" y="16" class="sans pill-title">CSV 导入与导出</text>
+    <text x="416" y="30" class="mono pill-sub">/api/import/csv(/preview)</text>
+    <text x="416" y="41" class="mono pill-sub">/api/export/* (CSV / JSON)</text>
+
+    <rect x="614" y="0" width="226" height="46" rx="7" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="624" y="16" class="sans pill-title">备份恢复与提醒推送</text>
+    <text x="624" y="30" class="mono pill-sub">/api/backups(/restore/*)</text>
+    <text x="624" y="41" class="mono pill-sub">/api/notify/{settings,test,logs}</text>
+  </g>
+
+  <!-- Sub-layer 3B Left: 核心领域模块 -->
+  <rect x="44" y="432" width="582" height="112" rx="10" fill="#f8fafc" stroke="#cbd5e1" />
+  <text x="58" y="450" class="sans card-title" fill="#1e293b">核心领域模块（src/lib/ &amp; src/db/charges.ts · 纯整数分运算与事务协调）</text>
+
+  <g transform="translate(56, 459)">
+    <rect x="0" y="0" width="178" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="10" y="15" class="sans pill-title">账务统计与预算</text>
+    <text x="10" y="29" class="mono pill-sub">finance · stats · budgets</text>
+
+    <rect x="188" y="0" width="178" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="198" y="15" class="sans pill-title">扣款调度与查询</text>
+    <text x="198" y="29" class="mono pill-sub">charges · queries · batch</text>
+
+    <rect x="376" y="0" width="182" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="386" y="15" class="sans pill-title">CSV 导入与导出</text>
+    <text x="386" y="29" class="mono pill-sub">import/* · csv (BOM/防注入)</text>
+
+    <rect x="0" y="42" width="178" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="10" y="57" class="sans pill-title">校验与快捷体验</text>
+    <text x="10" y="71" class="mono pill-sub">validation · quick-entry</text>
+
+    <rect x="188" y="42" width="178" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="198" y="57" class="sans pill-title">快照备份与文件安全</text>
+    <text x="198" y="71" class="mono pill-sub">backup · fs-security</text>
+
+    <rect x="376" y="42" width="182" height="35" rx="6" fill="#ffffff" stroke="#cbd5e1" />
+    <text x="386" y="57" class="sans pill-title">提醒引擎与防 SSRF</text>
+    <text x="386" y="71" class="mono pill-sub">notify/* · network-guard</text>
+  </g>
+
+  <!-- Sub-layer 3B Right: 服务端后台调度 -->
+  <rect x="638" y="432" width="270" height="112" rx="10" fill="#eef2ff" stroke="#c7d2fe" />
+  <text x="652" y="450" class="sans card-title" fill="#3730a3">后台定时调度 (instrumentation.ts)</text>
+
+  <g transform="translate(650, 459)">
+    <rect x="0" y="0" width="246" height="35" rx="6" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="10" y="15" class="sans pill-title">每日自动 SQLite 快照</text>
+    <text x="10" y="29" class="sans pill-sub">启动补备 + 1h 巡检 · 默认保留 14 份</text>
+
+    <rect x="0" y="42" width="246" height="35" rx="6" fill="#ffffff" stroke="#c7d2fe" />
+    <text x="10" y="57" class="sans pill-title">订阅到期 / 试用定时推送</text>
+    <text x="10" y="71" class="sans pill-sub">60s 节拍 + 启动补发 · 按 TZ 与去重日志</text>
+  </g>
+
+  <!-- Connector 3 -> 4 (Visible shafts + side labels) -->
+  <line x1="176" y1="556" x2="176" y2="588" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+  <text x="186" y="578" class="sans arrow-label">Drizzle ORM (better-sqlite3) · 事务读写</text>
+
+  <line x1="572" y1="556" x2="572" y2="588" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+  <text x="582" y="578" class="sans arrow-label">db.backup() + 排他锁</text>
+
+  <line x1="768" y1="556" x2="768" y2="588" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+  <text x="778" y="578" class="sans arrow-label">AES-256-GCM 加解密</text>
+
+  <!-- ========================================================= -->
+  <!-- LAYER 4: 数据与文件存储层                                  -->
+  <!-- ========================================================= -->
+  <g filter="url(#card-shadow)">
+    <rect x="28" y="592" width="896" height="164" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5" />
+  </g>
+  <text x="44" y="614" class="sans layer-title" fill="#115e59">数据与本地文件存储层（Docker 命名卷 /app/data 或 ./data · 目录 0o700 · 文件 0o600 · O_NOFOLLOW）</text>
+
+  <!-- Box 4A: SQLite 主库 -->
+  <rect x="44" y="625" width="484" height="118" rx="9" fill="#ffffff" stroke="#99f6e4" />
+  <text x="58" y="644" class="sans card-title" fill="#134e4a">SQLite 主库（finance.db · Drizzle ORM 7 张表 · 整数分）</text>
+
+  <g transform="translate(58, 654)">
+    <rect x="0" y="0" width="88" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="44" y="16" text-anchor="middle" class="mono pill-sub" fill="#115e59">categories</text>
+
+    <rect x="96" y="0" width="88" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="140" y="16" text-anchor="middle" class="mono pill-sub" fill="#115e59">purchases</text>
+
+    <rect x="192" y="0" width="110" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="247" y="16" text-anchor="middle" class="mono pill-sub" fill="#115e59">subscriptions</text>
+
+    <rect x="310" y="0" width="146" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="383" y="16" text-anchor="middle" class="mono pill-sub" fill="#115e59">subscription_charges</text>
+
+    <rect x="0" y="31" width="80" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="40" y="47" text-anchor="middle" class="mono pill-sub" fill="#115e59">budgets</text>
+
+    <rect x="88" y="31" width="176" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="176" y="47" text-anchor="middle" class="mono pill-sub" fill="#115e59">settings (含加密凭据)</text>
+
+    <rect x="272" y="31" width="184" height="24" rx="5" fill="#f0fdfa" stroke="#99f6e4" />
+    <text x="364" y="47" text-anchor="middle" class="mono pill-sub" fill="#115e59">notification_log (去重)</text>
+  </g>
+  <text x="58" y="730" class="sans card-sub" fill="#0f766e">drizzle/0000~0006 自动迁移 · foreign_keys = ON · 复合查询索引</text>
+
+  <!-- Box 4B: backups/ 目录 -->
+  <rect x="540" y="625" width="204" height="118" rx="9" fill="#ffffff" stroke="#99f6e4" />
+  <text x="554" y="644" class="sans card-title" fill="#134e4a">backups/ 与备份锁</text>
+  <text x="554" y="666" class="mono card-sub" fill="#0f766e">finance-backup-*.db</text>
+  <text x="554" y="684" class="sans card-sub">一致性快照 + integrity_check</text>
+  <text x="554" y="707" class="mono card-sub" fill="#0f766e">.lock.sqlite</text>
+  <text x="554" y="725" class="sans card-sub">SQLite BEGIN EXCLUSIVE 互斥</text>
+
+  <!-- Box 4C: 密钥与锁文件 -->
+  <rect x="756" y="625" width="152" height="118" rx="9" fill="#ffffff" stroke="#99f6e4" />
+  <text x="770" y="644" class="sans card-title" fill="#134e4a">密钥与推送锁</text>
+  <text x="770" y="666" class="mono card-sub" fill="#0f766e">&lt;db&gt;.notify-key</text>
+  <text x="770" y="684" class="sans card-sub">32B 密钥 · 独立于快照</text>
+  <text x="770" y="707" class="mono card-sub" fill="#0f766e">.notify.sqlite-lock</text>
+  <text x="770" y="725" class="sans card-sub">防止并发重复推送</text>
+
+  <!-- ========================================================= -->
+  <!-- RIGHT SIDEBAR: CI · 外部推送 · Docker 容器                  -->
+  <!-- ========================================================= -->
+
+  <!-- R1: GitHub Actions CI -->
+  <g filter="url(#card-shadow)">
+    <rect x="952" y="78" width="294" height="168" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" />
+    <path d="M 952 90 A 12 12 0 0 1 964 78 L 1234 78 A 12 12 0 0 1 1246 90 L 1246 83 L 952 83 Z" fill="#334155" />
+  </g>
+  <text x="968" y="102" class="sans layer-title" fill="#0f172a">GitHub Actions CI（ci.yml）</text>
+
+  <rect x="968" y="114" width="262" height="52" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="980" y="132" class="sans card-title">Job 1: check（Node.js 24）</text>
+  <text x="980" y="150" class="mono card-sub">npm ci → lint → test → build</text>
+
+  <rect x="968" y="174" width="262" height="60" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="980" y="192" class="sans card-title">Job 2: docker（端到端验证）</text>
+  <text x="980" y="209" class="sans card-sub">健康探针 · 重启持久化 · 127.0.0.1</text>
+  <text x="980" y="224" class="sans card-sub">TZ 覆盖 · 无编译器 · Linux ELF 二进制</text>
+
+  <!-- R2: 外部推送通道 -->
+  <g filter="url(#card-shadow)">
+    <rect x="952" y="266" width="294" height="290" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" />
+  </g>
+  <text x="968" y="288" class="sans layer-title" fill="#92400e">外部通知通道（SSRF 防护出口）</text>
+
+  <rect x="968" y="300" width="262" height="78" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="980" y="318" class="sans card-title" fill="#b45309">network-guard 出口守卫</text>
+  <text x="980" y="335" class="sans card-sub">DNS 校验 + 固定 IP 连接 (防重绑定)</text>
+  <text x="980" y="351" class="sans card-sub">禁云元数据 / 链路本地 / 非标 IP / 重定向</text>
+  <text x="980" y="367" class="sans card-sub">响应 ≤ 16 KB · 10s 超时 · 测试 10 次/分</text>
+
+  <rect x="968" y="386" width="262" height="48" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="980" y="405" class="sans card-title">ntfy 推送</text>
+  <text x="980" y="422" class="sans card-sub">HTTPS JSON POST · 可选 Bearer Token</text>
+
+  <rect x="968" y="441" width="262" height="48" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="980" y="460" class="sans card-title">Telegram Bot</text>
+  <text x="980" y="477" class="mono card-sub">api.telegram.org/bot***/sendMessage</text>
+
+  <rect x="968" y="496" width="262" height="48" rx="8" fill="#ffffff" stroke="#fde68a" />
+  <text x="980" y="515" class="sans card-title">邮件（SMTP / Nodemailer）</text>
+  <text x="980" y="532" class="sans card-sub">465 隐式 TLS / 587 强制 STARTTLS</text>
+
+  <!-- R3: Docker Compose 运行环境 -->
+  <g filter="url(#card-shadow)">
+    <rect x="952" y="576" width="294" height="180" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4" />
+    <path d="M 952 588 A 12 12 0 0 1 964 576 L 1234 576 A 12 12 0 0 1 1246 588 L 1246 581 L 952 581 Z" fill="#0f172a" />
+  </g>
+  <text x="968" y="600" class="sans layer-title" fill="#0f172a">容器部署（Dockerfile + Compose）</text>
+
+  <rect x="968" y="612" width="262" height="132" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="980" y="631" class="sans card-title">多阶段构建 · node:24-bookworm-slim</text>
+  <text x="980" y="650" class="sans card-sub">非 root 运行 (USER node) · 剥离编译链</text>
+  <text x="980" y="668" class="mono card-sub">127.0.0.1:3000 → /api/health</text>
+  <text x="980" y="686" class="mono card-sub">node migrate.js &amp;&amp; node server.js</text>
+  <text x="980" y="707" class="sans card-sub">环境变量：TZ · ALLOWED_ORIGINS</text>
+  <text x="980" y="725" class="mono card-sub">BACKUP_KEEP · NOTIFY_ALLOWED_HOSTS</text>
+
+  <!-- Cross-column Arrows -->
+  <!-- App Layer -> External Push Channels -->
+  <line x1="924" y1="450" x2="948" y2="450" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+  <!-- Docker Compose -> Data Volume -->
+  <line x1="952" y1="676" x2="928" y2="676" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow-teal)" />
+  <!-- CI -> Docker Compose -->
+  <path d="M 1246 162 L 1264 162 L 1264 666 L 1251 666" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-slate)" />
+</svg>

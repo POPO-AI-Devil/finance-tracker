@@ -7,7 +7,9 @@ import type {
   ExtendedSubscriptionStatusFilter,
   SubscriptionFilterState,
 } from "@/lib/subscription-filters";
-import { ProviderFilter } from "./PaymentFields";
+
+const selectClass =
+  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] border-0 transition-colors duration-150 cursor-pointer";
 
 export function SubscriptionFiltersBar({
   filters,
@@ -30,45 +32,27 @@ export function SubscriptionFiltersBar({
   onDebouncedSearchChange: (search: string) => void;
   onReset: () => void;
 }) {
-  const statusTabs: Array<{ key: ExtendedSubscriptionStatusFilter; label: string }> = [
-    { key: "all", label: `全部 (${counts.all})` },
-    { key: "active", label: `在用 (${counts.active})` },
-    { key: "expired", label: `已过期 (${counts.expired})` },
-    { key: "dueSoon", label: `7 天内订阅提醒 (${counts.dueSoon})` },
-    { key: "cancelled", label: `已取消 (${counts.cancelled})` },
+  const statusTabs: Array<{
+    key: ExtendedSubscriptionStatusFilter;
+    label: string;
+    count: number;
+    highlight?: boolean;
+  }> = [
+    { key: "all", label: "全部", count: counts.all },
+    { key: "active", label: "在用", count: counts.active },
+    { key: "dueSoon", label: "7天提醒", count: counts.dueSoon, highlight: counts.dueSoon > 0 },
+    { key: "expired", label: "已过期", count: counts.expired },
+    { key: "cancelled", label: "已取消", count: counts.cancelled },
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-wrap items-center gap-3">
-        <ProviderFilter
-          values={providers}
-          value={filters.provider}
-          onChange={(provider) => onImmediateChange({ provider })}
-        />
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="sub-filter-category" className="text-xs font-medium text-slate-500">
-            分类
-          </label>
-          <select
-            id="sub-filter-category"
-            aria-label="按分类筛选订阅"
-            value={filters.categoryId}
-            onChange={(e) => onImmediateChange({ categoryId: e.target.value })}
-            className="h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="">全部分类</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="relative flex-1 min-w-56">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="relative w-56 max-w-full">
+          <Search
+            className="w-3.5 h-3.5 text-[var(--lp-ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
           <input
             ref={searchInputRef}
             id="sub-search"
@@ -77,38 +61,89 @@ export function SubscriptionFiltersBar({
             aria-label="按名称搜索订阅"
             value={filters.search}
             onChange={(e) => onDebouncedSearchChange(e.target.value)}
-            placeholder="按订阅名称搜索... (按 / 聚焦)"
-            className="w-full h-9 pl-9 pr-3 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="搜索订阅名称... (按 / 聚焦)"
+            className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-transparent focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
           />
         </div>
+
+        <div
+          role="group"
+          aria-label="按状态筛选订阅"
+          className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-sm)] overflow-x-auto max-w-full"
+        >
+          {statusTabs.map((tab) => {
+            const active = filters.status === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onImmediateChange({ status: tab.key })}
+                className={`h-7 px-2.5 rounded-[4px] text-[12.5px] whitespace-nowrap inline-flex items-center gap-1 transition-colors duration-150 cursor-pointer ${
+                  active
+                    ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
+                    : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`lp-tabular text-[11.5px] ${
+                    tab.highlight && !active
+                      ? "text-[var(--lp-warning-fg)] font-semibold"
+                      : active
+                        ? "text-[var(--lp-ink-muted)] font-medium"
+                        : "text-[var(--lp-ink-muted)]"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <select
+          id="sub-filter-category"
+          aria-label="按分类筛选订阅"
+          value={filters.categoryId}
+          onChange={(e) => onImmediateChange({ categoryId: e.target.value })}
+          className={selectClass}
+        >
+          <option value="">全部分类</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          id="sub-filter-provider"
+          aria-label="按服务商筛选"
+          value={filters.provider}
+          onChange={(e) => onImmediateChange({ provider: e.target.value })}
+          className={selectClass}
+        >
+          <option value="">全部服务商</option>
+          {providers.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
 
         {hasFilters && (
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1 h-9 px-3 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 rounded-lg"
+            className="inline-flex items-center gap-1 h-[34px] px-2.5 text-xs font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>重置</span>
           </button>
         )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {statusTabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => onImmediateChange({ status: tab.key })}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
-              filters.status === tab.key
-                ? "bg-indigo-600 text-white border-indigo-600"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
       </div>
     </div>
   );

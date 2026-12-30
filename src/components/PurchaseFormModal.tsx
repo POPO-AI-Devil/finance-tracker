@@ -1,12 +1,41 @@
 "use client";
 
-import { useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { Copy, X } from "lucide-react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
+import { Copy, Trash2 } from "lucide-react";
 import { COMMON_CHANNELS } from "@/db/presets";
+import { isWholeUnitCurrency } from "@/lib/finance";
 import type { PurchaseEntryFormState } from "@/lib/quick-entry";
 import type { CategoryWithUsage } from "@/lib/queries";
-import { PaymentFields } from "./PaymentFields";
-import { useDialogAccessibility } from "./useDialogAccessibility";
+import { CURRENCIES } from "@/lib/validation";
+import { FloatingDrawer } from "./ui/FloatingDrawer";
+
+const PRESET_PROVIDERS = [
+  "OpenAI",
+  "Anthropic",
+  "Google",
+  "Microsoft",
+  "Apple",
+  "阿里云",
+  "腾讯云",
+  "AWS",
+  "Cloudflare",
+  "GitHub",
+];
+
+const PRESET_METHODS = [
+  "支付宝",
+  "微信",
+  "信用卡",
+  "借记卡",
+  "PayPal",
+  "Apple Pay",
+  "其他",
+];
+
+const inputClass =
+  "w-full h-9 px-3 text-[13.5px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] border border-transparent text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] focus:border-[var(--lp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--lp-accent-ring)] transition-colors duration-150";
+
+const labelClass = "block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1";
 
 export function PurchaseFormModal({
   open,
@@ -19,11 +48,14 @@ export function PurchaseFormModal({
   formError,
   formNotice,
   submitting,
+  closeDisabled = false,
   nameInputRef,
   errorRef,
   onCopyLastPurchase,
+  onDelete,
   onClose,
   onSubmit,
+  portal = true,
 }: {
   open: boolean;
   editingId: number | null;
@@ -35,237 +67,325 @@ export function PurchaseFormModal({
   formError: string | null;
   formNotice: string | null;
   submitting: boolean;
+  closeDisabled?: boolean;
   nameInputRef: RefObject<HTMLInputElement | null>;
   errorRef: RefObject<HTMLDivElement | null>;
   onCopyLastPurchase: () => void;
+  onDelete?: () => void;
   onClose: () => void;
   onSubmit: (saveAndContinue: boolean) => void;
+  portal?: boolean;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useDialogAccessibility(open, {
-    dialogRef,
-    initialFocusRef: nameInputRef,
-    onClose,
-    disabled: submitting,
-  });
-
-  if (!open) return null;
+  const wholeUnit = isWholeUnitCurrency(form.currency);
+  const providerSuggestions = Array.from(new Set([...providers, ...PRESET_PROVIDERS]));
+  const isEditing = editingId !== null;
+  const effectiveCloseDisabled = submitting || closeDisabled;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="purchase-modal-title"
-    >
-      <div
-        ref={dialogRef}
-        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg max-h-[94dvh] overflow-y-auto"
-      >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h2 id="purchase-modal-title" className="text-lg font-semibold text-slate-900">
-              {editingId === null ? "新增购物记录" : "编辑购物记录"}
-            </h2>
-            {editingId === null && (
-              <button
-                type="button"
-                onClick={onCopyLastPurchase}
-                disabled={!hasLatestPurchase || submitting}
-                title={hasLatestPurchase ? "带出上一笔的分类、渠道、服务商、币种、支付方式（日期默认今天）" : "暂无上一笔记录"}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 disabled:opacity-40"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>复制上一笔</span>
-              </button>
-            )}
-          </div>
+    <FloatingDrawer
+      open={open}
+      onClose={onClose}
+      title={isEditing ? "编辑购物记录" : "记一笔购物"}
+      subtitle={
+        isEditing
+          ? "修改记录详情或删除该笔消费"
+          : "整数分精确入库 · 支持多币种原币与连续录入"
+      }
+      width={440}
+      initialFocusRef={nameInputRef}
+      closeDisabled={effectiveCloseDisabled}
+      closeLabel="关闭购物录入抽屉"
+      ariaLabelledBy="purchase-modal-title"
+      portal={portal}
+      headerExtra={
+        !isEditing ? (
           <button
             type="button"
-            onClick={onClose}
-            disabled={submitting}
-            aria-label="关闭弹窗"
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            onClick={onCopyLastPurchase}
+            disabled={!hasLatestPurchase || submitting}
+            title={
+              hasLatestPurchase
+                ? "带出上一笔的分类、渠道、服务商、币种、支付方式（日期默认今天）"
+                : "暂无上一笔记录"
+            }
+            className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150 disabled:opacity-40 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <Copy className="w-3 h-3" aria-hidden="true" />
+            <span>复制上一笔</span>
           </button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit(false);
-          }}
-          className="p-6 space-y-4"
-        >
-          {formError && (
-            <div
-              ref={errorRef}
-              role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+        ) : undefined
+      }
+      footer={
+        <div className="w-full flex items-center justify-between gap-2">
+          {isEditing && onDelete ? (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={effectiveCloseDisabled}
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[#fbe4e4] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
-              {formError}
-            </div>
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>删除</span>
+            </button>
+          ) : (
+            <span />
           )}
 
-          {formNotice && (
-            <div
-              role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700"
-            >
-              {formNotice}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="purchase-name" className="block text-xs font-medium text-slate-700 mb-1">
-              商品名称 <span className="text-rose-500">*</span>
-            </label>
-            <input
-              ref={nameInputRef}
-              id="purchase-name"
-              type="text"
-              required
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="例如：精品咖啡豆、机械键盘..."
-              className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <PaymentFields
-            form={form}
-            suggestions={providers}
-            update={(fields) => setForm((f) => ({ ...f, ...fields }))}
-          />
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="purchase-amount" className="block text-xs font-medium text-slate-700 mb-1">
-                实付人民币金额（元） <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="purchase-amount"
-                type="text"
-                inputMode="decimal"
-                required
-                value={form.amountYuan}
-                onChange={(e) => setForm((f) => ({ ...f, amountYuan: e.target.value }))}
-                placeholder="0.00"
-                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="purchase-date" className="block text-xs font-medium text-slate-700 mb-1">
-                日期 <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="purchase-date"
-                type="date"
-                required
-                value={form.purchaseDate}
-                onChange={(e) => setForm((f) => ({ ...f, purchaseDate: e.target.value }))}
-                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="purchase-category" className="block text-xs font-medium text-slate-700 mb-1">
-                分类 <span className="text-rose-500">*</span>
-              </label>
-              <select
-                id="purchase-category"
-                value={form.categoryId}
-                onChange={(e) => setForm((f) => ({ ...f, categoryId: Number(e.target.value) }))}
-                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="purchase-channel" className="block text-xs font-medium text-slate-700 mb-1">
-                购买渠道
-              </label>
-              <input
-                id="purchase-channel"
-                type="text"
-                value={form.channel}
-                onChange={(e) => setForm((f) => ({ ...f, channel: e.target.value }))}
-                placeholder="淘宝 / 京东 / 线下..."
-                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {COMMON_CHANNELS.map((ch) => (
-              <button
-                key={ch}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, channel: ch }))}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                  form.channel === ch
-                    ? "bg-indigo-50 border-indigo-300 text-indigo-700"
-                    : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {ch}
-              </button>
-            ))}
-          </div>
-
-          <div>
-            <label htmlFor="purchase-note" className="block text-xs font-medium text-slate-700 mb-1">
-              备注
-            </label>
-            <textarea
-              id="purchase-note"
-              rows={2}
-              value={form.note}
-              onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-              placeholder="可选，记录购买型号、规格或优惠信息"
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              disabled={submitting}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+              disabled={effectiveCloseDisabled}
+              className="h-[34px] px-3.5 text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
               取消
             </button>
-            {editingId === null && (
+
+            {!isEditing && (
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => onSubmit(true)}
-                className="px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50"
+                className="h-[34px] px-3.5 text-[13px] font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? "保存中..." : "保存并继续"}
               </button>
             )}
+
             <button
               type="submit"
+              form="purchase-drawer-form"
               disabled={submitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+              className="h-[34px] px-4 text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
-              {submitting ? "保存中..." : editingId === null ? "确认添加" : "保存修改"}
+              {submitting ? "保存中..." : isEditing ? "保存修改" : "确认添加"}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      }
+    >
+      <form
+        id="purchase-drawer-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(false);
+        }}
+        className="space-y-4"
+      >
+        {formError && (
+          <div
+            ref={errorRef}
+            role="alert"
+            className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-xs font-medium"
+          >
+            {formError}
+          </div>
+        )}
+
+        {formNotice && (
+          <div
+            role="status"
+            className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2.5 text-xs font-medium"
+          >
+            {formNotice}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="purchase-name" className={labelClass}>
+            商品名称 <span className="text-[var(--lp-danger-fg)]">*</span>
+          </label>
+          <input
+            ref={nameInputRef}
+            id="purchase-name"
+            type="text"
+            required
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder="例如：精品咖啡豆、机械键盘..."
+            className={inputClass}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="purchase-amount" className={labelClass}>
+              实付人民币金额（元） <span className="text-[var(--lp-danger-fg)]">*</span>
+            </label>
+            <input
+              id="purchase-amount"
+              type="text"
+              inputMode="decimal"
+              required
+              value={form.amountYuan}
+              onChange={(e) => setForm((f) => ({ ...f, amountYuan: e.target.value }))}
+              placeholder="0.00"
+              className={`${inputClass} lp-tabular`}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="purchase-date" className={labelClass}>
+              消费日期 <span className="text-[var(--lp-danger-fg)]">*</span>
+            </label>
+            <input
+              id="purchase-date"
+              type="date"
+              required
+              value={form.purchaseDate}
+              onChange={(e) => setForm((f) => ({ ...f, purchaseDate: e.target.value }))}
+              className={`${inputClass} lp-tabular`}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="purchase-category" className={labelClass}>
+              消费分类 <span className="text-[var(--lp-danger-fg)]">*</span>
+            </label>
+            <select
+              id="purchase-category"
+              value={form.categoryId}
+              onChange={(e) => setForm((f) => ({ ...f, categoryId: Number(e.target.value) }))}
+              className={inputClass}
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="purchase-currency" className={labelClass}>
+              币种
+            </label>
+            <select
+              id="purchase-currency"
+              value={form.currency}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, currency: e.target.value, originalAmount: "" }))
+              }
+              className={inputClass}
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {form.currency !== "CNY" && (
+          <div>
+            <label htmlFor="purchase-original-amount" className={labelClass}>
+              原币金额（{form.currency}） <span className="text-[var(--lp-danger-fg)]">*</span>
+            </label>
+            <input
+              id="purchase-original-amount"
+              type="text"
+              required
+              inputMode={wholeUnit ? "numeric" : "decimal"}
+              value={form.originalAmount}
+              onChange={(e) => setForm((f) => ({ ...f, originalAmount: e.target.value }))}
+              placeholder={wholeUnit ? "整数金额" : "0.00"}
+              className={`${inputClass} lp-tabular`}
+            />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="purchase-provider" className={labelClass}>
+              服务商 / 厂家
+            </label>
+            <input
+              id="purchase-provider"
+              list="purchase-providers"
+              maxLength={60}
+              value={form.provider}
+              onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value }))}
+              placeholder="选择或输入名称"
+              className={inputClass}
+            />
+            <datalist id="purchase-providers">
+              {providerSuggestions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label htmlFor="purchase-payment-method" className={labelClass}>
+              支付方式
+            </label>
+            <input
+              id="purchase-payment-method"
+              list="purchase-methods"
+              maxLength={60}
+              value={form.paymentMethod}
+              onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+              placeholder="选择或输入方式"
+              className={inputClass}
+            />
+            <datalist id="purchase-methods">
+              {PRESET_METHODS.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="purchase-channel" className={labelClass}>
+            购买渠道
+          </label>
+          <input
+            id="purchase-channel"
+            type="text"
+            value={form.channel}
+            onChange={(e) => setForm((f) => ({ ...f, channel: e.target.value }))}
+            placeholder="淘宝 / 京东 / 线下..."
+            className={inputClass}
+          />
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {COMMON_CHANNELS.map((ch) => {
+              const active = form.channel === ch;
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, channel: ch }))}
+                  className={`h-[26px] px-2.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                    active
+                      ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold"
+                      : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface-hover)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  {ch}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="purchase-note" className={labelClass}>
+            备注
+          </label>
+          <textarea
+            id="purchase-note"
+            rows={2}
+            value={form.note}
+            onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
+            placeholder="可选，记录购买型号、规格或优惠信息"
+            className="w-full px-3 py-2 text-[13.5px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] border border-transparent text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] focus:border-[var(--lp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--lp-accent-ring)] transition-colors duration-150 resize-y"
+          />
+        </div>
+      </form>
+    </FloatingDrawer>
   );
 }

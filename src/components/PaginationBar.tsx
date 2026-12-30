@@ -45,16 +45,16 @@ export function PaginationBar({
   const pageNumbers = getPageNumbers(page, totalPages);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+    <div className="pt-3.5 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--lp-ink-secondary)]">
       <div className="flex flex-wrap items-center gap-3">
-        <span>
-          显示第 <strong className="text-slate-900 tabular-nums">{startItem}</strong>–
-          <strong className="text-slate-900 tabular-nums">{endItem}</strong> 条，共{" "}
-          <strong className="text-slate-900 tabular-nums">{totalCount}</strong> 条
+        <span className="lp-tabular">
+          显示第 <strong className="font-semibold text-[var(--lp-ink-primary)]">{startItem}</strong>–
+          <strong className="font-semibold text-[var(--lp-ink-primary)]">{endItem}</strong> 条，共{" "}
+          <strong className="font-semibold text-[var(--lp-ink-primary)]">{totalCount}</strong> 条
         </span>
 
         <div className="flex items-center gap-1.5">
-          <label htmlFor="purchase-page-size" className="text-slate-500">
+          <label htmlFor="purchase-page-size" className="text-[var(--lp-ink-muted)]">
             每页
           </label>
           <select
@@ -63,7 +63,7 @@ export function PaginationBar({
             value={pageSize}
             disabled={loading}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-8 px-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="h-7 px-2 text-xs bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-primary)] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-50"
           >
             {PURCHASE_PAGE_SIZE_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -74,13 +74,13 @@ export function PaginationBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onPageChange(page - 1)}
           disabled={loading || page <= 1}
           aria-label="上一页"
-          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)] font-medium transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           <span>上一页</span>
@@ -88,7 +88,7 @@ export function PaginationBar({
 
         {pageNumbers.map((entry, idx) =>
           entry === "ellipsis" ? (
-            <span key={`e-${idx}`} className="px-1.5 text-slate-400">
+            <span key={`e-${idx}`} className="px-1.5 text-[var(--lp-ink-muted)]">
               …
             </span>
           ) : (
@@ -98,10 +98,10 @@ export function PaginationBar({
               onClick={() => onPageChange(entry)}
               disabled={loading}
               aria-current={entry === page ? "page" : undefined}
-              className={`h-8 min-w-8 px-2 rounded-lg text-xs font-medium border transition-colors tabular-nums ${
+              className={`h-7 min-w-7 px-2 rounded-[var(--lp-radius-xs)] text-xs font-medium transition-colors duration-150 lp-tabular cursor-pointer ${
                 entry === page
-                  ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-[var(--lp-accent)] text-[var(--lp-ink-on-accent)] font-semibold"
+                  : "bg-transparent text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface)] hover:text-[var(--lp-ink-primary)]"
               }`}
             >
               {entry}
@@ -114,7 +114,7 @@ export function PaginationBar({
           onClick={() => onPageChange(page + 1)}
           disabled={loading || page >= totalPages}
           aria-label="下一页"
-          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)] font-medium transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
           <span>下一页</span>
           <ChevronRight className="w-3.5 h-3.5" />

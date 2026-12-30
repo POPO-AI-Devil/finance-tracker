@@ -2,48 +2,62 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Calendar,
-  PiggyBank,
-  Plus,
-  Repeat,
-  ShoppingBag,
-  Wallet,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Plus, Wallet } from "lucide-react";
 import {
   Bar,
   BarChart,
-  CartesianGrid,
   Cell,
-  Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
-  YAxis,
 } from "recharts";
-import type { BudgetAlertLevel, BudgetDualStatus, BudgetMetric } from "@/lib/budgets";
+import type { BudgetAlertLevel, BudgetDualStatus } from "@/lib/budgets";
+import {
+  buildCategoryPurchasesHref,
+  buildProviderPurchasesHref,
+  computeBudgetHealthSegments,
+  findPeakTrendBucket,
+  formatDueSoonItemSummary,
+  getActiveBudgetMetric,
+  getBudgetAlertTone,
+  getExpenseComparisonTone,
+  roundOneDecimal,
+  type BudgetBasis,
+  type DashboardInsightTab,
+  type TrendChartMode,
+} from "@/lib/dashboard-view";
 import { formatCentsToYuan, isDashboardEmpty } from "@/lib/finance";
 import type { DashboardPayload } from "@/lib/queries";
-import type { ComparisonMetric, DashboardPreset, DualPeriodComparison } from "@/lib/stats";
+import type { ComparisonMetric, DashboardPreset } from "@/lib/stats";
 import { CategoryBadge } from "./CategoryBadge";
 
-const PRESET_OPTIONS: ReadonlyArray<{ id: Exclude<DashboardPreset, "custom">; label: string }> = [
+const PRESET_OPTIONS: ReadonlyArray<{
+  id: Exclude<DashboardPreset, "custom">;
+  label: string;
+}> = [
   { id: "this_month", label: "本月" },
   { id: "last_month", label: "上月" },
   { id: "this_year", label: "今年" },
   { id: "last_year", label: "去年" },
-  { id: "last_12_months", label: "最近 12 个月" },
+  { id: "last_12_months", label: "近12月" },
 ];
 
 const BUDGET_SOURCE_LABELS: Record<BudgetDualStatus["source"], string> = {
   default: "沿用默认",
-  override: "月度覆盖",
+  override: "单月覆盖",
   mixed: "默认+覆盖",
 };
+
+interface TrendDatum {
+  key: string;
+  label: string;
+  purchaseCents: number;
+  subscriptionCents: number;
+  totalCents: number;
+  purchaseYuan: number;
+  subscriptionYuan: number;
+  totalYuan: number;
+}
 
 function useIsClient(): boolean {
   return useSyncExternalStore(
@@ -53,126 +67,91 @@ function useIsClient(): boolean {
   );
 }
 
-function alertBarColor(level: BudgetAlertLevel): string {
-  if (level === "exceeded") return "bg-rose-500";
-  if (level === "warning") return "bg-amber-400";
-  return "bg-emerald-500";
+function toneTextClass(tone: "danger" | "positive" | "warning" | "neutral"): string {
+  switch (tone) {
+    case "danger":
+      return "text-[var(--lp-danger-fg)]";
+    case "positive":
+      return "text-[var(--lp-positive-fg)]";
+    case "warning":
+      return "text-[var(--lp-warning-fg)]";
+    default:
+      return "text-[var(--lp-ink-secondary)]";
+  }
 }
 
-function alertTextColor(level: BudgetAlertLevel): string {
-  if (level === "exceeded") return "text-rose-700";
-  if (level === "warning") return "text-amber-700";
-  return "text-emerald-700";
+function budgetBarFillColor(level: BudgetAlertLevel): string {
+  if (level === "exceeded") return "var(--lp-danger-fg)";
+  if (level === "warning") return "var(--lp-warning-fg)";
+  return "var(--lp-ink-primary)";
 }
 
-function alertBadgeStyle(level: BudgetAlertLevel): string {
-  if (level === "exceeded") return "bg-rose-50 text-rose-700 border-rose-200";
-  if (level === "warning") return "bg-amber-50 text-amber-800 border-amber-200";
-  return "bg-emerald-50 text-emerald-700 border-emerald-200";
-}
-
-function comparisonTextColor(metric: ComparisonMetric): string {
-  if (metric.changePercent === null || metric.changePercent === 0) return "text-slate-500";
-  return metric.changePercent > 0 ? "text-rose-600" : "text-emerald-600";
-}
-
-function ComparisonInline({
-  label,
+function ComparisonSpan({
   metric,
-  showBaseline = false,
+  suffix,
+  className = "",
 }: {
-  label: string;
   metric: ComparisonMetric;
-  showBaseline?: boolean;
+  suffix?: string;
+  className?: string;
 }) {
+  const tone = getExpenseComparisonTone(metric);
   return (
-    <span className="inline-flex items-center gap-1 text-xs tabular-nums">
-      <span className="text-slate-500">{label}</span>
-      <span className={`font-medium ${comparisonTextColor(metric)}`}>
-        {metric.displayPercent}
-      </span>
-      {showBaseline && (
-        <span className="text-slate-400">（{formatCentsToYuan(metric.baselineCents)}）</span>
-      )}
+    <span className={`lp-tabular ${toneTextClass(tone)} ${className}`.trim()}>
+      {metric.displayPercent}
+      {suffix ? ` ${suffix}` : ""}
     </span>
   );
 }
 
-function DualComparisonBlock({
-  comparison,
-  showBaselines = false,
+function TrendTooltipContent({
+  active,
+  payload,
+  granularity,
 }: {
-  comparison: DualPeriodComparison;
-  showBaselines?: boolean;
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: TrendDatum }>;
+  granularity: "day" | "month";
 }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <ComparisonInline label="环比" metric={comparison.mom} showBaseline={showBaselines} />
-      <ComparisonInline label="同比" metric={comparison.yoy} showBaseline={showBaselines} />
-    </div>
-  );
-}
-
-function BudgetMetricPanel({
-  title,
-  subtitle,
-  metric,
-  remainingDays,
-}: {
-  title: string;
-  subtitle: string;
-  metric: BudgetMetric;
-  remainingDays: number;
-}) {
-  const barWidth = Math.min(100, Math.max(0, metric.usagePercent));
-  const overspent = metric.remainingCents < 0;
+  const datum = payload?.[0]?.payload;
+  if (!active || !datum) {
+    return null;
+  }
 
   return (
-    <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-xs font-semibold text-slate-800">{title}</div>
-          <div className="text-[11px] text-slate-500">{subtitle}</div>
-        </div>
-        <span
-          className={`px-2 py-0.5 rounded-full text-xs font-semibold border tabular-nums ${alertBadgeStyle(metric.alertLevel)}`}
-        >
-          {metric.usagePercent}%
+    <div className="rounded-[10px] bg-[var(--lp-elevated)] px-3 py-2.5 lp-shadow-float border border-[var(--lp-hairline-strong)] text-xs lp-tabular space-y-1.5 min-w-[156px]">
+      <div className="font-semibold text-[var(--lp-ink-primary)]">
+        {granularity === "day" ? "日期" : "月份"} · {datum.label}
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[var(--lp-ink-secondary)]">总支出</span>
+        <span className="font-semibold text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.totalCents)}
         </span>
       </div>
-
-      <div className="w-full h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all ${alertBarColor(metric.alertLevel)}`}
-          style={{ width: `${barWidth}%` }}
-        />
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-[var(--lp-ink-secondary)]">
+          <span
+            className="w-2 h-2 rounded-[2px] bg-[var(--lp-ink-primary)]"
+            aria-hidden="true"
+          />
+          购物
+        </span>
+        <span className="text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.purchaseCents)}
+        </span>
       </div>
-
-      <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-        <div>
-          <div className="text-slate-500">已用</div>
-          <div className="font-semibold text-slate-900 mt-0.5">
-            {formatCentsToYuan(metric.usedCents)}
-          </div>
-        </div>
-        <div>
-          <div className="text-slate-500">{overspent ? "超支" : "剩余"}</div>
-          <div
-            className={`font-semibold mt-0.5 ${overspent ? "text-rose-600" : "text-slate-900"}`}
-          >
-            {overspent
-              ? formatCentsToYuan(Math.abs(metric.remainingCents))
-              : formatCentsToYuan(metric.remainingCents)}
-          </div>
-        </div>
-        <div>
-          <div className="text-slate-500">日均可用</div>
-          <div className={`font-semibold mt-0.5 ${alertTextColor(metric.alertLevel)}`}>
-            {metric.dailyAvailableCents !== null && remainingDays > 0
-              ? formatCentsToYuan(metric.dailyAvailableCents)
-              : "—"}
-          </div>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-[var(--lp-ink-secondary)]">
+          <span
+            className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+            aria-hidden="true"
+          />
+          订阅
+        </span>
+        <span className="text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.subscriptionCents)}
+        </span>
       </div>
     </div>
   );
@@ -185,10 +164,17 @@ export function DashboardClient({
 }) {
   const isClient = useIsClient();
   const [data, setData] = useState<DashboardPayload>(initialData);
-  const [activePreset, setActivePreset] = useState<DashboardPreset>(initialData.summary.range.preset);
-  const [customOpen, setCustomOpen] = useState(initialData.summary.range.preset === "custom");
+  const [activePreset, setActivePreset] = useState<DashboardPreset>(
+    initialData.summary.range.preset,
+  );
+  const [customOpen, setCustomOpen] = useState(
+    initialData.summary.range.preset === "custom",
+  );
   const [customFrom, setCustomFrom] = useState(initialData.summary.range.from);
   const [customTo, setCustomTo] = useState(initialData.summary.range.to);
+  const [chartMode, setChartMode] = useState<TrendChartMode>("total");
+  const [budgetBasis, setBudgetBasis] = useState<BudgetBasis>("estimated");
+  const [insightTab, setInsightTab] = useState<DashboardInsightTab>("categories");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -244,327 +230,321 @@ export function DashboardClient({
     monthlyTrend: summary.monthlyTrend,
   });
 
-  const pieCategories = summary.categoryBreakdown.filter((c) => c.totalCents > 0);
-  const typeChartData = [
-    {
-      name: "购物记录",
-      value: summary.typeBreakdown.purchaseCents,
-      color: "#4f46e5",
-    },
-    {
-      name: "订阅支出",
-      value: summary.typeBreakdown.subscriptionCents,
-      color: "#0d9488",
-    },
-  ].filter((item) => item.value > 0);
+  const trendChartData: TrendDatum[] = summary.trend.map((point) => ({
+    ...point,
+    purchaseYuan: Number((point.purchaseCents / 100).toFixed(2)),
+    subscriptionYuan: Number((point.subscriptionCents / 100).toFixed(2)),
+    totalYuan: Number((point.totalCents / 100).toFixed(2)),
+  }));
+  const peakBucket = findPeakTrendBucket(summary.trend);
+
+  const subPendingAndEstimatedCents =
+    summary.subscriptionTotals.pending + summary.subscriptionTotals.estimated;
+  const activeBudgetMetric = summary.budget
+    ? getActiveBudgetMetric(summary.budget, budgetBasis)
+    : null;
+  const budgetSegments = computeBudgetHealthSegments({
+    budgetCents: summary.budget?.budgetCents ?? null,
+    purchaseCents: summary.purchaseTotalCents,
+    subPaidCents: summary.subscriptionTotals.paid,
+    subPendingAndEstimatedCents,
+    basis: summary.budget ? budgetBasis : "estimated",
+  });
+
+  const dueSoonSummaryText = dueSoonSubscriptions
+    .map(formatDueSoonItemSummary)
+    .join("、");
+
+  const exceededCategoriesCount = summary.categoryBreakdown.filter((item) => {
+    if (!item.budget) return false;
+    return getActiveBudgetMetric(item.budget, budgetBasis).alertLevel === "exceeded";
+  }).length;
+
+  const topProviderMaxCents = summary.providerBreakdown[0]?.totalCents ?? 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header & Range Controls */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                支出统计看板
-              </h1>
-              {summary.isIncompleteMonth && (
-                <span
-                  title="当前所选区间包含尚未结束的当期月份"
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
-                >
-                  未完整月份
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-slate-500 mt-1">
-              {summary.range.label}（{summary.range.from} 至 {summary.range.to}）
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/purchases?new=1"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+    <div className="space-y-0">
+      {/* 1. Top Time Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0">
+          <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
+            支出总览
+          </h1>
+          <span className="text-[13px] text-[var(--lp-ink-secondary)] lp-tabular">
+            {summary.range.label}（{summary.range.from} 至 {summary.range.to}）
+          </span>
+          {summary.isIncompleteMonth && (
+            <span
+              title="当前所选区间包含尚未结束的当期月份"
+              className="inline-flex items-center h-[20px] px-2 rounded-full text-[11px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]"
             >
-              <Plus className="w-4 h-4" />
-              <span>记一笔购物</span>
-            </Link>
-            <Link
-              href="/subscriptions?new=1"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>新增订阅</span>
-            </Link>
-          </div>
+              未完整月份
+            </span>
+          )}
         </div>
 
-        {/* Date Range Preset Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Calendar className="w-4 h-4 text-slate-400 mr-1" />
-            {PRESET_OPTIONS.map((opt) => {
-              const active = !customOpen && activePreset === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleSelectPreset(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 ${
-                    active
-                      ? "bg-indigo-600 text-white shadow-2xs"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => setCustomOpen((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 ${
-                customOpen || activePreset === "custom"
-                  ? "bg-indigo-600 text-white shadow-2xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              自定义日期
-            </button>
-          </div>
-
-          {customOpen && (
-            <form onSubmit={handleApplyCustom} className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                aria-label="开始日期"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="h-8 px-2 text-xs border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <span className="text-xs text-slate-400">至</span>
-              <input
-                type="date"
-                aria-label="结束日期"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="h-8 px-2 text-xs border border-slate-300 rounded-md text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+        <div
+          role="group"
+          aria-label="统计时间区间"
+          className="inline-flex items-center gap-[2px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-md)] flex-wrap"
+        >
+          {PRESET_OPTIONS.map((opt) => {
+            const active = !customOpen && activePreset === opt.id;
+            return (
               <button
-                type="submit"
+                key={opt.id}
+                type="button"
                 disabled={loading}
-                className="h-8 px-3 rounded-md text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+                aria-pressed={active}
+                onClick={() => handleSelectPreset(opt.id)}
+                className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+                  active
+                    ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                    : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                }`}
               >
-                应用
+                {opt.label}
               </button>
-            </form>
-          )}
+            );
+          })}
+          <button
+            type="button"
+            disabled={loading}
+            aria-pressed={customOpen || activePreset === "custom"}
+            onClick={() => setCustomOpen((prev) => !prev)}
+            className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+              customOpen || activePreset === "custom"
+                ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+            }`}
+          >
+            自定义
+          </button>
         </div>
       </div>
 
+      {/* Compact Custom Date Range Bar */}
+      {customOpen && (
+        <form
+          onSubmit={handleApplyCustom}
+          className="mb-3 px-3.5 py-2 rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] flex flex-wrap items-center justify-between gap-2.5 text-xs"
+        >
+          <span className="font-medium text-[var(--lp-ink-secondary)]">
+            自定义起止日期
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              aria-label="开始日期"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="h-[30px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-xs text-[var(--lp-ink-primary)] lp-tabular"
+            />
+            <span className="text-[var(--lp-ink-muted)]">至</span>
+            <input
+              type="date"
+              aria-label="结束日期"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="h-[30px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-xs text-[var(--lp-ink-primary)] lp-tabular"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="h-[30px] px-3 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+            >
+              应用
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomOpen(false)}
+              className="h-[30px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-canvas)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] font-medium transition-colors duration-150 cursor-pointer"
+            >
+              收起
+            </button>
+          </div>
+        </form>
+      )}
+
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="mb-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
+        >
           {error}
         </div>
       )}
 
-      {/* Due Soon Alert Banner */}
+      {/* 2. Compact Single-Line 7-Day Reminder Capsule Strip */}
       {dueSoonSubscriptions.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-5 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <div className="text-sm text-amber-950 min-w-0">
-              <span className="font-semibold">
+        <div
+          role="region"
+          aria-label="7天内订阅提醒"
+          className="mb-1 rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] px-3.5 py-2 flex items-center justify-between gap-3 text-[12.5px]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-[15px] h-[15px] shrink-0" aria-hidden="true" />
+            <p className="m-0 truncate" title={dueSoonSummaryText}>
+              <strong className="font-semibold">
                 7 天内有 {dueSoonSubscriptions.length} 项订阅提醒：
-              </span>
-              <span className="text-amber-900 ml-1">
-                {dueSoonSubscriptions
-                  .map((s) =>
-                    s.reminderKind === "trial"
-                      ? `${s.name}（试用即将结束 · ${s.trialEndDate}）`
-                      : s.reminderKind === "expiry"
-                        ? `${s.name}（到期不续 · ${s.nextBillingDate}）`
-                        : `${s.name}（${
-                            s.daysUntilNextBilling === 0
-                              ? "今日扣费"
-                              : `${s.daysUntilNextBilling}天后`
-                          } · ${formatCentsToYuan(s.amountCents)}）`,
-                  )
-                  .join("，")}
-              </span>
-            </div>
+              </strong>
+              <span>{dueSoonSummaryText}</span>
+            </p>
           </div>
           <Link
-            href="/subscriptions"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-950 shrink-0"
+            href="/subscriptions?status=dueSoon"
+            className="inline-flex items-center gap-1 font-semibold text-[var(--lp-warning-fg)] hover:bg-[rgba(154,91,19,0.08)] px-1.5 py-0.5 rounded-[5px] whitespace-nowrap shrink-0 transition-colors"
           >
-            <span>管理订阅</span>
+            <span>查看待处理</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       )}
 
-      {/* Budget Overview Card */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <PiggyBank className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">
-              {activePreset === "this_month" ? "本月预算" : "本期预算"}
-            </h2>
-            {summary.budget && (
-              <>
-                <span className="text-lg font-bold text-slate-900 tabular-nums">
-                  {formatCentsToYuan(summary.budget.budgetCents)}
-                </span>
-                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">
-                  {BUDGET_SOURCE_LABELS[summary.budget.source]}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {summary.budget.remainingDays > 0
-                    ? `本期剩余 ${summary.budget.remainingDays} 天`
-                    : "当期已结束"}
-                </span>
-              </>
-            )}
+      {/* 3. Borderless 4-Column Core KPI Strip */}
+      <section
+        aria-label="核心支出指标"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-4 border-b border-[var(--lp-hairline)]"
+      >
+        {/* Col 1: Total Spend Hero */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            本期总支出
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[30px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.totalCents)}
+            </span>
+            <ComparisonSpan
+              metric={summary.comparisons.total.mom}
+              suffix="环比"
+              className="text-xs font-semibold"
+            />
           </div>
-
-          <Link
-            href="/settings#budgets"
-            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
-          >
-            <span>{summary.budget ? "调整预算" : "设置预算"}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular leading-[1.45]">
+            同比 <ComparisonSpan metric={summary.comparisons.total.yoy} className="font-medium" />
+            （去年同期 {formatCentsToYuan(summary.comparisons.total.yoy.baselineCents)}）
+          </span>
         </div>
 
-        {summary.budget ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <BudgetMetricPanel
-              title="已付口径"
-              subtitle="购物记录 + 已付订阅"
-              metric={summary.budget.paid}
-              remainingDays={summary.budget.remainingDays}
-            />
-            <BudgetMetricPanel
-              title="含预计口径"
-              subtitle="购物 + 已付 + 待确认 + 预计订阅"
-              metric={summary.budget.withEstimated}
-              remainingDays={summary.budget.remainingDays}
-            />
+        {/* Col 2: Purchase Spend */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            购物支出
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.purchaseTotalCents)}
+            </span>
+            <span className="text-xs font-semibold text-[var(--lp-ink-secondary)] lp-tabular">
+              占 {summary.typeBreakdown.purchasePercentage}%
+            </span>
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular leading-[1.45]">
+            共 {summary.purchaseCount} 笔消费 · 环比{" "}
+            <ComparisonSpan metric={summary.comparisons.purchase.mom} className="font-medium" />
+          </span>
+        </div>
+
+        {/* Col 3: Subscription Spend (incl. Estimated) */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            订阅支出（含预计）
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.subscriptionTotalCents)}
+            </span>
+            <span className="text-xs font-semibold text-[var(--lp-ink-secondary)] lp-tabular">
+              占 {summary.typeBreakdown.subscriptionPercentage}%
+            </span>
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular leading-[1.45]">
+            已付 {formatCentsToYuan(summary.subscriptionTotals.paid)} · 待确认{" "}
+            {formatCentsToYuan(summary.subscriptionTotals.pending)} · 预计{" "}
+            {formatCentsToYuan(summary.subscriptionTotals.estimated)}
+          </span>
+        </div>
+
+        {/* Col 4: Budget Remaining / Overspent OR Active Monthly Subscriptions */}
+        {summary.budget && activeBudgetMetric ? (
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+              {activePreset === "this_month" ? "本月" : "本期"}预算
+              {activeBudgetMetric.remainingCents < 0 ? "超支" : "剩余"}（
+              {budgetBasis === "paid" ? "已付" : "含预计"}）
+            </span>
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <span
+                className={`text-[28px] leading-[1.2] font-medium tracking-[-0.025em] lp-tabular ${
+                  activeBudgetMetric.remainingCents < 0
+                    ? "text-[var(--lp-danger-fg)]"
+                    : "text-[var(--lp-ink-primary)]"
+                }`}
+              >
+                {formatCentsToYuan(Math.abs(activeBudgetMetric.remainingCents))}
+              </span>
+              <span
+                className={`text-xs font-semibold lp-tabular ${toneTextClass(
+                  getBudgetAlertTone(activeBudgetMetric.alertLevel),
+                )}`}
+              >
+                已用 {activeBudgetMetric.usagePercent}%
+              </span>
+            </div>
+            <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular leading-[1.45]">
+              {summary.budget.remainingDays > 0
+                ? `剩余 ${summary.budget.remainingDays} 天 · 日均可用 ${formatCentsToYuan(
+                    activeBudgetMetric.dailyAvailableCents ?? 0,
+                  )}`
+                : `当期已结束 · 总预算 ${formatCentsToYuan(summary.budget.budgetCents)}`}
+            </span>
           </div>
         ) : (
-          <div className="text-xs text-slate-500">
-            暂未配置当前时间范围对应的月度总预算。可在设置页设定每月默认总预算或单月覆盖值。
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+              在用订阅月均折算
+            </span>
+            <div className="flex items-baseline gap-1 flex-wrap">
+              <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+                {formatCentsToYuan(activeMonthlyTotalCents)}
+              </span>
+              <span className="text-[13px] font-normal text-[var(--lp-ink-muted)]">
+                / 月
+              </span>
+            </div>
+            <span className="text-xs text-[var(--lp-ink-secondary)] leading-[1.45]">
+              按当前周期折算的月均预测值
+            </span>
           </div>
         )}
       </section>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
-            <span>{summary.range.label} 总支出</span>
-            {summary.isIncompleteMonth && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px]">
-                未完整月份
-              </span>
-            )}
-          </div>
-          <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {formatCentsToYuan(summary.totalCents)}
-          </div>
-          <div className="space-y-1">
-            <ComparisonInline label="环比" metric={summary.comparisons.total.mom} showBaseline />
-            <div>
-              <ComparisonInline label="同比" metric={summary.comparisons.total.yoy} showBaseline />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>购物支出</span>
-            <ShoppingBag className="w-4 h-4 text-indigo-500" />
-          </div>
-          <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {formatCentsToYuan(summary.purchaseTotalCents)}
-          </div>
-          <div className="text-xs text-slate-500">
-            共 {summary.purchaseCount} 笔 · 占总支出{" "}
-            <span className="font-medium text-slate-700">
-              {summary.typeBreakdown.purchasePercentage}%
-            </span>
-          </div>
-          <DualComparisonBlock comparison={summary.comparisons.purchase} />
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>订阅支出（含预计）</span>
-            <Repeat className="w-4 h-4 text-teal-600" />
-          </div>
-          <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {formatCentsToYuan(summary.subscriptionTotalCents)}
-          </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
-            <span className="text-emerald-700">
-              已付 {formatCentsToYuan(summary.subscriptionTotals.paid)}
-            </span>
-            <span className="text-amber-700">
-              待确认 {formatCentsToYuan(summary.subscriptionTotals.pending)}
-            </span>
-            <span className="text-indigo-700">
-              预计 {formatCentsToYuan(summary.subscriptionTotals.estimated)}
-            </span>
-          </div>
-          <div className="text-xs text-slate-500">
-            本期扣费 {summary.dueSubscriptionCount} 笔 · 占总支出{" "}
-            <span className="font-medium text-slate-700">
-              {summary.typeBreakdown.subscriptionPercentage}%
-            </span>
-          </div>
-          <DualComparisonBlock comparison={summary.comparisons.subscription} />
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="text-xs font-medium text-slate-500">在用订阅每月合计（折算）</div>
-          <div className="text-2xl font-bold text-indigo-700 tabular-nums">
-            {formatCentsToYuan(activeMonthlyTotalCents)}
-            <span className="text-xs font-normal text-slate-500 ml-1">/ 月</span>
-          </div>
-          <div className="text-xs text-slate-500">按当前周期折算的月均预测值</div>
-        </div>
-      </div>
-
       {dashboardEmpty ? (
-        <section className="bg-white border border-slate-200 rounded-xl p-10 shadow-2xs text-center">
+        <section className="mt-5 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-8 py-12 text-center">
           <div className="mx-auto max-w-md flex flex-col items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Wallet className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-[var(--lp-radius-md)] bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] flex items-center justify-center">
+              <Wallet className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-lg font-semibold text-slate-900">还没有记账数据</h2>
-              <p className="text-sm text-slate-500">
-                记录你的第一笔日常购物或添加周期订阅后，这里会自动展示支出统计、预算进度、分类占比与趋势。
+              <h2 className="text-[16px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                还没有记账数据
+              </h2>
+              <p className="text-[13.5px] text-[var(--lp-ink-secondary)] m-0">
+                记录你的第一笔日常购物或添加周期订阅后，这里会自动展示支出趋势、月度预算健康度与分类明细。
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <Link
                 href="/purchases?new=1"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>记第一笔</span>
               </Link>
               <Link
                 href="/subscriptions?new=1"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>新增订阅</span>
@@ -574,360 +554,763 @@ export function DashboardClient({
         </section>
       ) : (
         <>
-          {/* Pie Charts Row */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            {/* Category Pie Chart + Category Budget Progress & Comparisons */}
-            <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">分类占比与预算进度</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    汇总选定区间内各分类支出、环比/同比及预算执行进度
-                  </p>
+          {/* 4. 1.55fr : 1fr Cool-Gray Dual Core Analytics Panels */}
+          <section
+            aria-label="支出趋势与预算健康度"
+            className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-5 py-4"
+          >
+            {/* Left Panel: Spending Trend Bar Chart */}
+            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                    {summary.trendGranularity === "day" ? "每日支出趋势" : "每月支出趋势"}
+                  </h2>
+                  {peakBucket && (
+                    <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                      峰值 {peakBucket.point.label} ·{" "}
+                      <span className="font-medium text-[var(--lp-accent)]">
+                        {formatCentsToYuan(peakBucket.point.totalCents)}
+                      </span>
+                    </span>
+                  )}
                 </div>
-                <span className="text-xs font-medium text-slate-400 shrink-0 whitespace-nowrap">
-                  {summary.categoryBreakdown.length} 个分类
-                </span>
+
+                <div className="flex items-center gap-3">
+                  {chartMode === "stack" && (
+                    <div className="hidden sm:inline-flex items-center gap-2.5 text-[11.5px] text-[var(--lp-ink-secondary)]">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="w-2 h-2 rounded-[2px] bg-[var(--lp-bar-selected)]"
+                          aria-hidden="true"
+                        />
+                        购物
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+                          aria-hidden="true"
+                        />
+                        订阅
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    role="group"
+                    aria-label="柱状图模式"
+                    className="inline-flex items-center gap-[2px] bg-[var(--lp-surface-strong)] p-[2px] rounded-[var(--lp-radius-sm)]"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "total"}
+                      onClick={() => setChartMode("total")}
+                      className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                        chartMode === "total"
+                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                          : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                      }`}
+                    >
+                      总支出
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "stack"}
+                      onClick={() => setChartMode("stack")}
+                      className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                        chartMode === "stack"
+                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                          : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                      }`}
+                    >
+                      购物+订阅
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              {summary.categoryBreakdown.length === 0 ? (
-                <div className="h-72 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
-                  <span>{summary.range.label} 暂无分类支出</span>
+              {!hasAnyTrendData ? (
+                <div className="h-[172px] flex flex-col items-center justify-center gap-2.5 text-[13px] text-[var(--lp-ink-muted)]">
+                  <span>当前时间范围暂无支出记录</span>
                   <Link
                     href="/purchases?new=1"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--lp-accent)] hover:underline"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>记一笔购物</span>
                   </Link>
                 </div>
               ) : (
-                <div className="grid grid-cols-12 gap-4 items-start">
-                  <div className="col-span-12 sm:col-span-5 h-72 min-w-0">
-                    {pieCategories.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
-                        本期暂无支出
-                      </div>
-                    ) : isClient ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={pieCategories}
-                            dataKey="totalCents"
-                            nameKey="categoryName"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={52}
-                            outerRadius={86}
-                            paddingAngle={2}
+                <div className="h-[172px] w-full min-w-0">
+                  {isClient ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={trendChartData}
+                        margin={{ top: 10, right: 6, left: 6, bottom: 0 }}
+                        barCategoryGap={trendChartData.length > 16 ? "18%" : "24%"}
+                      >
+                        <XAxis
+                          dataKey="label"
+                          tick={{ fill: "#526075", fontSize: 11.5 }}
+                          axisLine={false}
+                          tickLine={false}
+                          interval="preserveStartEnd"
+                          minTickGap={14}
+                        />
+                        <Tooltip
+                          cursor={{ fill: "rgba(15, 23, 42, 0.04)", radius: 6 }}
+                          content={
+                            <TrendTooltipContent granularity={summary.trendGranularity} />
+                          }
+                        />
+                        {chartMode === "total" ? (
+                          <Bar
+                            dataKey="totalYuan"
+                            maxBarSize={48}
+                            radius={[6, 6, 4, 4]}
                             isAnimationActive={false}
                           >
-                            {pieCategories.map((entry) => (
-                              <Cell key={entry.categoryId} fill={entry.color} />
+                            {trendChartData.map((entry, idx) => (
+                              <Cell
+                                key={entry.key}
+                                fill={
+                                  peakBucket?.index === idx
+                                    ? "#2457e6"
+                                    : "#dce1ea"
+                                }
+                              />
                             ))}
-                          </Pie>
-                          <Tooltip
-                            formatter={(value) => formatCentsToYuan(Number(value ?? 0))}
-                            contentStyle={{
-                              borderRadius: "8px",
-                              borderColor: "#e2e8f0",
-                              fontSize: "12px",
-                            }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
+                          </Bar>
+                        ) : (
+                          <>
+                            <Bar
+                              dataKey="purchaseYuan"
+                              stackId="spend"
+                              maxBarSize={48}
+                              radius={[4, 4, 4, 4]}
+                              isAnimationActive={false}
+                            >
+                              {trendChartData.map((entry, idx) => (
+                                <Cell
+                                  key={entry.key}
+                                  fill={
+                                    peakBucket?.index === idx
+                                      ? "#2457e6"
+                                      : "#9aa6ba"
+                                  }
+                                />
+                              ))}
+                            </Bar>
+                            <Bar
+                              dataKey="subscriptionYuan"
+                              stackId="spend"
+                              maxBarSize={48}
+                              radius={[5, 5, 0, 0]}
+                              isAnimationActive={false}
+                            >
+                              {trendChartData.map((entry, idx) => (
+                                <Cell
+                                  key={entry.key}
+                                  fill={
+                                    peakBucket?.index === idx
+                                      ? "#0d9488"
+                                      : "#0f766e"
+                                  }
+                                />
+                              ))}
+                            </Bar>
+                          </>
+                        )}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full flex items-end gap-2 px-2 pb-5">
+                      {trendChartData.slice(0, 12).map((point) => (
+                        <div
+                          key={point.key}
+                          className="flex-1 bg-[var(--lp-bar-muted)] rounded-t-[6px]"
+                          style={{ height: "28%" }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right Panel: Monthly Budget Health */}
+            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 flex flex-col justify-between min-w-0">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3.5 flex-wrap">
+                  <div className="flex items-baseline gap-2 flex-wrap min-w-0">
+                    <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                      {activePreset === "this_month" ? "月度预算健康度" : "本期预算健康度"}
+                    </h2>
+                    {summary.budget ? (
+                      <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                        总预算 {formatCentsToYuan(summary.budget.budgetCents)} ·{" "}
+                        {BUDGET_SOURCE_LABELS[summary.budget.source]}
+                      </span>
                     ) : (
-                      <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                        图表加载中...
-                      </div>
+                      <span className="text-xs text-[var(--lp-ink-muted)]">
+                        未配置总预算
+                      </span>
                     )}
                   </div>
 
-                  <div className="col-span-12 sm:col-span-7 space-y-2.5 max-h-96 overflow-y-auto pr-1">
-                    {summary.categoryBreakdown.map((item) => {
-                      const catBudget = item.budget;
-                      return (
-                        <div
-                          key={item.categoryId}
-                          className="py-2 border-b border-slate-100 last:border-0 space-y-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-sm">
-                            <CategoryBadge name={item.categoryName} color={item.color} />
-                            <div className="text-right tabular-nums">
-                              <span className="font-semibold text-slate-800">
-                                {formatCentsToYuan(item.totalCents)}
-                              </span>
-                              <span className="text-xs text-slate-400 ml-1.5">
-                                {item.percentage}%
-                              </span>
-                            </div>
-                          </div>
+                  {summary.budget && (
+                    <div
+                      role="group"
+                      aria-label="预算统计口径"
+                      className="inline-flex items-center gap-[2px] bg-[var(--lp-surface-strong)] p-[2px] rounded-[var(--lp-radius-sm)] shrink-0"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={budgetBasis === "paid"}
+                        onClick={() => setBudgetBasis("paid")}
+                        className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                          budgetBasis === "paid"
+                            ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                            : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                        }`}
+                      >
+                        已付
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={budgetBasis === "estimated"}
+                        onClick={() => setBudgetBasis("estimated")}
+                        className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                          budgetBasis === "estimated"
+                            ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                            : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                        }`}
+                      >
+                        含预计
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                          <DualComparisonBlock comparison={item.comparison} />
+                {summary.budget && activeBudgetMetric && budgetSegments.overspent && (
+                  <div className="mb-2.5 flex items-center justify-between text-xs lp-tabular">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]">
+                      预算超支 {formatCentsToYuan(Math.abs(activeBudgetMetric.remainingCents))}
+                    </span>
+                    <span className="font-semibold text-[var(--lp-danger-fg)]">
+                      已用 {activeBudgetMetric.usagePercent}%
+                    </span>
+                  </div>
+                )}
 
-                          {catBudget && (
-                            <div className="space-y-1 pt-0.5">
-                              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] tabular-nums">
-                                <span className="text-slate-500">
-                                  预算 {formatCentsToYuan(catBudget.budgetCents)} · 已付{" "}
-                                  {catBudget.paid.usagePercent}%
-                                  {catBudget.withEstimated.usedCents !==
-                                    catBudget.paid.usedCents &&
-                                    ` · 含预计 ${catBudget.withEstimated.usagePercent}%`}
-                                </span>
-                                <span className={alertTextColor(catBudget.withEstimated.alertLevel)}>
-                                  {catBudget.withEstimated.remainingCents < 0
-                                    ? `超支 ${formatCentsToYuan(
-                                        Math.abs(catBudget.withEstimated.remainingCents),
-                                      )}`
-                                    : `剩 ${formatCentsToYuan(catBudget.withEstimated.remainingCents)}`}
-                                </span>
-                              </div>
-                              <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${alertBarColor(
-                                    catBudget.withEstimated.alertLevel,
-                                  )}`}
-                                  style={{
-                                    width: `${Math.min(100, Math.max(0, catBudget.withEstimated.usagePercent))}%`,
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                {/* 8px 3-Segment Health Progress Bar */}
+                <div
+                  className={`flex h-2 rounded-full overflow-hidden bg-[var(--lp-surface-strong)] gap-[2px] mb-3.5 ${
+                    budgetSegments.overspent ? "ring-1 ring-[var(--lp-danger-fg)]/45" : ""
+                  }`}
+                  role="img"
+                  aria-label="预算支出构成进度条"
+                >
+                  {budgetSegments.purchaseWidthPct > 0 && (
+                    <div
+                      className="bg-[var(--lp-ink-primary)] transition-all duration-200"
+                      style={{ width: `${budgetSegments.purchaseWidthPct}%` }}
+                    />
+                  )}
+                  {budgetSegments.subPaidWidthPct > 0 && (
+                    <div
+                      className="bg-[var(--lp-sub-accent)] transition-all duration-200"
+                      style={{ width: `${budgetSegments.subPaidWidthPct}%` }}
+                    />
+                  )}
+                  {budgetSegments.subEstimatedWidthPct > 0 && (
+                    <div
+                      className="bg-[var(--lp-accent)] transition-all duration-200"
+                      style={{ width: `${budgetSegments.subEstimatedWidthPct}%` }}
+                    />
+                  )}
+                </div>
+
+                {/* 3-Row Structural Breakdown */}
+                <div className="space-y-2.5 text-[13px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
+                      <span
+                        className="w-2 h-2 rounded-[2px] bg-[var(--lp-ink-primary)] shrink-0"
+                        aria-hidden="true"
+                      />
+                      购物消费
+                    </span>
+                    <span className="inline-flex items-baseline gap-2.5 lp-tabular">
+                      <span className="font-medium text-[var(--lp-ink-primary)]">
+                        {formatCentsToYuan(summary.purchaseTotalCents)}
+                      </span>
+                      <span className="text-xs text-[var(--lp-ink-muted)] w-11 text-right">
+                        {budgetSegments.purchaseSharePct}%
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
+                      <span
+                        className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)] shrink-0"
+                        aria-hidden="true"
+                      />
+                      已付订阅
+                    </span>
+                    <span className="inline-flex items-baseline gap-2.5 lp-tabular">
+                      <span className="font-medium text-[var(--lp-ink-primary)]">
+                        {formatCentsToYuan(summary.subscriptionTotals.paid)}
+                      </span>
+                      <span className="text-xs text-[var(--lp-ink-muted)] w-11 text-right">
+                        {budgetSegments.subPaidSharePct}%
+                      </span>
+                    </span>
+                  </div>
+
+                  <div
+                    className={`flex items-center justify-between gap-2 ${
+                      summary.budget && budgetBasis === "paid" ? "opacity-55" : ""
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
+                      <span
+                        className="w-2 h-2 rounded-[2px] bg-[var(--lp-accent)] shrink-0"
+                        aria-hidden="true"
+                      />
+                      待确认 / 预计订阅
+                    </span>
+                    <span className="inline-flex items-baseline gap-2.5 lp-tabular">
+                      <span className="font-medium text-[var(--lp-ink-primary)]">
+                        {formatCentsToYuan(subPendingAndEstimatedCents)}
+                      </span>
+                      <span className="text-xs text-[var(--lp-ink-muted)] w-11 text-right">
+                        {summary.budget && budgetBasis === "paid"
+                          ? "未计入"
+                          : `${budgetSegments.subEstimatedSharePct}%`}
+                      </span>
+                    </span>
                   </div>
                 </div>
-              )}
-            </section>
 
-            {/* Purchase vs Subscription Ratio */}
-            <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">购物 vs 订阅占比</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    对比选定区间内一次性购物消费与周期性订阅扣费比例及同环比
+                {!summary.budget && (
+                  <p className="mt-3 mb-0 text-xs text-[var(--lp-ink-muted)] leading-relaxed">
+                    当前区间未设月度总预算，以上为支出构成占比；可在设置页配置默认或单月预算。
                   </p>
-                </div>
+                )}
               </div>
 
-              {typeChartData.length === 0 ? (
-                <div className="h-72 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
-                  <span>{summary.range.label} 暂无支出数据</span>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href="/purchases?new=1"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>记一笔购物</span>
-                    </Link>
-                    <Link
-                      href="/subscriptions?new=1"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200/70"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>新增订阅</span>
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-12 gap-4 items-center">
-                  <div className="col-span-12 sm:col-span-6 h-72 min-w-0">
-                    {isClient ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={typeChartData}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={56}
-                            outerRadius={92}
-                            paddingAngle={3}
-                            isAnimationActive={false}
-                          >
-                            {typeChartData.map((entry) => (
-                              <Cell key={entry.name} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            formatter={(value) => formatCentsToYuan(Number(value ?? 0))}
-                            contentStyle={{
-                              borderRadius: "8px",
-                              borderColor: "#e2e8f0",
-                              fontSize: "12px",
-                            }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                        图表加载中...
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="col-span-12 sm:col-span-6 space-y-4">
-                    <div className="p-4 rounded-lg bg-indigo-50/70 border border-indigo-100 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs text-indigo-700 font-medium">
-                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
-                          购物记录
-                        </span>
-                        <span className="tabular-nums shrink-0">{summary.typeBreakdown.purchasePercentage}%</span>
-                      </div>
-                      <div className="text-xl font-bold text-slate-900 tabular-nums">
-                        {formatCentsToYuan(summary.typeBreakdown.purchaseCents)}
-                      </div>
-                      <div className="text-xs text-slate-500">共 {summary.purchaseCount} 笔消费</div>
-                      <DualComparisonBlock comparison={summary.comparisons.purchase} />
-                    </div>
-
-                    <div className="p-4 rounded-lg bg-teal-50/70 border border-teal-100 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs text-teal-700 font-medium">
-                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" />
-                          订阅支出（含预计）
-                        </span>
-                        <span className="tabular-nums shrink-0">{summary.typeBreakdown.subscriptionPercentage}%</span>
-                      </div>
-                      <div className="text-xl font-bold text-slate-900 tabular-nums">
-                        {formatCentsToYuan(summary.typeBreakdown.subscriptionCents)}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        本期扣费 {summary.dueSubscriptionCount} 笔订阅
-                      </div>
-                      <DualComparisonBlock comparison={summary.comparisons.subscription} />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-
-          <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-            <h2 className="font-semibold text-slate-900">按服务商汇总</h2>
-            <p className="mt-1 mb-3 text-xs text-slate-500">
-              {summary.range.label} 购物与应付订阅合计 · 前 10 名，不含未填写服务商的记录
-            </p>
-            {summary.providerBreakdown.length === 0 ? (
-              <p className="py-4 text-sm text-slate-400">当前区间暂无服务商记录</p>
-            ) : (
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-slate-500">
-                  <tr>
-                    <th>服务商</th>
-                    <th className="text-right">合计（人民币）</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.providerBreakdown.map((row) => (
-                    <tr key={row.provider} className="border-b border-slate-100 last:border-0">
-                      <td className="py-2 break-all">{row.provider}</td>
-                      <td className="text-right tabular-nums">{formatCentsToYuan(row.totalCents)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+              <div className="mt-3.5 pt-3 border-t border-[var(--lp-hairline)] flex items-center justify-between gap-2 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                <span className="truncate">
+                  在用订阅月均折算{" "}
+                  <strong className="font-semibold text-[var(--lp-ink-primary)]">
+                    {formatCentsToYuan(activeMonthlyTotalCents)} / 月
+                  </strong>
+                </span>
+                <Link
+                  href="/settings#budgets"
+                  className="text-[12.5px] font-medium text-[var(--lp-accent)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {summary.budget ? "调整预算 →" : "设置预算 →"}
+                </Link>
+              </div>
+            </div>
           </section>
 
-          {/* Trend Bar Chart */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  {summary.trendGranularity === "day" ? "每日支出趋势" : "每月支出趋势"}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {summary.range.from} 至 {summary.range.to} 的购物与订阅支出对比（单位：元）
-                </p>
+          {/* 5. Bottom Borderless Insight Ledger (Tabbed) */}
+          <section aria-label="支出结构与明细洞察" className="pt-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+              <div
+                role="tablist"
+                aria-label="洞察维度切换"
+                className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-sm)]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "categories"}
+                  onClick={() => setInsightTab("categories")}
+                  className={`h-7 px-3 rounded-[4px] text-[12.5px] whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                    insightTab === "categories"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  分类占比与预算
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "providers"}
+                  onClick={() => setInsightTab("providers")}
+                  className={`h-7 px-3 rounded-[4px] text-[12.5px] whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                    insightTab === "providers"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  服务商 Top 10
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightTab === "composition"}
+                  onClick={() => setInsightTab("composition")}
+                  className={`h-7 px-3 rounded-[4px] text-[12.5px] whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                    insightTab === "composition"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  购订构成对比
+                </button>
+              </div>
+
+              <div className="text-[12.5px] text-[var(--lp-ink-muted)] lp-tabular">
+                {insightTab === "categories" && (
+                  <span>
+                    共 {summary.categoryBreakdown.length} 个分类
+                    {exceededCategoriesCount > 0
+                      ? ` · ${exceededCategoriesCount} 项超支`
+                      : ""}
+                  </span>
+                )}
+                {insightTab === "providers" && (
+                  <span>
+                    前 {summary.providerBreakdown.length} 名服务商 · 不含未填项
+                  </span>
+                )}
+                {insightTab === "composition" && (
+                  <span>
+                    本期合计 {formatCentsToYuan(summary.totalCents)}
+                  </span>
+                )}
               </div>
             </div>
 
-            {!hasAnyTrendData ? (
-              <div className="h-80 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
-                <span>当前时间范围暂无支出记录</span>
-                <Link
-                  href="/purchases?new=1"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>记一笔购物</span>
-                </Link>
-              </div>
-            ) : (
-              <div className="h-80 w-full min-w-0">
-                {isClient ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={summary.trend.map((point) => ({
-                        ...point,
-                        purchaseYuan: Number((point.purchaseCents / 100).toFixed(2)),
-                        subscriptionYuan: Number((point.subscriptionCents / 100).toFixed(2)),
-                      }))}
-                      margin={{ top: 10, right: 16, left: 4, bottom: 0 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                      <XAxis
-                        dataKey="label"
-                        tick={{ fill: "#64748b", fontSize: 12 }}
-                        axisLine={{ stroke: "#cbd5e1" }}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fill: "#64748b", fontSize: 12 }}
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(v) => `¥${v}`}
-                      />
-                      <Tooltip
-                        formatter={(value, name) => [
-                          `¥${Number(value ?? 0).toLocaleString("zh-CN", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}`,
-                          String(name),
-                        ]}
-                        labelFormatter={(label) =>
-                          `${summary.trendGranularity === "day" ? "日期" : "月份"}：${String(label)}`
-                        }
-                        contentStyle={{
-                          borderRadius: "8px",
-                          borderColor: "#e2e8f0",
-                          fontSize: "12px",
-                        }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                      <Bar
-                        dataKey="purchaseYuan"
-                        name="购物记录"
-                        stackId="spend"
-                        fill="#4f46e5"
-                        maxBarSize={48}
-                        radius={[0, 0, 0, 0]}
-                        isAnimationActive={false}
-                      />
-                      <Bar
-                        dataKey="subscriptionYuan"
-                        name="订阅支出"
-                        stackId="spend"
-                        fill="#0d9488"
-                        maxBarSize={48}
-                        radius={[4, 4, 0, 0]}
-                        isAnimationActive={false}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                    图表加载中...
+            {/* Tab 1: Category Share & Budget Progress */}
+            {insightTab === "categories" && (
+              <div className="w-full overflow-x-auto">
+                {summary.categoryBreakdown.length === 0 ? (
+                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                    {summary.range.label} 暂无分类支出记录
                   </div>
+                ) : (
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                        <th className="py-2.5 px-3 whitespace-nowrap">分类</th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          本期金额
+                        </th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          占比
+                        </th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">环比 / 同比</th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">
+                          预算执行（{budgetBasis === "paid" ? "已付" : "含预计"}）
+                        </th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          操作
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.categoryBreakdown.map((item) => {
+                        const catMetric = item.budget
+                          ? getActiveBudgetMetric(item.budget, budgetBasis)
+                          : null;
+                        const overspent =
+                          catMetric !== null && catMetric.remainingCents < 0;
+
+                        return (
+                          <tr
+                            key={item.categoryId}
+                            className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                          >
+                            <td className="py-2.5 px-3">
+                              <CategoryBadge
+                                name={item.categoryName}
+                                color={item.color}
+                              />
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                              {formatCentsToYuan(item.totalCents)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                              {item.percentage}%
+                            </td>
+                            <td className="py-2.5 px-3 text-xs lp-tabular whitespace-nowrap">
+                              <ComparisonSpan
+                                metric={item.comparison.mom}
+                                className="font-semibold"
+                              />
+                              <span className="text-[var(--lp-ink-muted)] mx-1.5">/</span>
+                              <ComparisonSpan metric={item.comparison.yoy} />
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {catMetric ? (
+                                <div className="flex items-center gap-3 min-w-[220px] lp-tabular">
+                                  <div className="flex-1 h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, catMetric.usagePercent))}%`,
+                                        backgroundColor: budgetBarFillColor(
+                                          catMetric.alertLevel,
+                                        ),
+                                      }}
+                                    />
+                                  </div>
+                                  <span
+                                    className={`text-xs font-semibold w-11 text-right ${toneTextClass(
+                                      getBudgetAlertTone(catMetric.alertLevel),
+                                    )}`}
+                                  >
+                                    {catMetric.usagePercent}%
+                                  </span>
+                                  <span
+                                    className={`text-xs w-[96px] text-right whitespace-nowrap ${
+                                      overspent
+                                        ? "font-semibold text-[var(--lp-danger-fg)]"
+                                        : "text-[var(--lp-ink-secondary)]"
+                                    }`}
+                                  >
+                                    {overspent
+                                      ? `超支 ${formatCentsToYuan(
+                                          Math.abs(catMetric.remainingCents),
+                                        )}`
+                                      : `剩 ${formatCentsToYuan(catMetric.remainingCents)}`}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-[var(--lp-ink-muted)]">
+                                  未设预算
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <Link
+                                href={buildCategoryPurchasesHref(
+                                  item.categoryId,
+                                  summary.range,
+                                )}
+                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150"
+                              >
+                                查看流水
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: Providers Top 10 */}
+            {insightTab === "providers" && (
+              <div className="w-full overflow-x-auto">
+                {summary.providerBreakdown.length === 0 ? (
+                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                    当前区间暂无已填写服务商的消费记录
+                  </div>
+                ) : (
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                        <th className="py-2.5 px-3 w-12 whitespace-nowrap">排名</th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">服务商</th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">相对规模</th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          合计（人民币）
+                        </th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          占总支出
+                        </th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                          操作
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.providerBreakdown.map((row, idx) => {
+                        const sharePct =
+                          summary.totalCents > 0
+                            ? roundOneDecimal((row.totalCents / summary.totalCents) * 100)
+                            : 0;
+                        const relWidthPct =
+                          topProviderMaxCents > 0
+                            ? Math.max(4, (row.totalCents / topProviderMaxCents) * 100)
+                            : 0;
+
+                        return (
+                          <tr
+                            key={row.provider}
+                            className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                          >
+                            <td className="py-2.5 px-3 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3 font-medium text-[var(--lp-ink-primary)] break-all">
+                              {row.provider}
+                            </td>
+                            <td className="py-2.5 px-3 min-w-[160px]">
+                              <div className="h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${relWidthPct}%`,
+                                    backgroundColor:
+                                      idx === 0
+                                        ? "var(--lp-accent)"
+                                        : "var(--lp-ink-primary)",
+                                  }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                              {formatCentsToYuan(row.totalCents)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                              {sharePct}%
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <Link
+                                href={buildProviderPurchasesHref(
+                                  row.provider,
+                                  summary.range,
+                                )}
+                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150"
+                              >
+                                查看流水
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+
+            {/* Tab 3: Purchase vs Subscription Composition */}
+            {insightTab === "composition" && (
+              <div className="space-y-4 pt-1">
+                {summary.totalCents === 0 ? (
+                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                    {summary.range.label} 暂无消费构成数据
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--lp-ink-primary)]">
+                          <span
+                            className="w-2 h-2 rounded-[2px] bg-[var(--lp-ink-primary)]"
+                            aria-hidden="true"
+                          />
+                          购物记录 {summary.typeBreakdown.purchasePercentage}%
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--lp-sub-accent)]">
+                          <span
+                            className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+                            aria-hidden="true"
+                          />
+                          订阅支出 {summary.typeBreakdown.subscriptionPercentage}%
+                        </span>
+                      </div>
+                      <div className="flex h-2.5 rounded-full overflow-hidden bg-[var(--lp-surface-strong)] gap-[2px]">
+                        {summary.typeBreakdown.purchasePercentage > 0 && (
+                          <div
+                            className="bg-[var(--lp-ink-primary)] transition-all duration-200"
+                            style={{
+                              width: `${summary.typeBreakdown.purchasePercentage}%`,
+                            }}
+                          />
+                        )}
+                        {summary.typeBreakdown.subscriptionPercentage > 0 && (
+                          <div
+                            className="bg-[var(--lp-sub-accent)] transition-all duration-200"
+                            style={{
+                              width: `${summary.typeBreakdown.subscriptionPercentage}%`,
+                            }}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-medium text-[var(--lp-ink-secondary)]">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className="w-2 h-2 rounded-[2px] bg-[var(--lp-ink-primary)]"
+                              aria-hidden="true"
+                            />
+                            一次性购物消费
+                          </span>
+                          <span className="lp-tabular font-semibold text-[var(--lp-ink-primary)]">
+                            占 {summary.typeBreakdown.purchasePercentage}%
+                          </span>
+                        </div>
+                        <div className="text-[24px] font-medium tracking-[-0.02em] text-[var(--lp-ink-primary)] lp-tabular">
+                          {formatCentsToYuan(summary.typeBreakdown.purchaseCents)}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                          <span>共 {summary.purchaseCount} 笔消费</span>
+                          <span>
+                            环比{" "}
+                            <ComparisonSpan
+                              metric={summary.comparisons.purchase.mom}
+                              className="font-semibold"
+                            />
+                            <span className="mx-1.5 text-[var(--lp-ink-muted)]">/</span>
+                            同比 <ComparisonSpan metric={summary.comparisons.purchase.yoy} />
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-medium text-[var(--lp-ink-secondary)]">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+                              aria-hidden="true"
+                            />
+                            周期性订阅支出（含预计）
+                          </span>
+                          <span className="lp-tabular font-semibold text-[var(--lp-sub-accent)]">
+                            占 {summary.typeBreakdown.subscriptionPercentage}%
+                          </span>
+                        </div>
+                        <div className="text-[24px] font-medium tracking-[-0.02em] text-[var(--lp-ink-primary)] lp-tabular">
+                          {formatCentsToYuan(summary.typeBreakdown.subscriptionCents)}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                          <span>
+                            本期 {summary.dueSubscriptionCount} 笔 · 已付{" "}
+                            {formatCentsToYuan(summary.subscriptionTotals.paid)} · 待确认{" "}
+                            {formatCentsToYuan(summary.subscriptionTotals.pending)} · 预计{" "}
+                            {formatCentsToYuan(summary.subscriptionTotals.estimated)}
+                          </span>
+                          <span>
+                            环比{" "}
+                            <ComparisonSpan
+                              metric={summary.comparisons.subscription.mom}
+                              className="font-semibold"
+                            />
+                            <span className="mx-1.5 text-[var(--lp-ink-muted)]">/</span>
+                            同比{" "}
+                            <ComparisonSpan metric={summary.comparisons.subscription.yoy} />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
             )}

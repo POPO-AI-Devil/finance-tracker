@@ -1,22 +1,112 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-}
+  /* === 1. Surface hierarchy (pure white canvas + cool-gray functional panels) === */
+  --lp-canvas: #ffffff;
+  --lp-surface: #f5f7fa;
+  --lp-surface-hover: #eceff4;
+  --lp-surface-strong: #e4e8ef;
+  --lp-elevated: #ffffff;
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family:
+  /* === 2. Ink hierarchy (WCAG 2.1 AA/AAA verified) === */
+  --lp-ink-primary: #0f172a;
+  --lp-ink-secondary: #475569;
+  --lp-ink-muted: #526075;
+  --lp-ink-on-accent: #ffffff;
+
+  /* === 3. Brand accent (single-point cobalt blue) === */
+  --lp-accent: #2457e6;
+  --lp-accent-hover: #1c46bf;
+  --lp-accent-soft: #eef3fe;
+  --lp-accent-ring: rgba(36, 87, 230, 0.28);
+
+  /* === 4. Hairline dividers === */
+  --lp-hairline: rgba(15, 23, 42, 0.07);
+  --lp-hairline-strong: rgba(15, 23, 42, 0.12);
+
+  /* === 5. Semantic financial tokens (expense-oriented) === */
+  --lp-positive-bg: #eef7f2;
+  --lp-positive-fg: #146c43;
+  --lp-danger-bg: #fdf2f2;
+  --lp-danger-fg: #b42318;
+  --lp-warning-bg: #fef7ec;
+  --lp-warning-fg: #9a5b13;
+  --lp-neutral-bg: #f1f5f9;
+  --lp-neutral-fg: #334155;
+  --lp-sub-accent: #0f766e;
+  --lp-bar-muted: #dce1ea;
+  --lp-bar-selected: #9aa6ba;
+
+  /* === 6. Typography === */
+  --lp-font-sans:
     "PingFang SC",
     "Hiragino Sans GB",
     "Microsoft YaHei",
-    ui-sans-serif,
-    system-ui,
     -apple-system,
     BlinkMacSystemFont,
+    "Inter",
     "Segoe UI",
     Roboto,
     sans-serif;
+  --lp-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* === 7. Radii === */
+  --lp-radius-xs: 5px;
+  --lp-radius-sm: 6px;
+  --lp-radius-md: 10px;
+  --lp-radius-lg: 14px;
+  --lp-radius-pill: 999px;
+
+  /* === 8. Elevation & motion === */
+  --lp-shadow-float:
+    0 2px 6px rgba(15, 23, 42, 0.05),
+    0 18px 42px rgba(15, 23, 42, 0.11);
+  --lp-shadow-toast:
+    0 2px 8px rgba(15, 23, 42, 0.08),
+    0 12px 28px rgba(15, 23, 42, 0.14);
+  --lp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lp-t-fast: 150ms;
+  --lp-t-med: 220ms;
+
+  /* Legacy aliases mapped to LedgerPulse canvas tokens */
+  --background: var(--lp-canvas);
+  --foreground: var(--lp-ink-primary);
+}
+
+html,
+body {
+  background-color: var(--lp-canvas);
+  color: var(--lp-ink-primary);
+  font-family: var(--lp-font-sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lp-accent);
+  outline-offset: 2px;
+}
+
+.lp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-shadow-float {
+  box-shadow: var(--lp-shadow-float);
+}
+
+.lp-shadow-toast {
+  box-shadow: var(--lp-shadow-toast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

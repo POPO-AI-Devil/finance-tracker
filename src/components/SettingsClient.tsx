@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Database, Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { CATEGORY_COLOR_SWATCHES } from "@/db/presets";
 import type { BudgetRow } from "@/db/schema";
 import type { NotifyChannel } from "@/lib/notify/types";
@@ -15,7 +15,56 @@ import { ConfirmModal } from "./ConfirmModal";
 import { CsvImportSection } from "./CsvImportSection";
 import { NotifySettingsSection, type InitialNotifyState } from "./NotifySettingsSection";
 
+export type SettingsTab = "categories" | "import" | "notify" | "backup";
+
+export const SETTINGS_TABS: ReadonlyArray<{
+  id: SettingsTab;
+  label: string;
+}> = [
+  { id: "categories", label: "分类与预算" },
+  { id: "import", label: "导入与导出" },
+  { id: "notify", label: "提醒推送" },
+  { id: "backup", label: "备份与存储" },
+];
+
+export function resolveSettingsTab(
+  tab?: string | null,
+  hash?: string | null,
+): SettingsTab {
+  const normalizedTab = (tab ?? "").trim().toLowerCase();
+  if (
+    normalizedTab === "import" ||
+    normalizedTab === "import-export" ||
+    normalizedTab === "export"
+  ) {
+    return "import";
+  }
+  if (normalizedTab === "notify" || normalizedTab === "notifications") {
+    return "notify";
+  }
+  if (
+    normalizedTab === "backup" ||
+    normalizedTab === "backups" ||
+    normalizedTab === "storage"
+  ) {
+    return "backup";
+  }
+  if (
+    normalizedTab === "categories" ||
+    normalizedTab === "budgets" ||
+    normalizedTab === "cat-budget"
+  ) {
+    return "categories";
+  }
+  const normalizedHash = (hash ?? "").trim().toLowerCase();
+  if (normalizedHash === "#budgets") {
+    return "categories";
+  }
+  return "categories";
+}
+
 export function SettingsClient({
+  initialTab = "categories",
   initialCategories,
   initialBudgets,
   dbPath,
@@ -23,6 +72,7 @@ export function SettingsClient({
   initialNotifyState,
   csvImportMaxBytes = DEFAULT_CSV_IMPORT_MAX_MB * 1024 * 1024,
 }: {
+  initialTab?: SettingsTab;
   initialCategories: CategoryWithUsage[];
   initialBudgets: BudgetRow[];
   dbPath: string;
@@ -31,6 +81,7 @@ export function SettingsClient({
   csvImportMaxBytes?: number;
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [categories, setCategories] = useState<CategoryWithUsage[]>(initialCategories);
   const [budgets, setBudgets] = useState<BudgetRow[]>(initialBudgets);
   const [budgetsRevision, setBudgetsRevision] = useState(0);
@@ -44,6 +95,40 @@ export function SettingsClient({
   const [deleting, setDeleting] = useState(false);
   const [notifyRefreshKey, setNotifyRefreshKey] = useState(0);
   const [restoredCredentialChannels, setRestoredCredentialChannels] = useState<NotifyChannel[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const rawTab = params.get("tab");
+    const hash = window.location.hash;
+
+    if (hash === "#budgets" || rawTab?.toLowerCase() === "budgets") {
+      requestAnimationFrame(() => {
+        document.getElementById("budgets")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    const syncFromUrl = () => {
+      const nextParams = new URLSearchParams(window.location.search);
+      setActiveTab(resolveSettingsTab(nextParams.get("tab"), window.location.hash));
+    };
+    window.addEventListener("popstate", syncFromUrl);
+    window.addEventListener("hashchange", syncFromUrl);
+    return () => {
+      window.removeEventListener("popstate", syncFromUrl);
+      window.removeEventListener("hashchange", syncFromUrl);
+    };
+  }, []);
+
+  function handleTabChange(nextTab: SettingsTab) {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("tab", nextTab);
+      nextUrl.hash = "";
+      window.history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
+    }
+  }
 
   async function refreshCategories() {
     const res = await fetch("/api/categories", { cache: "no-store" });
@@ -130,202 +215,261 @@ export function SettingsClient({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">分类与设置</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          自定义收支分类，并管理本地 SQLite 数据导出与备份说明
-        </p>
-      </div>
-
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {notice}
-        </div>
-      )}
-
-      {/* Category Management */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-5">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">消费分类管理</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            预置餐饮、日用、数码、服饰、交通、娱乐、其他。删除已使用的分类时，原记录会自动归入「其他」。
+    <div className="space-y-4">
+      {/* Compact Page Header */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
+            分类与设置
+          </h1>
+          <p className="text-[13px] text-[var(--lp-ink-secondary)]">
+            管理消费分类、月度预算、CSV 批量导入导出、提醒推送与本地备份
           </p>
         </div>
+      </div>
 
-        <form onSubmit={handleAddCategory} className="flex flex-wrap items-end gap-4 pb-4 border-b border-slate-100">
-          <div className="w-64">
-            <label htmlFor="category-name" className="block text-xs font-medium text-slate-700 mb-1">
-              新增分类名称
-            </label>
-            <input
-              id="category-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="例如：宠物、医疗、学习..."
-              className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      {/* 180px Left Secondary Navigation + Right Single Focused Workspace */}
+      <div className="grid grid-cols-1 md:grid-cols-[180px_minmax(0,1fr)] gap-6 lg:gap-7 pt-1 items-start">
+        <nav
+          aria-label="设置分组"
+          className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0 md:sticky md:top-4"
+        >
+          {SETTINGS_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => handleTabChange(tab.id)}
+                className={`h-9 px-3 rounded-[var(--lp-radius-sm)] text-[13px] text-left whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                  active
+                    ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold"
+                    : "font-medium text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface)] hover:text-[var(--lp-ink-primary)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="min-w-0">
+          {/* Tab 1: 分类与预算 */}
+          <div className={activeTab === "categories" ? "space-y-6" : "hidden"}>
+            <section className="space-y-4">
+              <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                    消费分类管理
+                  </h2>
+                  <p className="text-xs text-[var(--lp-ink-secondary)] mt-1">
+                    预置餐饮、日用、数码、服饰、交通、娱乐、其他。删除已使用的分类时，原记录会自动归入「其他」。
+                  </p>
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-xs font-medium"
+                  >
+                    {error}
+                  </div>
+                )}
+                {notice && (
+                  <div
+                    role="status"
+                    className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2.5 text-xs font-medium"
+                  >
+                    {notice}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleAddCategory}
+                  className="flex flex-wrap items-end gap-4 pt-1"
+                >
+                  <div className="w-60 max-w-full">
+                    <label
+                      htmlFor="category-name"
+                      className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1.5"
+                    >
+                      新增分类名称
+                    </label>
+                    <input
+                      id="category-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="例如：宠物、医疗、学习…"
+                      className="w-full h-9 px-3 text-[13px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-[var(--lp-ink-secondary)] mb-1.5">
+                      标签颜色
+                    </div>
+                    <div className="flex items-center gap-2 h-9">
+                      {CATEGORY_COLOR_SWATCHES.map((swatch) => (
+                        <button
+                          key={swatch}
+                          type="button"
+                          aria-label={`选择颜色 ${swatch}`}
+                          aria-pressed={color === swatch}
+                          onClick={() => setColor(swatch)}
+                          className={`w-[22px] h-[22px] rounded-full transition-transform cursor-pointer ${
+                            color === swatch
+                              ? "ring-2 ring-offset-2 ring-[var(--lp-ink-primary)] scale-110"
+                              : "hover:scale-105"
+                          }`}
+                          style={{ backgroundColor: swatch }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>{submitting ? "添加中…" : "添加分类"}</span>
+                  </button>
+                </form>
+              </div>
+
+              {/* Borderless Category Usage Table */}
+              <div className="w-full overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] tracking-[0.01em] border-b border-[var(--lp-hairline-strong)]">
+                      <th className="py-2.5 px-3">分类</th>
+                      <th className="py-2.5 px-3">关联记录</th>
+                      <th className="py-2.5 px-3 text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {categories.map((cat) => {
+                      const totalUsage = cat.purchaseCount + cat.subscriptionCount;
+                      return (
+                        <tr
+                          key={cat.id}
+                          className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13px]"
+                        >
+                          <td className="py-2.5 px-3">
+                            <div className="inline-flex items-center gap-2">
+                              <CategoryBadge name={cat.name} color={cat.color} />
+                              {cat.isPreset && (
+                                <span className="inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]">
+                                  预置
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                            {cat.purchaseCount} 笔购物 · {cat.subscriptionCount} 项订阅
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            {cat.isProtected ? (
+                              <span className="inline-flex items-center gap-1 text-xs text-[var(--lp-ink-muted)]">
+                                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>默认分类（不可删除）</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(cat)}
+                                aria-label={`删除分类 ${cat.name}`}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] transition-colors duration-150 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>删除{totalUsage > 0 ? "并迁移" : ""}</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Budget Settings Section */}
+            <BudgetSettingsSection
+              key={budgetsRevision}
+              categories={categories}
+              budgets={budgets}
+              onBudgetsUpdated={setBudgets}
             />
           </div>
 
-          <div>
-            <div className="text-xs font-medium text-slate-700 mb-1.5">标签颜色</div>
-            <div className="flex items-center gap-2 h-10">
-              {CATEGORY_COLOR_SWATCHES.map((swatch) => (
-                <button
-                  key={swatch}
-                  type="button"
-                  aria-label={`选择颜色 ${swatch}`}
-                  onClick={() => setColor(swatch)}
-                  className={`w-6 h-6 rounded-full transition-transform ${
-                    color === swatch
-                      ? "ring-2 ring-offset-2 ring-slate-900 scale-110"
-                      : "hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: swatch }}
-                />
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{submitting ? "添加中..." : "添加分类"}</span>
-          </button>
-        </form>
-
-        <div className="divide-y divide-slate-100">
-          {categories.map((cat) => {
-            const totalUsage = cat.purchaseCount + cat.subscriptionCount;
-            return (
-              <div
-                key={cat.id}
-                className="py-3 flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3">
-                  <CategoryBadge name={cat.name} color={cat.color} />
-                  {cat.isPreset && (
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500">
-                      预置
-                    </span>
-                  )}
-                  <span className="text-xs text-slate-500">
-                    {cat.purchaseCount} 笔购物 · {cat.subscriptionCount} 项订阅
-                  </span>
-                </div>
-
-                {cat.isProtected ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>默认分类（不可删除）</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(cat)}
-                    aria-label={`删除分类 ${cat.name}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>删除{totalUsage > 0 ? "并迁移" : ""}</span>
-                  </button>
-                )}
+          {/* Tab 2: 导入与导出 */}
+          <div className={activeTab === "import" ? "space-y-6" : "hidden"}>
+            <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                  CSV 数据导出（UTF-8 BOM）
+                </h2>
+                <span className="text-xs text-[var(--lp-ink-secondary)]">
+                  可直接用 Excel 或 Numbers 打开查看
+                </span>
               </div>
-            );
-          })}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="/api/export/purchases"
+                  download
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
+                >
+                  <Download className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+                  <span>导出全部购物记录 CSV</span>
+                </a>
+                <a
+                  href="/api/export/subscriptions"
+                  download
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
+                >
+                  <Download className="w-4 h-4 text-[var(--lp-sub-accent)]" aria-hidden="true" />
+                  <span>导出全部订阅管理 CSV</span>
+                </a>
+              </div>
+            </section>
+
+            <CsvImportSection
+              maxImportBytes={csvImportMaxBytes}
+              onDataImported={async () => {
+                await refreshCategories();
+                router.refresh();
+              }}
+            />
+          </div>
+
+          {/* Tab 3: 提醒推送 */}
+          <div className={activeTab === "notify" ? "space-y-6" : "hidden"}>
+            <NotifySettingsSection
+              initialState={initialNotifyState}
+              refreshKey={notifyRefreshKey}
+              restoredCredentialChannels={restoredCredentialChannels}
+            />
+          </div>
+
+          {/* Tab 4: 备份与存储 */}
+          <div className={activeTab === "backup" ? "space-y-6" : "hidden"}>
+            <BackupRestoreSection
+              dbPath={dbPath}
+              initialState={initialBackupState}
+              onDataRestored={async (meta) => {
+                setRestoredCredentialChannels(meta?.notifyCredentialChannels ?? []);
+                setNotifyRefreshKey((k) => k + 1);
+                await Promise.all([refreshCategories(), refreshBudgets()]);
+                router.refresh();
+              }}
+            />
+          </div>
         </div>
-      </section>
-
-      {/* Budget Settings */}
-      <BudgetSettingsSection
-        key={budgetsRevision}
-        categories={categories}
-        budgets={budgets}
-        onBudgetsUpdated={setBudgets}
-      />
-
-      {/* Export & Backup Info */}
-      <div className="grid grid-cols-2 gap-6">
-        <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">数据导出（CSV）</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              导出 UTF-8（含 BOM）格式 CSV 文件，可直接用 Excel 或 Numbers 打开查看
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href="/api/export/purchases"
-              download
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100"
-            >
-              <Download className="w-4 h-4 text-indigo-600" />
-              <span>导出全部购物记录 CSV</span>
-            </a>
-            <a
-              href="/api/export/subscriptions"
-              download
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100"
-            >
-              <Download className="w-4 h-4 text-teal-600" />
-              <span>导出全部订阅管理 CSV</span>
-            </a>
-          </div>
-        </section>
-
-        <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-3">
-          <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">本地数据与备份</h2>
-          </div>
-          <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
-            <div>
-              数据库位置：
-              <code className="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono">
-                {dbPath}
-              </code>
-            </div>
-            <p>
-              所有数据均存储在本地 SQLite 单文件中，不上传任何服务器。定期复制{" "}
-              <code className="px-1 py-0.5 rounded bg-slate-100 font-mono">{dbPath}</code>{" "}
-              即可完成完整备份。
-            </p>
-          </div>
-        </section>
       </div>
-
-      <CsvImportSection
-        maxImportBytes={csvImportMaxBytes}
-        onDataImported={async () => {
-          await refreshCategories();
-          router.refresh();
-        }}
-      />
-
-      <NotifySettingsSection
-        initialState={initialNotifyState}
-        refreshKey={notifyRefreshKey}
-        restoredCredentialChannels={restoredCredentialChannels}
-      />
-
-      <BackupRestoreSection
-        initialState={initialBackupState}
-        onDataRestored={async (meta) => {
-          setRestoredCredentialChannels(meta?.notifyCredentialChannels ?? []);
-          setNotifyRefreshKey((k) => k + 1);
-          await Promise.all([refreshCategories(), refreshBudgets()]);
-          router.refresh();
-        }}
-      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

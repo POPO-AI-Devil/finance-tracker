@@ -1,31 +1,38 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import {
-  Award,
-  Calendar,
   ChevronLeft,
   ChevronRight,
   Plus,
-  Repeat,
-  ShoppingBag,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import {
   Bar,
   BarChart,
-  CartesianGrid,
-  Legend,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
-  YAxis,
 } from "recharts";
-import { formatCentsToYuan, getTodayDateString } from "@/lib/finance";
+import { formatCentsToYuan, getTodayDateString, type MonthlyTrendPoint } from "@/lib/finance";
 import type { AnnualPayload } from "@/lib/queries";
+import type { ComparisonMetric } from "@/lib/stats";
 import { CategoryBadge } from "./CategoryBadge";
+
+export type AnnualChartMode = "total" | "stack";
+
+interface AnnualBarDatum {
+  month: string;
+  shortLabel: string;
+  purchaseCents: number;
+  subscriptionCents: number;
+  totalCents: number;
+  purchaseYuan: number;
+  subscriptionYuan: number;
+  totalYuan: number;
+}
 
 function useIsClient(): boolean {
   return useSyncExternalStore(
@@ -35,21 +42,125 @@ function useIsClient(): boolean {
   );
 }
 
+export function findAnnualPeakMonth(
+  monthlyTrend: ReadonlyArray<MonthlyTrendPoint>,
+): MonthlyTrendPoint | null {
+  let peak: MonthlyTrendPoint | null = null;
+  for (const point of monthlyTrend) {
+    if (point.totalCents <= 0) continue;
+    if (!peak || point.totalCents > peak.totalCents) {
+      peak = point;
+    }
+  }
+  return peak;
+}
+
+export function formatAnnualMonthLabel(monthStr: string): string {
+  const parts = monthStr.split("-");
+  const m = Number(parts[1]);
+  return Number.isInteger(m) && m >= 1 && m <= 12 ? `${m}月` : monthStr;
+}
+
+export function buildAnnualMonthDrilldownHref(month: string): string {
+  const params = new URLSearchParams();
+  params.set("month", month);
+  return `/purchases?${params.toString()}`;
+}
+
+export function getAnnualYoyTone(
+  metric: ComparisonMetric,
+): "danger" | "positive" | "neutral" {
+  if (metric.changePercent === null || metric.deltaCents === 0) return "neutral";
+  return metric.deltaCents > 0 ? "danger" : "positive";
+}
+
+function yoyToneClass(tone: "danger" | "positive" | "neutral"): string {
+  switch (tone) {
+    case "danger":
+      return "text-[var(--lp-danger-fg)]";
+    case "positive":
+      return "text-[var(--lp-positive-fg)]";
+    default:
+      return "text-[var(--lp-ink-secondary)]";
+  }
+}
+
+function roundOneDecimal(numerator: number, denominator: number): number {
+  if (denominator <= 0) return 0;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
+function AnnualChartTooltip({
+  active,
+  payload,
+  year,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: AnnualBarDatum }>;
+  year: number;
+}) {
+  const datum = payload?.[0]?.payload;
+  if (!active || !datum) return null;
+
+  return (
+    <div className="rounded-[10px] bg-[var(--lp-elevated)] px-3 py-2.5 lp-shadow-float border border-[var(--lp-hairline-strong)] text-xs lp-tabular space-y-1.5 min-w-[164px]">
+      <div className="font-semibold text-[var(--lp-ink-primary)]">
+        {year} 年 {datum.shortLabel}
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[var(--lp-ink-secondary)]">当月总支出</span>
+        <span className="font-semibold text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.totalCents)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-[var(--lp-ink-secondary)]">
+          <span
+            className="w-2 h-2 rounded-[2px] bg-[var(--lp-ink-primary)]"
+            aria-hidden="true"
+          />
+          购物
+        </span>
+        <span className="text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.purchaseCents)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-[var(--lp-ink-secondary)]">
+          <span
+            className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+            aria-hidden="true"
+          />
+          订阅
+        </span>
+        <span className="text-[var(--lp-ink-primary)]">
+          {formatCentsToYuan(datum.subscriptionCents)}
+        </span>
+      </div>
+      <div className="pt-1 border-t border-[var(--lp-hairline)] text-[11px] text-[var(--lp-accent)] font-medium">
+        点击柱子查看当月购物流水 →
+      </div>
+    </div>
+  );
+}
+
 export function AnnualClient({
   initialData,
 }: {
   initialData: AnnualPayload;
 }) {
+  const router = useRouter();
   const isClient = useIsClient();
   const [data, setData] = useState<AnnualPayload>(initialData);
   const [selectedYear, setSelectedYear] = useState<number>(initialData.summary.year);
+  const [chartMode, setChartMode] = useState<AnnualChartMode>("total");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const currentYear = Number(getTodayDateString().slice(0, 4));
-  const yearOptions = Array.from(new Set([selectedYear, currentYear, ...data.availableYears])).sort(
-    (a, b) => b - a,
-  );
+  const yearOptions = Array.from(
+    new Set([selectedYear, currentYear, ...data.availableYears]),
+  ).sort((a, b) => b - a);
 
   async function loadYear(year: number) {
     setLoading(true);
@@ -62,6 +173,11 @@ export function AnnualClient({
       }
       setData(payload);
       setSelectedYear(payload.summary.year);
+      if (typeof window !== "undefined") {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("year", String(payload.summary.year));
+        window.history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载年度汇总失败");
     } finally {
@@ -72,68 +188,89 @@ export function AnnualClient({
   const { summary } = data;
   const hasTrendData = summary.monthlyTrend.some((m) => m.totalCents > 0);
   const yoy = summary.yearOverYear;
+  const yoyTone = getAnnualYoyTone(yoy);
+  const peakMonth = findAnnualPeakMonth(summary.monthlyTrend);
+
+  const chartData: AnnualBarDatum[] = summary.monthlyTrend.map((m) => ({
+    month: m.month,
+    shortLabel: formatAnnualMonthLabel(m.month),
+    purchaseCents: m.purchaseCents,
+    subscriptionCents: m.subscriptionCents,
+    totalCents: m.totalCents,
+    purchaseYuan: Number((m.purchaseCents / 100).toFixed(2)),
+    subscriptionYuan: Number((m.subscriptionCents / 100).toFixed(2)),
+    totalYuan: Number((m.totalCents / 100).toFixed(2)),
+  }));
+
+  const purchaseShare = roundOneDecimal(summary.purchaseTotalCents, summary.totalCents);
+  const subShare = roundOneDecimal(summary.subscriptionTotalCents, summary.totalCents);
+  const maxCategoryPct = summary.categoryRanking[0]?.percentage ?? 0;
+
+  function handleBarClick(index: number) {
+    const datum = chartData[index];
+    if (!datum) return;
+    router.push(buildAnnualMonthDrilldownHref(datum.month));
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Header & Year Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {summary.year} 年度汇总
-            </h1>
-            {summary.isIncompleteYear && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                未完整年份
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            {summary.from} 至 {summary.to} 全年消费结构、排名与大额购物明细
-          </p>
+    <div className="space-y-0">
+      {/* Header & Year Stepper */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
+            {summary.year} 年度汇总
+          </h1>
+          {summary.isIncompleteYear && (
+            <span className="inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]">
+              未完整年份
+            </span>
+          )}
+          <span className="text-[13px] text-[var(--lp-ink-secondary)] lp-tabular">
+            {summary.from} 至 {summary.to}
+          </span>
         </div>
 
-        <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs p-1">
+        <div className="inline-flex items-center gap-1 bg-[var(--lp-surface)] p-1 rounded-[var(--lp-radius-md)]">
           <button
             type="button"
             onClick={() => void loadYear(selectedYear - 1)}
             disabled={loading || selectedYear <= 1970}
             aria-label="上一年"
-            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+            className="w-7 h-7 rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-canvas)] hover:text-[var(--lp-ink-primary)] inline-flex items-center justify-center transition-colors duration-150 disabled:opacity-40 cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
-          <div className="flex items-center gap-1.5 px-2">
-            <Calendar className="w-4 h-4 text-slate-400" />
-            <select
-              aria-label="选择年份"
-              value={selectedYear}
-              onChange={(e) => void loadYear(Number(e.target.value))}
-              disabled={loading}
-              className="text-sm font-medium text-slate-800 bg-transparent focus:outline-none cursor-pointer"
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y} 年
-                </option>
-              ))}
-            </select>
-          </div>
+
+          <select
+            aria-label="选择年份"
+            value={selectedYear}
+            onChange={(e) => void loadYear(Number(e.target.value))}
+            disabled={loading}
+            className="h-7 px-2 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-ink-primary)] bg-transparent hover:bg-[var(--lp-canvas)] focus:outline-none cursor-pointer lp-tabular"
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {y} 年
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => void loadYear(selectedYear + 1)}
             disabled={loading || selectedYear >= 2100}
             aria-label="下一年"
-            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+            className="w-7 h-7 rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-canvas)] hover:text-[var(--lp-ink-primary)] inline-flex items-center justify-center transition-colors duration-150 disabled:opacity-40 cursor-pointer"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
+
           {selectedYear !== currentYear && (
             <button
               type="button"
               onClick={() => void loadYear(currentYear)}
               disabled={loading}
-              className="ml-1 px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-md"
+              className="ml-1 h-7 px-2.5 rounded-[var(--lp-radius-sm)] text-xs font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
               回到今年
             </button>
@@ -142,248 +279,390 @@ export function AnnualClient({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="mt-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-4 py-2.5 text-xs font-medium"
+        >
           {error}
         </div>
       )}
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="text-xs font-medium text-slate-500">全年总支出</div>
-          <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {formatCentsToYuan(summary.totalCents)}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs tabular-nums">
-            {yoy.changePercent !== null ? (
-              <>
-                {yoy.deltaCents >= 0 ? (
-                  <TrendingUp className="w-3.5 h-3.5 text-rose-500" />
-                ) : (
-                  <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
-                )}
-                <span className={yoy.deltaCents >= 0 ? "text-rose-600" : "text-emerald-600"}>
-                  同比 {yoy.displayPercent}
-                </span>
-                <span className="text-slate-400">
-                  （{summary.year - 1} 年 {formatCentsToYuan(summary.previousYearTotalCents)}）
-                </span>
-              </>
-            ) : (
-              <span className="text-slate-400">同比 —（{summary.year - 1} 年无记录）</span>
+      {/* Borderless 4-Column Annual KPI Strip */}
+      <section
+        aria-label="年度核心支出指标"
+        className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 py-5 border-b border-[var(--lp-hairline)] transition-opacity duration-150 ${
+          loading ? "opacity-60" : "opacity-100"
+        }`}
+      >
+        {/* Col 1: Hero Total Annual Spend */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            全年总支出
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[30px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.totalCents)}
+            </span>
+            {yoy.changePercent !== null && (
+              <span className={`text-xs font-semibold lp-tabular ${yoyToneClass(yoyTone)}`}>
+                {yoy.displayPercent} 同比
+              </span>
             )}
           </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+            {yoy.changePercent !== null
+              ? `${summary.year - 1} 年全年 ${formatCentsToYuan(summary.previousYearTotalCents)}`
+              : `同比 —（${summary.year - 1} 年无记录）`}
+          </span>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>全年购物支出</span>
-            <ShoppingBag className="w-4 h-4 text-indigo-500" />
-          </div>
-          <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {formatCentsToYuan(summary.purchaseTotalCents)}
-          </div>
-          <div className="text-xs text-slate-500">共 {summary.purchaseCount} 笔购物记录</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>订阅全年实付合计</span>
-            <Repeat className="w-4 h-4 text-teal-600" />
-          </div>
-          <div className="text-2xl font-bold text-teal-700 tabular-nums">
-            {formatCentsToYuan(summary.subscriptionPaidTotalCents)}
-          </div>
-          <div className="text-xs text-slate-500 tabular-nums">
-            含待确认/预计总计 {formatCentsToYuan(summary.subscriptionTotalCents)}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-2">
-          <div className="text-xs font-medium text-slate-500">月均支出（按 12 个月）</div>
-          <div className="text-2xl font-bold text-indigo-700 tabular-nums">
-            {formatCentsToYuan(Math.round(summary.totalCents / 12))}
-          </div>
-          <div className="text-xs text-slate-500">全年总支出 ÷ 12 个月</div>
-        </div>
-      </div>
-
-      {/* 12-Month Bar Chart */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              {summary.year} 年逐月支出柱状图
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              1 月至 12 月购物记录与订阅支出分布（单位：元）
-            </p>
-          </div>
-        </div>
-
-        {!hasTrendData ? (
-          <div className="h-72 flex flex-col items-center justify-center gap-3 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
-            <span>{summary.year} 年暂无支出记录</span>
-            <Link
-              href="/purchases?new=1"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>记一笔购物</span>
-            </Link>
-          </div>
-        ) : (
-          <div className="h-80 w-full min-w-0">
-            {isClient ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={summary.monthlyTrend.map((m) => ({
-                    ...m,
-                    purchaseYuan: Number((m.purchaseCents / 100).toFixed(2)),
-                    subscriptionYuan: Number((m.subscriptionCents / 100).toFixed(2)),
-                  }))}
-                  margin={{ top: 10, right: 16, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: "#64748b", fontSize: 12 }}
-                    axisLine={{ stroke: "#cbd5e1" }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tick={{ fill: "#64748b", fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => `¥${v}`}
-                  />
-                  <Tooltip
-                    formatter={(value, name) => [
-                      `¥${Number(value ?? 0).toLocaleString("zh-CN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`,
-                      String(name),
-                    ]}
-                    labelFormatter={(label) => `${summary.year} 年 ${String(label)}`}
-                    contentStyle={{
-                      borderRadius: "8px",
-                      borderColor: "#e2e8f0",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                  <Bar
-                    dataKey="purchaseYuan"
-                    name="购物记录"
-                    stackId="annual"
-                    fill="#4f46e5"
-                    isAnimationActive={false}
-                  />
-                  <Bar
-                    dataKey="subscriptionYuan"
-                    name="订阅支出"
-                    stackId="annual"
-                    fill="#0d9488"
-                    radius={[4, 4, 0, 0]}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                图表加载中...
-              </div>
+        {/* Col 2: Annual Purchases */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            全年购物支出
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.purchaseTotalCents)}
+            </span>
+            {summary.totalCents > 0 && (
+              <span className="text-xs font-semibold text-[var(--lp-ink-secondary)] lp-tabular">
+                占 {purchaseShare}%
+              </span>
             )}
           </div>
-        )}
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+            共 {summary.purchaseCount} 笔购物记录
+          </span>
+        </div>
+
+        {/* Col 3: Annual Subscriptions */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            订阅全年实付
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(summary.subscriptionPaidTotalCents)}
+            </span>
+            {summary.totalCents > 0 && (
+              <span className="text-xs font-semibold text-[var(--lp-sub-accent)] lp-tabular">
+                占 {subShare}%
+              </span>
+            )}
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+            含待确认 / 预计 {formatCentsToYuan(summary.subscriptionTotalCents)}
+          </span>
+        </div>
+
+        {/* Col 4: Monthly Average */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            月均支出（按 12 个月）
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(Math.round(summary.totalCents / 12))}
+            </span>
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)]">
+            全年总支出 ÷ 12 个月
+          </span>
+        </div>
       </section>
 
-      {/* Category & Provider Rankings */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">分类支出排名</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              汇总全年购物与订阅支出，按金额降序排列
-            </p>
+      {/* Full-Width #F5F7FA 12-Month Bar Chart */}
+      <section className="py-5" aria-label="12 个月支出分布">
+        <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                12 个月支出分布
+              </h2>
+              {peakMonth ? (
+                <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                  年度峰值{" "}
+                  <strong className="font-semibold text-[var(--lp-accent)]">
+                    {formatAnnualMonthLabel(peakMonth.month)}
+                  </strong>{" "}
+                  · {formatCentsToYuan(peakMonth.totalCents)}
+                </span>
+              ) : (
+                <span className="text-xs text-[var(--lp-ink-muted)]">暂无支出数据</span>
+              )}
+              {hasTrendData && (
+                <span className="text-xs text-[var(--lp-ink-muted)]">
+                  · 点击任意月份柱子可查看当月流水
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {chartMode === "stack" && hasTrendData && (
+                <div className="hidden sm:inline-flex items-center gap-3 text-xs text-[var(--lp-ink-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-2 h-2 rounded-[2px] bg-[var(--lp-accent)]"
+                      aria-hidden="true"
+                    />
+                    购物
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)]"
+                      aria-hidden="true"
+                    />
+                    订阅
+                  </span>
+                </div>
+              )}
+
+              <div
+                role="group"
+                aria-label="年度柱状图模式"
+                className="inline-flex items-center gap-[2px] bg-[var(--lp-surface-strong)] p-[2px] rounded-[var(--lp-radius-sm)]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={chartMode === "total"}
+                  onClick={() => setChartMode("total")}
+                  className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                    chartMode === "total"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  总支出
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={chartMode === "stack"}
+                  onClick={() => setChartMode("stack")}
+                  className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                    chartMode === "stack"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  购物+订阅
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {!hasTrendData ? (
+            <div className="h-52 flex flex-col items-center justify-center gap-3 text-sm text-[var(--lp-ink-secondary)] rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)]">
+              <span>{summary.year} 年暂无支出记录</span>
+              <Link
+                href="/purchases?new=1"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[var(--lp-radius-sm)] text-xs font-medium bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] transition-colors duration-150"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>记一笔购物</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="h-56 w-full min-w-0">
+              {isClient ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartData}
+                    margin={{ top: 10, right: 6, left: 6, bottom: 0 }}
+                    barCategoryGap="22%"
+                  >
+                    <XAxis
+                      dataKey="shortLabel"
+                      tick={{ fill: "#475569", fontSize: 12 }}
+                      axisLine={false}
+                      tickLine={false}
+                      dy={6}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "rgba(15, 23, 42, 0.04)", radius: 6 }}
+                      content={<AnnualChartTooltip year={summary.year} />}
+                    />
+                    {chartMode === "total" ? (
+                      <Bar
+                        dataKey="totalYuan"
+                        radius={[6, 6, 4, 4]}
+                        maxBarSize={48}
+                        isAnimationActive={false}
+                        className="cursor-pointer"
+                        onClick={(_, index) => handleBarClick(index)}
+                      >
+                        {chartData.map((entry) => {
+                          const isPeak = peakMonth?.month === entry.month;
+                          return (
+                            <Cell
+                              key={entry.month}
+                              fill={
+                                isPeak
+                                  ? "var(--lp-accent)"
+                                  : entry.totalCents > 0
+                                    ? "var(--lp-bar-muted)"
+                                    : "var(--lp-surface-strong)"
+                              }
+                            />
+                          );
+                        })}
+                      </Bar>
+                    ) : (
+                      <>
+                        <Bar
+                          dataKey="purchaseYuan"
+                          name="购物支出"
+                          stackId="annual"
+                          maxBarSize={48}
+                          isAnimationActive={false}
+                          className="cursor-pointer"
+                          onClick={(_, index) => handleBarClick(index)}
+                        >
+                          {chartData.map((entry) => {
+                            const isPeak = peakMonth?.month === entry.month;
+                            return (
+                              <Cell
+                                key={entry.month}
+                                fill={isPeak ? "var(--lp-accent)" : "var(--lp-bar-muted)"}
+                              />
+                            );
+                          })}
+                        </Bar>
+                        <Bar
+                          dataKey="subscriptionYuan"
+                          name="订阅支出"
+                          stackId="annual"
+                          fill="var(--lp-sub-accent)"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={48}
+                          isAnimationActive={false}
+                          className="cursor-pointer"
+                          onClick={(_, index) => handleBarClick(index)}
+                        />
+                      </>
+                    )}
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center text-xs text-[var(--lp-ink-muted)]">
+                  图表加载中…
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Two-Column Cool-Gray Ranking Panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pb-6">
+        {/* Left: Category Ranking */}
+        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+              年度分类支出排名
+            </h2>
+            <span className="text-xs text-[var(--lp-ink-muted)]">
+              购物 + 订阅合计
+            </span>
           </div>
 
           {summary.categoryRanking.length === 0 ? (
-            <p className="py-6 text-sm text-slate-400 text-center">本年暂无分类消费记录</p>
+            <p className="py-8 text-xs text-[var(--lp-ink-muted)] text-center">
+              本年暂无分类消费记录
+            </p>
           ) : (
-            <div className="space-y-3">
-              {summary.categoryRanking.map((item) => (
-                <div key={item.categoryId} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-5 text-xs font-semibold text-slate-400 tabular-nums">
-                        #{item.rank}
-                      </span>
-                      <CategoryBadge name={item.categoryName} color={item.color} />
+            <div className="space-y-3.5">
+              {summary.categoryRanking.map((item) => {
+                const barWidth =
+                  maxCategoryPct > 0
+                    ? Math.max(4, Math.min(100, (item.percentage / maxCategoryPct) * 100))
+                    : 0;
+                return (
+                  <div key={item.categoryId} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular shrink-0">
+                          #{item.rank}
+                        </span>
+                        <CategoryBadge
+                          name={item.categoryName}
+                          color={item.color}
+                          className="bg-[var(--lp-canvas)]"
+                        />
+                      </div>
+                      <div className="text-right lp-tabular shrink-0">
+                        <span className="font-semibold text-[var(--lp-ink-primary)]">
+                          {formatCentsToYuan(item.totalCents)}
+                        </span>
+                        <span className="text-xs text-[var(--lp-ink-muted)] ml-2">
+                          {item.percentage}%
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right tabular-nums shrink-0">
-                      <span className="font-semibold text-slate-900">
-                        {formatCentsToYuan(item.totalCents)}
+                    <div className="flex items-center gap-3 pl-8">
+                      <div className="flex-1 h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${barWidth}%`,
+                            backgroundColor: item.color,
+                          }}
+                        />
+                      </div>
+                      <span className="text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular shrink-0">
+                        购 {formatCentsToYuan(item.purchaseCents)} · 订{" "}
+                        {formatCentsToYuan(item.subscriptionCents)}
                       </span>
-                      <span className="text-xs text-slate-400 ml-2">{item.percentage}%</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 pl-7">
-                    <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, item.percentage)}%`,
-                          backgroundColor: item.color,
-                        }}
-                      />
-                    </div>
-                    <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
-                      购 {formatCentsToYuan(item.purchaseCents)} · 订{" "}
-                      {formatCentsToYuan(item.subscriptionCents)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">服务商支出排名</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              全年购物与订阅按服务商合计 · 前 20 名（不含未填写服务商的记录）
-            </p>
+        {/* Right: Provider Top 20 */}
+        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+              服务商支出 Top 20
+            </h2>
+            <span className="text-xs text-[var(--lp-ink-muted)]">
+              按实付降序 · 不含未填项
+            </span>
           </div>
 
           {summary.providerRanking.length === 0 ? (
-            <p className="py-6 text-sm text-slate-400 text-center">本年暂无服务商消费记录</p>
+            <p className="py-8 text-xs text-[var(--lp-ink-muted)] text-center">
+              本年暂无服务商消费记录
+            </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-slate-500 border-b border-slate-100">
-                  <tr>
-                    <th className="py-2 pr-2 font-medium w-10">排名</th>
-                    <th className="py-2 pr-3 font-medium">服务商</th>
-                    <th className="py-2 pr-3 font-medium text-right">占比</th>
-                    <th className="py-2 font-medium text-right">合计</th>
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
+                    <th className="py-2 pr-2 w-10">排名</th>
+                    <th className="py-2 pr-3">服务商</th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">占比</th>
+                    <th className="py-2 text-right whitespace-nowrap">实付合计</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {summary.providerRanking.map((row) => (
-                    <tr key={row.provider}>
-                      <td className="py-2.5 pr-2 text-xs font-semibold text-slate-400 tabular-nums">
+                    <tr
+                      key={row.provider}
+                      className="border-b border-[var(--lp-hairline)] last:border-b-0 text-[13px]"
+                    >
+                      <td className="py-2 pr-2 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
                         #{row.rank}
                       </td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-800 break-all">
+                      <td className="py-2 pr-3 font-medium text-[var(--lp-ink-primary)] break-all">
                         {row.provider}
                       </td>
-                      <td className="py-2.5 pr-3 text-right text-xs text-slate-500 tabular-nums">
+                      <td className="py-2 pr-3 text-right text-xs text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                         {row.percentage}%
                       </td>
-                      <td className="py-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                      <td className="py-2 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                         {formatCentsToYuan(row.totalCents)}
                       </td>
                     </tr>
@@ -395,50 +674,63 @@ export function AnnualClient({
         </section>
       </div>
 
-      {/* Top 10 Most Expensive Purchases */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
-        <div className="flex items-center gap-2">
-          <Award className="w-4 h-4 text-amber-500" />
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">最贵的 10 笔购物</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+      {/* Bottom Borderless Top 10 Most Expensive Purchases Ledger */}
+      <section className="pt-2 space-y-3" aria-label="年度最贵 10 笔购物">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+              年度最贵 10 笔购物
+            </h2>
+            <span className="text-xs text-[var(--lp-ink-muted)]">
               {summary.year} 年单笔实付人民币金额最高的购物记录
-            </p>
+            </span>
           </div>
+          {summary.topPurchases.length > 0 && (
+            <span className="text-xs text-[var(--lp-ink-muted)] lp-tabular">
+              显示 Top {summary.topPurchases.length}
+            </span>
+          )}
         </div>
 
         {summary.topPurchases.length === 0 ? (
-          <p className="py-6 text-sm text-slate-400 text-center">本年暂无购物记录</p>
+          <div className="py-10 text-center text-xs text-[var(--lp-ink-muted)] border-t border-[var(--lp-hairline)]">
+            本年暂无购物记录
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 text-xs text-slate-500 border-y border-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3 font-medium w-14">排名</th>
-                  <th className="py-2.5 px-3 font-medium">商品名称</th>
-                  <th className="py-2.5 px-3 font-medium">分类</th>
-                  <th className="py-2.5 px-3 font-medium">消费日期</th>
-                  <th className="py-2.5 px-3 font-medium">服务商 / 渠道</th>
-                  <th className="py-2.5 px-3 font-medium text-right">实付金额</th>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] tracking-[0.01em] border-b border-[var(--lp-hairline-strong)]">
+                  <th className="py-2.5 px-3 w-14 whitespace-nowrap">排名</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">商品名称</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">分类</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">消费日期</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">服务商 / 渠道</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">实付金额</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {summary.topPurchases.map((item, idx) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3 text-xs font-semibold text-slate-400 tabular-nums">
+                  <tr
+                    key={item.id}
+                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                  >
+                    <td className="py-3 px-3 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
                       #{idx + 1}
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-900">{item.name}</td>
+                    <td className="py-3 px-3 font-medium text-[var(--lp-ink-primary)]">
+                      {item.name}
+                    </td>
                     <td className="py-3 px-3">
                       <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                     </td>
-                    <td className="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                       {item.purchaseDate}
                     </td>
-                    <td className="py-3 px-3 text-xs text-slate-500">
+                    <td className="py-3 px-3 text-xs text-[var(--lp-ink-secondary)]">
                       {[item.provider, item.channel].filter(Boolean).join(" · ") || "—"}
                     </td>
-                    <td className="py-3 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                       {formatCentsToYuan(item.amountCents)}
                     </td>
                   </tr>

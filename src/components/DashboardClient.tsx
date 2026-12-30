@@ -869,27 +869,43 @@ export function DashboardClient({
                     </span>
                   </div>
 
-                  <div
-                    className={`flex items-center justify-between gap-2 ${
-                      summary.budget && budgetBasis === "paid" ? "opacity-55" : ""
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-2 ${
+                        summary.budget && budgetBasis === "paid"
+                          ? "text-[var(--lp-ink-muted)] line-through"
+                          : "text-[var(--lp-ink-secondary)]"
+                      }`}
+                    >
                       <span
-                        className="w-2 h-2 rounded-[2px] bg-[var(--lp-accent)] shrink-0"
+                        className={`w-2 h-2 rounded-[2px] shrink-0 ${
+                          summary.budget && budgetBasis === "paid"
+                            ? "bg-[var(--lp-bar-selected)]"
+                            : "bg-[var(--lp-accent)]"
+                        }`}
                         aria-hidden="true"
                       />
                       待确认 / 预计订阅
                     </span>
-                    <span className="inline-flex items-baseline gap-2.5 lp-tabular">
-                      <span className="font-medium text-[var(--lp-ink-primary)]">
+                    <span className="inline-flex items-center gap-2 lp-tabular">
+                      <span
+                        className={
+                          summary.budget && budgetBasis === "paid"
+                            ? "font-medium text-[var(--lp-ink-muted)] line-through"
+                            : "font-medium text-[var(--lp-ink-primary)]"
+                        }
+                      >
                         {formatCentsToYuan(subPendingAndEstimatedCents)}
                       </span>
-                      <span className="text-xs text-[var(--lp-ink-muted)] w-11 text-right">
-                        {summary.budget && budgetBasis === "paid"
-                          ? "未计入"
-                          : `${budgetSegments.subEstimatedSharePct}%`}
-                      </span>
+                      {summary.budget && budgetBasis === "paid" ? (
+                        <span className="inline-flex items-center justify-center px-1.5 h-5 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] whitespace-nowrap">
+                          未计入
+                        </span>
+                      ) : (
+                        <span className="text-xs text-[var(--lp-ink-muted)] w-11 text-right">
+                          {budgetSegments.subEstimatedSharePct}%
+                        </span>
+                      )}
                     </span>
                   </div>
                 </div>

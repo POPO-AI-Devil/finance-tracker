@@ -1,7 +1,16 @@
 "use client";
 
-import { useRef } from "react";
+import { useId, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useDialogAccessibility } from "./useDialogAccessibility";
+
+function useIsMounted(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
 
 export function ConfirmModal({
   open,
@@ -12,6 +21,7 @@ export function ConfirmModal({
   loading = false,
   onConfirm,
   onCancel,
+  portal = true,
 }: {
   open: boolean;
   title: string;
@@ -21,7 +31,11 @@ export function ConfirmModal({
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Render inside document.body via createPortal so it layers cleanly above FloatingDrawer (z-50). Defaults to true. */
+  portal?: boolean;
 }) {
+  const isMounted = useIsMounted();
+  const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -34,28 +48,38 @@ export function ConfirmModal({
 
   if (!open) return null;
 
-  return (
+  const modalTree = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(15,23,42,0.28)] backdrop-blur-[1px] p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="confirm-modal-title"
+      aria-labelledby={titleId}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) {
+          onCancel();
+        }
+      }}
     >
       <div
         ref={dialogRef}
-        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4"
+        className="bg-[var(--lp-elevated)] rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline-strong)] lp-shadow-float w-full max-w-md p-6 space-y-4"
       >
-        <h3 id="confirm-modal-title" className="text-lg font-semibold text-slate-900">
+        <h3
+          id={titleId}
+          className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)]"
+        >
           {title}
         </h3>
-        <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <p className="text-[13.5px] text-[var(--lp-ink-secondary)] leading-relaxed">
+          {description}
+        </p>
+        <div className="flex items-center justify-end gap-2.5 pt-2">
           <button
             ref={cancelBtnRef}
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+            className="h-9 px-3.5 text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
           >
             {cancelLabel}
           </button>
@@ -63,7 +87,7 @@ export function ConfirmModal({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="px-4 py-2 text-sm font-medium text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50"
+            className="h-9 px-3.5 text-[13px] font-medium text-white bg-[var(--lp-danger-fg)] hover:bg-[#991b1b] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
           >
             {loading ? "处理中..." : confirmLabel}
           </button>
@@ -71,4 +95,14 @@ export function ConfirmModal({
       </div>
     </div>
   );
+
+  if (!portal) {
+    return modalTree;
+  }
+
+  if (!isMounted || typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(modalTree, document.body);
 }

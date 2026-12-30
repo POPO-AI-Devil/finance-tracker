@@ -1,16 +1,8 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import {
-  AlertTriangle,
-  CalendarClock,
-  Download,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Download, Pencil, Plus, RotateCcw } from "lucide-react";
 import {
   calculateNextBillingDate,
   cycleLabel,
@@ -41,10 +33,14 @@ import {
 import { BatchActionModal } from "./BatchActionModal";
 import { BatchToolbar } from "./BatchToolbar";
 import { CategoryBadge } from "./CategoryBadge";
-import { ChargeHistory } from "./ChargeHistory";
 import { ConfirmModal } from "./ConfirmModal";
 import { OPEN_NEW_SUBSCRIPTION_EVENT } from "./KeyboardShortcuts";
 import { emptyPayment } from "./PaymentFields";
+import {
+  getSubscriptionReminderBadge,
+  getSubscriptionStatusPillClass,
+  SubscriptionDetailDrawer,
+} from "./SubscriptionDetailDrawer";
 import { SubscriptionFiltersBar } from "./SubscriptionFiltersBar";
 import {
   SubscriptionFormModal,
@@ -61,6 +57,17 @@ interface SubscriptionsApiResponse {
   cancelledCount: number;
   counts: SubscriptionStatusCounts;
   error?: string;
+}
+
+export function getSubscriptionInitials(name: string, provider: string): string {
+  const source = (provider || name || "?").trim();
+  if (!source) return "?";
+  const chars = Array.from(source);
+  const first = chars[0] ?? "?";
+  if (/^[A-Za-z0-9]$/.test(first)) {
+    return chars.slice(0, 2).join("").toUpperCase();
+  }
+  return first;
 }
 
 export function SubscriptionsClient({
@@ -88,8 +95,12 @@ export function SubscriptionsClient({
   initialFilters: SubscriptionFilterState;
   initialOpenNew?: boolean;
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [detailSnapshot, setDetailSnapshot] = useState<SubscriptionItem | null>(null);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+
   const [items, setItems] = useState<SubscriptionItem[]>(initialSubscriptions);
   const [extraProviders, setExtraProviders] = useState<string[]>([]);
   const [filters, setFilters] = useState<SubscriptionFilterState>(initialFilters);
@@ -219,13 +230,20 @@ export function SubscriptionsClient({
   const batch = useBatchActions({
     endpointBase: "/api/subscriptions/batch",
     defaultCategoryId,
-    onSuccess: async (message) => {
+    onSuccess: async (message, meta) => {
       setNotice(message);
+      if (meta?.action === "delete" && detailId !== null && meta.ids.includes(detailId)) {
+        setDetailId(null);
+        setDetailSnapshot(null);
+      }
       await fetchSubscriptions(filters);
+      router.refresh();
     },
   });
 
   const openAddModal = useCallback(() => {
+    setDetailId(null);
+    setDetailSnapshot(null);
     setEditingId(null);
     setDateEdited(false);
     setManualNextDate(false);
@@ -327,7 +345,21 @@ export function SubscriptionsClient({
     }, 180);
   }
 
+  function openDetailDrawer(item: SubscriptionItem) {
+    setModalOpen(false);
+    setDetailId(item.id);
+    setDetailSnapshot(item);
+  }
+
+  function closeDetailDrawer() {
+    if (deleteTarget) return;
+    setDetailId(null);
+    setDetailSnapshot(null);
+  }
+
   function openEditModal(item: SubscriptionItem) {
+    setDetailId(null);
+    setDetailSnapshot(null);
     setEditingId(item.id);
     setDateEdited(false);
     const autoDate = calculateNextBillingDate(
@@ -373,7 +405,13 @@ export function SubscriptionsClient({
           intervalMonths || 1,
         );
       }
-      return { ...prev, startDate: nextStartDate, billingCycle: nextCycle, intervalMonths, nextBillingDate };
+      return {
+        ...prev,
+        startDate: nextStartDate,
+        billingCycle: nextCycle,
+        intervalMonths,
+        nextBillingDate,
+      };
     });
   }
 
@@ -448,6 +486,7 @@ export function SubscriptionsClient({
         setExtraProviders((prev) => Array.from(new Set([...prev, savedProvider])));
       }
       await fetchSubscriptions(filters);
+      router.refresh();
       setModalOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存订阅失败");
@@ -459,21 +498,37 @@ export function SubscriptionsClient({
   }
 
   async function toggleStatus(item: SubscriptionItem) {
+    if (togglingStatus) return;
     const nextStatus: SubscriptionStatus =
       item.status === "active" ? "cancelled" : "active";
+    setTogglingStatus(true);
     try {
       const res = await fetch(`/api/subscriptions/${item.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
       });
+      const data = (await res.json()) as {
+        subscription?: SubscriptionItem;
+        error?: string;
+      };
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "更新状态失败");
       }
+      if (data.subscription && detailId === item.id) {
+        setDetailSnapshot(data.subscription);
+      } else if (detailId === item.id) {
+        setDetailSnapshot((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      }
+      setNotice(
+        `订阅「${item.name}」已${nextStatus === "active" ? "恢复在用" : "停用"}`,
+      );
       await fetchSubscriptions(filters);
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新状态失败");
+    } finally {
+      setTogglingStatus(false);
     }
   }
 
@@ -481,14 +536,22 @@ export function SubscriptionsClient({
     if (!deleteTarget || deletingRef.current || deleting) return;
     deletingRef.current = true;
     setDeleting(true);
+    const deletedId = deleteTarget.id;
+    const deletedName = deleteTarget.name;
     try {
-      const res = await fetch(`/api/subscriptions/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/subscriptions/${deletedId}`, { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "删除失败");
       }
+      if (detailId === deletedId) {
+        setDetailId(null);
+        setDetailSnapshot(null);
+      }
       setDeleteTarget(null);
+      setNotice(`已删除订阅「${deletedName}」`);
       await fetchSubscriptions(filters);
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
       setDeleteTarget(null);
@@ -497,6 +560,11 @@ export function SubscriptionsClient({
       setDeleting(false);
     }
   }
+
+  const activeDetailSubscription =
+    detailId === null
+      ? null
+      : (items.find((item) => item.id === detailId) ?? detailSnapshot);
 
   const providers = Array.from(
     new Set([...initialProviders, ...extraProviders, filters.provider].filter(Boolean)),
@@ -507,88 +575,104 @@ export function SubscriptionsClient({
   const exportUrl = buildExtendedSubscriptionsExportUrl(filters);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">订阅管理</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            跟踪会员与服务，查看未来 7 天的扣费、试用结束和到期提醒
+    <div className="space-y-4">
+      {/* Compact LedgerPulse Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-[18px] font-semibold leading-[26px] tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
+            订阅管理
+          </h1>
+          <p className="text-[13px] text-[var(--lp-ink-secondary)] m-0">
+            跟踪周期会员与云服务，点击任意行可在右侧核销扣款历史
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <a
             href={exportUrl}
             download
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
           >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>导出 CSV（{items.length} 条）</span>
+            <Download className="w-3.5 h-3.5 text-[var(--lp-ink-secondary)]" aria-hidden="true" />
+            <span className="lp-tabular">导出 CSV（{items.length} 条）</span>
           </a>
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
             <span>新增订阅</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-5">
-        <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-xl p-5 shadow-sm">
-          <div className="text-xs font-medium text-indigo-100">在用订阅每月合计（折算）</div>
-          <div className="mt-2 text-3xl font-bold tabular-nums">
-            {formatCentsToYuan(activeMonthlyTotalCents)}
-            <span className="text-sm font-normal text-indigo-200 ml-1.5">/ 月</span>
-          </div>
-          <div className="mt-2 text-xs text-indigo-100/90">
-            按 {activeCount} 项在用订阅统计（预测值）
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>订阅状态概览</span>
-            <CalendarClock className="w-4 h-4 text-slate-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
-            {activeCount} 项在用
-          </div>
-          <div className="mt-2 text-xs text-slate-500">
-            已过期 {expiredCount} 项 · 已取消 {cancelledCount} 项 · 共 {counts.all} 项
-          </div>
-        </div>
-
-        <div
-          className={`rounded-xl p-5 border shadow-2xs ${
-            dueSoonCount > 0 ? "bg-amber-50 border-amber-200" : "bg-white border-slate-200"
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-medium">
-            <span className={dueSoonCount > 0 ? "text-amber-800" : "text-slate-500"}>
-              7 天内订阅提醒
+      {/* Borderless 3-Column Core KPI Strip */}
+      <section
+        aria-label="订阅核心指标"
+        className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1 pb-5 border-b border-[var(--lp-hairline)]"
+      >
+        {/* Hero KPI */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            在用月均折算
+          </span>
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-[30px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {formatCentsToYuan(activeMonthlyTotalCents)}
             </span>
-            <AlertTriangle
-              className={`w-4 h-4 ${dueSoonCount > 0 ? "text-amber-600" : "text-slate-400"}`}
-            />
+            <span className="text-[13px] font-normal text-[var(--lp-ink-muted)]">/ 月</span>
           </div>
-          <div
-            className={`mt-2 text-2xl font-bold tabular-nums ${
-              dueSoonCount > 0 ? "text-amber-900" : "text-slate-900"
-            }`}
-          >
-            {dueSoonCount} 项
-          </div>
-          <div className={`mt-2 text-xs ${dueSoonCount > 0 ? "text-amber-700" : "text-slate-500"}`}>
-            {dueSoonCount > 0
-              ? "下方列表已标出扣费、试用结束和到期提醒"
-              : "未来 7 天暂无订阅提醒"}
-          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+            按 {activeCount} 项在用订阅周期自动折算的月均预测
+          </span>
         </div>
-      </div>
 
+        {/* Status Distribution KPI */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            订阅状态分布
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span className="text-[28px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              {activeCount} 项在用
+            </span>
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+            已过期 {expiredCount} 项 · 已取消 {cancelledCount} 项 · 共 {counts.all} 项订阅
+          </span>
+        </div>
+
+        {/* 7-Day Reminders KPI */}
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
+            7 天内提醒
+          </span>
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <span
+              className={`text-[28px] font-medium leading-[1.2] tracking-[-0.025em] lp-tabular ${
+                dueSoonCount > 0
+                  ? "text-[var(--lp-danger-fg)]"
+                  : "text-[var(--lp-ink-primary)]"
+              }`}
+            >
+              {dueSoonCount} 项
+            </span>
+            {dueSoonCount > 0 && (
+              <span className="text-xs font-semibold text-[var(--lp-warning-fg)]">
+                需关注扣费与到期
+              </span>
+            )}
+          </div>
+          <span className="text-xs text-[var(--lp-ink-secondary)]">
+            {dueSoonCount > 0
+              ? "下方列表已以左缘琥珀指示条标出，点击可核销扣款"
+              : "未来 7 天暂无扣费、试用结束或到期提醒"}
+          </span>
+        </div>
+      </section>
+
+      {/* Single-row Minimalist Filter Bar */}
       <SubscriptionFiltersBar
         filters={filters}
         categories={categories}
@@ -604,7 +688,7 @@ export function SubscriptionsClient({
       {notice && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
         >
           {notice}
         </div>
@@ -612,12 +696,13 @@ export function SubscriptionsClient({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
         >
           {error}
         </div>
       )}
 
+      {/* Soft Cobalt Batch Toolbar */}
       <BatchToolbar
         selectedCount={batch.selectedIds.length}
         entityLabel="订阅"
@@ -630,11 +715,12 @@ export function SubscriptionsClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50/90 border-b border-slate-200 text-xs font-semibold text-slate-500">
-            <tr>
-              <th className="pl-4 pr-2 py-3.5 w-10">
+      {/* Borderless Subscription Ledger Table (No colspan=8 expanded rows) */}
+      <div className="w-full overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+              <th className="pl-3 pr-2 py-2.5 w-10">
                 <input
                   ref={selectAllCheckboxRef}
                   type="checkbox"
@@ -642,55 +728,59 @@ export function SubscriptionsClient({
                   checked={allVisibleSelected}
                   onChange={() => batch.toggleAll(visibleIds)}
                   disabled={items.length === 0}
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                 />
               </th>
-              <th className="px-4 py-3.5 min-w-[160px]">订阅名称</th>
-              <th className="px-4 py-3.5 w-24">分类</th>
-              <th className="px-4 py-3.5 w-32">金额 / 周期</th>
-              <th className="px-4 py-3.5 w-28">开始日期</th>
-              <th className="px-4 py-3.5 w-36">下次提醒日期</th>
-              <th className="px-4 py-3.5 w-20">状态</th>
-              <th className="px-4 py-3.5 w-32 text-right">操作</th>
+              <th className="px-3 py-2.5 min-w-[200px] whitespace-nowrap">订阅服务</th>
+              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
+              <th className="px-3 py-2.5 w-[164px] whitespace-nowrap">周期金额</th>
+              <th className="px-3 py-2.5 w-[190px] whitespace-nowrap">下次提醒日期</th>
+              <th className="px-3 py-2.5 w-[88px] whitespace-nowrap">状态</th>
+              <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">操作</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-14 text-center">
+                <td
+                  colSpan={7}
+                  className="px-4 py-14 text-center border-b border-[var(--lp-hairline)]"
+                >
                   {!hasFilters ? (
                     <div className="flex flex-col items-center gap-3">
                       <div className="space-y-1">
-                        <p className="text-sm font-medium text-slate-700">还没有订阅记录</p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
+                          还没有订阅记录
+                        </p>
+                        <p className="text-xs text-[var(--lp-ink-muted)]">
                           添加会员、云服务或周期扣费项目，自动汇总月均花费与 7 天提醒
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={openAddModal}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+                        className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
                       >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
                         <span>新增订阅</span>
                       </button>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-3">
                       <div className="space-y-1">
-                        <p className="text-sm font-medium text-slate-700">
+                        <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
                           没有符合当前筛选条件的订阅记录
                         </p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-[var(--lp-ink-muted)]">
                           尝试调整名称、分类、服务商或状态筛选条件，或清除筛选查看全部订阅
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+                        className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>清除筛选</span>
                       </button>
                     </div>
@@ -701,157 +791,160 @@ export function SubscriptionsClient({
               items.map((item) => {
                 const isCancelled = item.status === "cancelled";
                 const checked = batch.selectedIds.includes(item.id);
+                const isActiveDrawer = detailId === item.id;
+                const reminderBadge = getSubscriptionReminderBadge(item);
+                const metaParts = [
+                  item.provider,
+                  item.paymentMethod,
+                  !item.autoRenew ? "到期不续" : "",
+                ].filter(Boolean);
+
                 return (
-                  <Fragment key={item.id}>
-                    <tr
-                      className={`transition-colors ${
-                        checked
-                          ? "bg-indigo-50/50 hover:bg-indigo-50/70"
-                          : item.dueSoon
-                            ? "bg-amber-50/85 hover:bg-amber-100/60 border-l-4 border-l-amber-500"
-                            : isCancelled
-                              ? "bg-slate-50/40 text-slate-400 hover:bg-slate-50"
-                              : "hover:bg-slate-50/70"
+                  <tr
+                    key={item.id}
+                    onClick={() => openDetailDrawer(item)}
+                    className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                      checked || isActiveDrawer
+                        ? "bg-[var(--lp-accent-soft)]"
+                        : "hover:bg-[var(--lp-surface)]"
+                    }`}
+                  >
+                    <td
+                      className={`pl-3 pr-2 py-3 ${
+                        item.dueSoon ? "shadow-[inset_3px_0_0_var(--lp-warning-fg)]" : ""
                       }`}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <td className="pl-4 pr-2 py-3.5">
-                        <input
-                          type="checkbox"
-                          aria-label={`选择 ${item.name}`}
-                          checked={checked}
-                          onChange={() => batch.toggleOne(item.id)}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div
-                          className={`font-medium ${
-                            isCancelled ? "text-slate-500 line-through" : "text-slate-900"
-                          }`}
+                      <input
+                        type="checkbox"
+                        aria-label={`选择 ${item.name}`}
+                        checked={checked}
+                        onChange={() => batch.toggleOne(item.id)}
+                        className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
+                      />
+                    </td>
+
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className="w-7 h-7 rounded-[7px] bg-[var(--lp-surface-strong)] text-[var(--lp-ink-primary)] text-[11.5px] font-semibold inline-flex items-center justify-center shrink-0"
                         >
-                          {item.name}
-                          <div className="text-xs font-normal text-slate-500 mt-1 break-all">
-                            {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          aria-expanded={expanded === item.id}
-                          className="text-xs text-indigo-600 mt-1 hover:underline"
-                          onClick={() => setExpanded(expanded === item.id ? null : item.id)}
-                        >
-                          {expanded === item.id ? "收起扣款历史" : "查看扣款历史"}
-                        </button>
-                        {!item.autoRenew && <div className="text-xs text-amber-700">到期不续</div>}
-                        {item.note && (
-                          <div className="text-xs text-slate-400 mt-0.5 truncate max-w-xs">
-                            {item.note}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <CategoryBadge name={item.categoryName} color={item.categoryColor} />
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
-                          {formatCentsToYuan(item.amountCents)}
-                          <span className="text-xs font-normal text-slate-500 ml-1">
-                            · {cycleLabel(item.billingCycle, item.intervalMonths)}
-                          </span>
-                        </div>
-                        {item.currency !== "CNY" && (
-                          <div className="text-xs text-slate-500">
-                            {item.currency}{" "}
-                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
-                          </div>
-                        )}
-                        {item.billingCycle !== "monthly" && (
-                          <div className="text-xs text-slate-400">
-                            折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
-                        {item.startDate}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <div className="flex items-center gap-2 tabular-nums">
-                          <span
-                            className={`font-medium ${
-                              item.dueSoon ? "text-amber-950" : "text-slate-700"
+                          {getSubscriptionInitials(item.name, item.provider)}
+                        </span>
+                        <div className="min-w-0">
+                          <div
+                            className={`font-medium leading-snug ${
+                              isCancelled
+                                ? "line-through text-[var(--lp-ink-muted)]"
+                                : "text-[var(--lp-ink-primary)]"
                             }`}
                           >
-                            {item.reminderKind === "trial"
-                              ? `试用至 ${item.trialEndDate}`
-                              : item.nextBillingDate}
+                            {item.name}
+                          </div>
+                          {metaParts.length > 0 && (
+                            <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 leading-snug break-all">
+                              {metaParts.join(" · ")}
+                            </div>
+                          )}
+                          {item.note && (
+                            <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5 truncate max-w-[260px]">
+                              {item.note}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
+                    </td>
+
+                    <td className="px-3 py-3 lp-tabular whitespace-nowrap">
+                      <div className="font-semibold text-[var(--lp-ink-primary)]">
+                        {formatCentsToYuan(item.amountCents)}
+                        <span className="text-xs font-normal text-[var(--lp-ink-muted)] ml-1">
+                          · {cycleLabel(item.billingCycle, item.intervalMonths)}
+                        </span>
+                      </div>
+                      {item.currency !== "CNY" ? (
+                        <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
+                          {item.currency}{" "}
+                          {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                        </div>
+                      ) : item.billingCycle !== "monthly" ? (
+                        <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
+                          折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
+                        </div>
+                      ) : null}
+                    </td>
+
+                    <td className="px-3 py-3 whitespace-nowrap lp-tabular">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-[var(--lp-ink-primary)]">
+                          {item.reminderKind === "trial" && item.trialEndDate
+                            ? item.trialEndDate
+                            : item.nextBillingDate}
+                        </span>
+                        {reminderBadge && (
+                          <span
+                            className={`inline-flex items-center h-[21px] px-2 rounded-full text-[11.5px] font-medium ${
+                              reminderBadge.tone === "warning"
+                                ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] font-semibold"
+                                : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
+                            }`}
+                          >
+                            {reminderBadge.text}
                           </span>
-                          {item.dueSoon && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">
-                              {item.reminderKind === "trial"
-                                ? "试用即将结束"
-                                : item.reminderKind === "expiry"
-                                  ? "到期不续"
-                                  : item.daysUntilNextBilling === 0
-                                    ? "今日扣费"
-                                    : `${item.daysUntilNextBilling}天后扣费`}
+                        )}
+                        {!reminderBadge &&
+                          item.status === "active" &&
+                          !item.expired &&
+                          item.daysUntilNextBilling > 7 && (
+                            <span className="text-xs text-[var(--lp-ink-muted)]">
+                              {item.daysUntilNextBilling}天后
                             </span>
                           )}
-                          {!item.dueSoon &&
-                            item.status === "active" &&
-                            item.daysUntilNextBilling > 7 && (
-                              <span className="text-xs text-slate-400">
-                                {item.daysUntilNextBilling}天后
-                              </span>
-                            )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            item.status === "active" && !item.expired
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : "bg-slate-100 text-slate-500 border border-slate-200"
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium ${getSubscriptionStatusPillClass(item)}`}
+                      >
+                        {item.inTrial && item.status === "active"
+                          ? "试用中"
+                          : subscriptionStatusLabel(item)}
+                      </span>
+                    </td>
+
+                    <td
+                      className="px-3 py-3 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDetailDrawer(item)}
+                          className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs transition-colors duration-150 cursor-pointer ${
+                            item.dueSoon
+                              ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold hover:bg-[#dfe8fd]"
+                              : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] font-medium hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)]"
                           }`}
                         >
-                          {subscriptionStatusLabel(item)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void toggleStatus(item)}
-                            className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                          >
-                            {item.status === "active" ? "取消" : "恢复"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            aria-label={`编辑 ${item.name}`}
-                            className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(item)}
-                            aria-label={`删除 ${item.name}`}
-                            className="p-1.5 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {expanded === item.id && (
-                      <tr>
-                        <td colSpan={8} className="bg-slate-50 px-5 py-3 text-xs text-slate-700">
-                          <ChargeHistory id={item.id} />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
+                          核销/详情
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          aria-label={`编辑 ${item.name}`}
+                          className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
                 );
               })
             )}
@@ -859,6 +952,22 @@ export function SubscriptionsClient({
         </table>
       </div>
 
+      {/* Right Floating Subscription Detail + Charge Reconciliation Drawer */}
+      <SubscriptionDetailDrawer
+        subscription={activeDetailSubscription}
+        onClose={closeDetailDrawer}
+        onEdit={openEditModal}
+        onToggleStatus={(item) => void toggleStatus(item)}
+        onDelete={(item) => setDeleteTarget(item)}
+        onChargeChanged={() => {
+          void fetchSubscriptions(filters);
+          router.refresh();
+        }}
+        togglingStatus={togglingStatus}
+        closeDisabled={Boolean(deleteTarget)}
+      />
+
+      {/* Right Floating Subscription Create / Edit Drawer */}
       <SubscriptionFormModal
         open={modalOpen}
         editingId={editingId}

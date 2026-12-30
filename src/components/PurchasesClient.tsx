@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 import {
   formatCentsForInput,
   formatCentsToYuan,
@@ -101,6 +101,7 @@ export function PurchasesClient({
 
   const [modalOpen, setModalOpen] = useState<boolean>(initialOpenNew);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingItem, setEditingItem] = useState<PurchaseItem | null>(null);
   const [form, setForm] = useState<PurchaseEntryFormState>(createEmptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
@@ -209,6 +210,7 @@ export function PurchasesClient({
 
   const openAddModal = useCallback(() => {
     setEditingId(null);
+    setEditingItem(null);
     setForm(createEmptyForm());
     setFormError(null);
     setFormNotice(null);
@@ -324,6 +326,7 @@ export function PurchasesClient({
 
   function openEditModal(item: PurchaseItem) {
     setEditingId(item.id);
+    setEditingItem(item);
     setForm({
       name: item.name,
       provider: item.provider,
@@ -419,6 +422,7 @@ export function PurchasesClient({
         requestAnimationFrame(() => nameInputRef.current?.focus());
       } else {
         setModalOpen(false);
+        setEditingItem(null);
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
@@ -434,6 +438,7 @@ export function PurchasesClient({
     deletingRef.current = true;
     setDeleting(true);
     const deletedId = deleteTarget.id;
+    const deletedName = deleteTarget.name;
     try {
       const res = await fetch(`/api/purchases/${deletedId}`, { method: "DELETE" });
       if (!res.ok) {
@@ -443,7 +448,13 @@ export function PurchasesClient({
       if (latestPurchase?.id === deletedId) {
         setLatestPurchase(null);
       }
+      if (editingId === deletedId) {
+        setModalOpen(false);
+        setEditingId(null);
+        setEditingItem(null);
+      }
       setDeleteTarget(null);
+      setListNotice(`已删除购物记录「${deletedName}」`);
       await getCoordinator().fetchNow(filters);
     } catch (err) {
       setListError(err instanceof Error ? err.message : "删除失败");
@@ -482,53 +493,66 @@ export function PurchasesClient({
       filters.endDate,
   );
   const exportUrl = buildPurchasesExportUrl(filters);
+  const startItem = pageData.totalCount === 0 ? 0 : (pageData.page - 1) * pageData.pageSize + 1;
+  const endItem = Math.min(pageData.totalCount, pageData.page * pageData.pageSize);
+  const displaySummary =
+    pageData.totalCount === 0
+      ? "显示 0 条"
+      : `显示 ${startItem}–${endItem} / ${pageData.totalCount} 条`;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">购物记录</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            共 <span className="font-semibold text-slate-700 tabular-nums">{pageData.totalCount}</span>{" "}
-            笔记录 · 合计{" "}
-            <span className="font-semibold text-slate-900 tabular-nums">
+    <div className="space-y-4">
+      {/* Compact LedgerPulse Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-[18px] font-semibold leading-[26px] tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
+            购物流水
+          </h1>
+          <p className="text-[13px] text-[var(--lp-ink-secondary)] lp-tabular m-0">
+            共{" "}
+            <strong className="font-semibold text-[var(--lp-ink-primary)]">
+              {pageData.totalCount}
+            </strong>{" "}
+            笔记录 · 实付合计{" "}
+            <strong className="font-semibold text-[var(--lp-ink-primary)]">
               {formatCentsToYuan(pageData.totalCents)}
-            </span>
+            </strong>
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {filterValidationError ? (
             <button
               type="button"
               disabled
               title={filterValidationError}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] opacity-50 cursor-not-allowed"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>导出 CSV</span>
             </button>
           ) : (
             <a
               href={exportUrl}
               download
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
             >
-              <Download className="w-4 h-4 text-slate-500" />
+              <Download className="w-3.5 h-3.5 text-[var(--lp-ink-secondary)]" aria-hidden="true" />
               <span>导出 CSV</span>
             </a>
           )}
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>新增购物记录</span>
+            <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
+            <span>记一笔</span>
           </button>
         </div>
       </div>
 
+      {/* Double-layer Filter Bar */}
       <PurchaseFiltersBar
         filters={filters}
         categories={categories}
@@ -537,6 +561,7 @@ export function PurchasesClient({
         paymentMethods={paymentMethods}
         hasFilters={hasFilters}
         validationError={filterValidationError}
+        displaySummary={displaySummary}
         searchInputRef={searchInputRef}
         onImmediateChange={(patch) => updateFilters(patch, "immediate", true)}
         onDebouncedChange={(patch) => updateFilters(patch, "debounced", true)}
@@ -546,7 +571,7 @@ export function PurchasesClient({
       {listNotice && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
         >
           {listNotice}
         </div>
@@ -554,12 +579,13 @@ export function PurchasesClient({
       {listError && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
         >
           {listError}
         </div>
       )}
 
+      {/* Soft Cobalt Batch Toolbar */}
       <BatchToolbar
         selectedCount={batch.selectedIds.length}
         entityLabel="购物记录"
@@ -572,11 +598,12 @@ export function PurchasesClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50/90 border-b border-slate-200 text-xs font-semibold text-slate-500">
-            <tr>
-              <th className="pl-4 pr-2 py-3.5 w-10">
+      {/* Borderless Ledger Table */}
+      <div className="w-full overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+              <th className="pl-3 pr-2 py-2.5 w-10">
                 <input
                   ref={selectAllCheckboxRef}
                   type="checkbox"
@@ -584,91 +611,111 @@ export function PurchasesClient({
                   checked={allVisibleSelected}
                   onChange={() => batch.toggleAll(visibleIds)}
                   disabled={items.length === 0}
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                 />
               </th>
-              <th className="px-4 py-3.5 w-28">日期</th>
-              <th className="px-4 py-3.5">商品名称</th>
-              <th className="px-4 py-3.5 w-24">分类</th>
-              <th className="px-4 py-3.5 w-24">购买渠道</th>
-              <th className="px-4 py-3.5 w-28 text-right">金额</th>
-              <th className="px-4 py-3.5">备注</th>
-              <th className="px-4 py-3.5 w-24 text-right">操作</th>
+              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">日期</th>
+              <th className="px-3 py-2.5 whitespace-nowrap">商品与商户</th>
+              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
+              <th className="px-3 py-2.5 w-[96px] whitespace-nowrap">渠道</th>
+              <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">实付金额</th>
+              <th className="px-3 py-2.5 whitespace-nowrap">备注</th>
+              <th className="px-3 py-2.5 w-[104px] text-right whitespace-nowrap">操作</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-14 text-center text-slate-400">
+                <td
+                  colSpan={8}
+                  className="px-4 py-14 text-center text-[13.5px] text-[var(--lp-ink-secondary)] border-b border-[var(--lp-hairline)]"
+                >
                   {loadingList
                     ? "正在加载购物记录..."
                     : hasFilters
                       ? "没有符合当前筛选条件的购物记录"
-                      : "暂无购物记录，点击右上角「新增购物记录」开始记账"}
+                      : "暂无购物记录，点击右上角「+ 记一笔」或按 N 开始记账"}
                 </td>
               </tr>
             ) : (
               items.map((item) => {
                 const checked = batch.selectedIds.includes(item.id);
+                const metaLine = [item.provider, item.paymentMethod].filter(Boolean).join(" · ");
                 return (
                   <tr
                     key={item.id}
-                    className={`transition-colors ${
-                      checked ? "bg-indigo-50/50 hover:bg-indigo-50/70" : "hover:bg-slate-50/70"
+                    onClick={() => openEditModal(item)}
+                    className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                      checked
+                        ? "bg-[var(--lp-accent-soft)]"
+                        : "hover:bg-[var(--lp-surface)]"
                     }`}
                   >
-                    <td className="pl-4 pr-2 py-3.5">
+                    <td
+                      className="pl-3 pr-2 py-2.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <input
                         type="checkbox"
                         aria-label={`选择 ${item.name}`}
                         checked={checked}
                         onChange={() => batch.toggleOne(item.id)}
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                       />
                     </td>
-                    <td className="px-4 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                       {item.purchaseDate}
                     </td>
-                    <td className="px-4 py-3.5 font-medium text-slate-900">
-                      {item.name}
-                      <div className="text-xs font-normal text-slate-500 mt-1 break-all">
-                        {[item.provider, item.paymentMethod].filter(Boolean).join(" · ")}
+                    <td className="px-3 py-2.5 min-w-[180px]">
+                      <div className="font-medium text-[var(--lp-ink-primary)] leading-snug">
+                        {item.name}
                       </div>
-                    </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
-                      {item.channel || <span className="text-slate-300">-</span>}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                      {formatCentsToYuan(item.amountCents)}
-                      {item.currency !== "CNY" && (
-                        <div className="text-xs font-normal text-slate-500">
-                          {item.currency} {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                      {metaLine && (
+                        <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 break-all leading-snug">
+                          {metaLine}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-slate-500 max-w-xs truncate">
-                      {item.note || <span className="text-slate-300">-</span>}
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                     </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
+                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] whitespace-nowrap">
+                      {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-right lp-tabular whitespace-nowrap">
+                      <div className="font-semibold text-[var(--lp-ink-primary)]">
+                        {formatCentsToYuan(item.amountCents)}
+                      </div>
+                      {item.currency !== "CNY" && (
+                        <div className="text-[11.5px] font-normal text-[var(--lp-ink-muted)] mt-0.5">
+                          {item.currency}{" "}
+                          {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] max-w-[220px] truncate">
+                      {item.note || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditModal(item)}
                           aria-label={`编辑 ${item.name}`}
-                          className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                          className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer"
                         >
-                          <Pencil className="w-4 h-4" />
+                          编辑
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(item)}
                           aria-label={`删除 ${item.name}`}
-                          className="p-1.5 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                          className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -680,6 +727,7 @@ export function PurchasesClient({
         </table>
       </div>
 
+      {/* Borderless Pagination */}
       <PaginationBar
         page={pageData.page}
         pageSize={pageData.pageSize}
@@ -692,6 +740,7 @@ export function PurchasesClient({
         }
       />
 
+      {/* Right Floating Entry / Edit Drawer */}
       <PurchaseFormModal
         open={modalOpen}
         editingId={editingId}
@@ -703,10 +752,12 @@ export function PurchasesClient({
         formError={formError}
         formNotice={formNotice}
         submitting={submitting}
+        closeDisabled={Boolean(deleteTarget)}
         nameInputRef={nameInputRef}
         errorRef={formErrorRef}
         onCopyLastPurchase={handleCopyLastPurchase}
-        onClose={() => !submitting && setModalOpen(false)}
+        onDelete={editingItem ? () => setDeleteTarget(editingItem) : undefined}
+        onClose={() => !submitting && !deleteTarget && setModalOpen(false)}
         onSubmit={(saveAndContinue) => void handleSubmit(saveAndContinue)}
       />
 

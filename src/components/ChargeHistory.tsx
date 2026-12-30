@@ -1,75 +1,328 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Check, RefreshCw } from "lucide-react";
 import type { Charge } from "@/db/schema";
-import { formatCentsForInput, formatOriginalAmount } from "@/lib/finance";
+import {
+  formatCentsForInput,
+  formatCentsToYuan,
+  formatOriginalAmount,
+  isWholeUnitCurrency,
+} from "@/lib/finance";
 import { CURRENCIES } from "@/lib/validation";
 
-const field = "bg-white border border-slate-200 rounded px-2 py-1.5";
-const labels = { pending: "待确认", paid: "已付", skipped: "跳过" };
+const STATUS_LABELS: Record<string, string> = {
+  pending: "待确认",
+  paid: "已付",
+  skipped: "跳过",
+};
 
-function ChargeForm({ row, saved }: { row: Charge; saved: (charge: Charge) => void }) {
+function chargeStatusBadgeClass(status: string): string {
+  switch (status) {
+    case "paid":
+      return "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]";
+    case "pending":
+      return "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]";
+    default:
+      return "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]";
+  }
+}
+
+const controlClass =
+  "h-7 px-2 text-xs rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] border border-transparent text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] focus:border-[var(--lp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--lp-accent-ring)] transition-colors duration-150";
+
+function ChargeRowEditor({
+  row,
+  recentlySaved,
+  onSaved,
+}: {
+  row: Charge;
+  recentlySaved: boolean;
+  onSaved: (charge: Charge) => void;
+}) {
+  const [status, setStatus] = useState(row.status);
   const [currency, setCurrency] = useState(row.currency);
+  const [originalAmount, setOriginalAmount] = useState(() =>
+    formatOriginalAmount(row.originalAmountCents, row.currency),
+  );
+  const [amountYuan, setAmountYuan] = useState(() => formatCentsForInput(row.amountCents));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
+  const wholeUnit = isWholeUnitCurrency(currency);
+  const isPending = row.status === "pending";
+  const showSaved = recentlySaved && !dirty && !busy;
+
   return (
-    <form className="flex flex-wrap items-center gap-3 py-2" onSubmit={async e => {
-      e.preventDefault();
-      setBusy(true);
-      setError("");
-      try {
-        const response = await fetch(`/api/subscriptions/${row.subscriptionId}/charges`, {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: row.id, ...Object.fromEntries(new FormData(e.currentTarget)) }),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        saved(data);
-      } catch (error) {
-        setError(error instanceof Error ? error.message : "保存失败");
-      } finally {
-        setBusy(false);
-      }
-    }}>
-      <time className="font-medium tabular-nums">{row.dueDate}</time>
-      <select aria-label="扣款状态" className={field} name="status" defaultValue={row.status}>
-        {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-      <select aria-label="扣款币种" className={field} name="currency" value={currency}
-        onChange={e => setCurrency(e.target.value)}>
-        {CURRENCIES.map(code => <option key={code}>{code}</option>)}
-      </select>
-      {currency !== "CNY" && <label>原币 <input required className={field + " w-24"} name="originalAmount"
-        defaultValue={formatOriginalAmount(row.originalAmountCents, currency)} /></label>}
-      <label>实付 ¥ <input required className={field + " w-24"} name="amountYuan"
-        defaultValue={formatCentsForInput(row.amountCents)} /></label>
-      <button disabled={busy} className="text-indigo-700 font-medium">{busy ? "保存中…" : "保存"}</button>
-      <span className="text-slate-500">{row.note}</span>
-      {error && <span role="alert" className="text-rose-700">{error}</span>}
+    <form
+      className="py-3 border-b border-[var(--lp-hairline)] last:border-b-0 space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          const response = await fetch(`/api/subscriptions/${row.subscriptionId}/charges`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: row.id,
+              status,
+              currency,
+              ...(currency !== "CNY" ? { originalAmount } : {}),
+              amountYuan,
+            }),
+          });
+          const data = (await response.json()) as Charge & { error?: string };
+          if (!response.ok) {
+            throw new Error(data.error ?? "保存扣款记录失败");
+          }
+          setDirty(false);
+          onSaved(data);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "保存失败");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <time className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular">
+            {row.dueDate}
+          </time>
+          <span
+            className={`inline-flex items-center h-[20px] px-2 rounded-full text-[11px] font-medium ${chargeStatusBadgeClass(row.status)}`}
+          >
+            {STATUS_LABELS[row.status] ?? row.status}
+          </span>
+        </div>
+
+        <div className="text-right lp-tabular shrink-0">
+          <span className="text-[13px] font-semibold text-[var(--lp-ink-primary)]">
+            {formatCentsToYuan(row.amountCents)}
+          </span>
+          {row.currency !== "CNY" && (
+            <span className="ml-1.5 text-[11px] text-[var(--lp-ink-muted)]">
+              {row.currency} {formatOriginalAmount(row.originalAmountCents, row.currency)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <select
+          aria-label="扣款状态"
+          name="status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as Charge["status"]);
+            setDirty(true);
+          }}
+          className={controlClass}
+        >
+          {Object.entries(STATUS_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="扣款币种"
+          name="currency"
+          value={currency}
+          onChange={(e) => {
+            setCurrency(e.target.value);
+            if (e.target.value === "CNY") {
+              setOriginalAmount("");
+            }
+            setDirty(true);
+          }}
+          className={controlClass}
+        >
+          {CURRENCIES.map((code) => (
+            <option key={code} value={code}>
+              {code}
+            </option>
+          ))}
+        </select>
+
+        {currency !== "CNY" && (
+          <label className="inline-flex items-center gap-1 text-[11.5px] text-[var(--lp-ink-secondary)]">
+            <span>原币</span>
+            <input
+              required
+              name="originalAmount"
+              aria-label="扣款原币金额"
+              inputMode={wholeUnit ? "numeric" : "decimal"}
+              value={originalAmount}
+              onChange={(e) => {
+                setOriginalAmount(e.target.value);
+                setDirty(true);
+              }}
+              className={`${controlClass} w-[70px] lp-tabular`}
+            />
+          </label>
+        )}
+
+        <label className="inline-flex items-center gap-1 text-[11.5px] text-[var(--lp-ink-secondary)]">
+          <span>实付 ¥</span>
+          <input
+            required
+            name="amountYuan"
+            aria-label="扣款实付金额"
+            inputMode="decimal"
+            value={amountYuan}
+            onChange={(e) => {
+              setAmountYuan(e.target.value);
+              setDirty(true);
+            }}
+            className={`${controlClass} w-[76px] lp-tabular`}
+          />
+        </label>
+
+        <button
+          type="submit"
+          disabled={busy}
+          className={`ml-auto inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+            isPending
+              ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] hover:bg-[#dfe8fd]"
+              : "bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)]"
+          }`}
+        >
+          {showSaved ? (
+            <>
+              <Check className="w-3 h-3 text-[var(--lp-positive-fg)]" aria-hidden="true" />
+              <span>已保存</span>
+            </>
+          ) : (
+            <span>{busy ? "保存中…" : "保存"}</span>
+          )}
+        </button>
+      </div>
+
+      {row.note && (
+        <div className="text-[11.5px] text-[var(--lp-ink-muted)] truncate">{row.note}</div>
+      )}
+      {error && (
+        <div role="alert" className="text-xs font-medium text-[var(--lp-danger-fg)]">
+          {error}
+        </div>
+      )}
     </form>
   );
 }
 
-export function ChargeHistory({ id }: { id: number }) {
-  const [rows, setRows] = useState<Charge[]>();
+export function ChargeHistory({
+  id,
+  onChanged,
+}: {
+  id: number;
+  onChanged?: () => void;
+}) {
+  const [rows, setRows] = useState<Charge[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [lastSavedId, setLastSavedId] = useState<number | null>(null);
   const router = useRouter();
+
+  const handleRetry = useCallback(() => {
+    setFailed(false);
+    setRows(null);
+    setLastSavedId(null);
+    setReloadTick((t) => t + 1);
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/subscriptions/${id}/charges`, { signal: controller.signal, cache: "no-store" })
-      .then(response => {
-        if (!response.ok) throw new Error();
-        return response.json();
-      }).then(setRows).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    fetch(`/api/subscriptions/${id}/charges`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("failed");
+        return response.json() as Promise<Charge[]>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setRows(data);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+        }
+      });
     return () => controller.abort();
-  }, [id]);
-  if (!rows) return failed ? "加载失败，请重新展开" : "加载中…";
-  if (!rows.length) return "暂无扣款记录";
-  return <div className="max-h-80 overflow-auto divide-y divide-slate-200">
-    {rows.map(row => <ChargeForm key={row.id + row.updatedAt} row={row} saved={charge => {
-      setRows(prev => prev?.map(item => item.id === charge.id ? charge : item));
-      router.refresh();
-    }} />)}
-  </div>;
+  }, [id, reloadTick]);
+
+  if (failed) {
+    return (
+      <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-3 text-xs flex items-center justify-between gap-2">
+        <span>加载扣款历史失败</span>
+        <button
+          type="button"
+          onClick={handleRetry}
+          className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+        >
+          <RefreshCw className="w-3 h-3" aria-hidden="true" />
+          <span>重试</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!rows) {
+    return (
+      <div className="py-6 text-center text-xs text-[var(--lp-ink-muted)]">
+        正在加载扣款历史…
+      </div>
+    );
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] px-3.5 py-5 text-center text-xs text-[var(--lp-ink-muted)]">
+        暂无扣款记录
+      </div>
+    );
+  }
+
+  const pendingCount = rows.filter((r) => r.status === "pending").length;
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular pb-1">
+        <span>共 {rows.length} 期扣款记录</span>
+        {pendingCount > 0 ? (
+          <span className="text-[var(--lp-warning-fg)] font-semibold">
+            {pendingCount} 期等待核销
+          </span>
+        ) : (
+          <span className="text-[var(--lp-positive-fg)] font-medium">全部已核销</span>
+        )}
+      </div>
+
+      <div>
+        {rows.map((row) => (
+          <ChargeRowEditor
+            key={`${row.id}-${row.updatedAt}`}
+            row={row}
+            recentlySaved={lastSavedId === row.id}
+            onSaved={(charge) => {
+              setLastSavedId(charge.id);
+              setRows((prev) =>
+                prev ? prev.map((item) => (item.id === charge.id ? charge : item)) : prev,
+              );
+              onChanged?.();
+              router.refresh();
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }

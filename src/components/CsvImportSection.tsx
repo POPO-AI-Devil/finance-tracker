@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileSpreadsheet, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { validateCsvFileMeta, validateCsvHeaderBytes } from "@/lib/file-validation";
 import type { CsvEncodingOption } from "@/lib/import/decode";
 import type { CsvImportExecuteResult } from "@/lib/import/execute";
@@ -54,7 +54,9 @@ export function CsvImportSection({
   const [csvBase64, setCsvBase64] = useState("");
   const [encoding, setEncoding] = useState<CsvEncodingOption>("auto");
   const [columnMapping, setColumnMapping] = useState<ColumnMapping | undefined>(undefined);
-  const [categoryActions, setCategoryActions] = useState<Map<string, CategoryAction>>(() => new Map());
+  const [categoryActions, setCategoryActions] = useState<Map<string, CategoryAction>>(
+    () => new Map(),
+  );
   const [forceImportRows, setForceImportRows] = useState<number[]>([]);
   const [forceImportAllDuplicates, setForceImportAllDuplicates] = useState(false);
   const [skipErrorRows, setSkipErrorRows] = useState(false);
@@ -238,7 +240,6 @@ export function CsvImportSection({
         finalPayload.sourceType === "generic" ? finalPayload.columnMapping : undefined,
       );
     } catch (err) {
-      // Keep prior valid encoding, preview, and columnMapping intact on decode failure.
       setError(err instanceof Error ? err.message : "切换编码解析失败");
     } finally {
       setLoading(false);
@@ -354,32 +355,37 @@ export function CsvImportSection({
   }
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-5">
+    <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">导入 CSV 数据</h2>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            支持自动识别本工具导出的购物/订阅 CSV，或手动映射通用 CSV；支持 UTF-8（含 BOM）与 GBK 编码，请求体上限 {formatBytes(maxImportBytes)}。
+          <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+            3 步 CSV 批量导入向导
+          </h2>
+          <p className="text-xs text-[var(--lp-ink-secondary)] mt-1">
+            支持自动识别本工具导出的购物/订阅 CSV 或手动映射通用 CSV；支持 UTF-8（含 BOM）与 GBK 编码，上限{" "}
+            {formatBytes(maxImportBytes)}。
           </p>
         </div>
 
-        <ol className="flex items-center gap-2 text-xs">
+        {/* Minimal LedgerPulse Segmented Step Indicator */}
+        <ol
+          aria-label="导入步骤"
+          className="inline-flex items-center gap-[2px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface-strong)] p-[3px] text-[11.5px]"
+        >
           {[
-            { num: 1, label: "1. 上传 CSV" },
-            { num: 2, label: "2. 预览和列映射" },
+            { num: 1, label: "1. 上传与编码" },
+            { num: 2, label: "2. 预览与列映射" },
             { num: 3, label: "3. 确认导入" },
           ].map((item) => (
             <li
               key={item.num}
-              className={`px-2.5 py-1 rounded-full font-medium border ${
+              aria-current={step === item.num ? "step" : undefined}
+              className={`h-6 px-2.5 rounded-[4px] inline-flex items-center whitespace-nowrap ${
                 step === item.num
-                  ? "bg-indigo-600 text-white border-indigo-600"
+                  ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                   : step > item.num
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-slate-50 text-slate-500 border-slate-200"
+                    ? "text-[var(--lp-positive-fg)] font-semibold"
+                    : "text-[var(--lp-ink-muted)] font-medium"
               }`}
             >
               {item.label}
@@ -389,18 +395,21 @@ export function CsvImportSection({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-xs font-medium"
+        >
           {error}
         </div>
       )}
 
       {/* Step 1: Upload CSV */}
       {step === 1 && (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center space-y-4">
+        <div className="rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] p-8 text-center space-y-4">
           <div className="flex justify-center">
-            <label className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer disabled:opacity-50">
-              <Upload className="w-4 h-4" />
-              <span>{loading ? "解析中..." : "选择 CSV 文件"}</span>
+            <label className="inline-flex items-center gap-2 h-9 px-5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer">
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              <span>{loading ? "解析中…" : "选择 CSV 文件"}</span>
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -411,19 +420,21 @@ export function CsvImportSection({
             </label>
           </div>
           {filename && (
-            <div className="text-xs text-slate-600">
-              当前已加载文件：<span className="font-mono text-slate-800">{filename}</span>（切换下方编码将自动重试解析）
+            <div className="text-xs text-[var(--lp-ink-secondary)]">
+              当前已加载文件：
+              <span className="font-mono text-[var(--lp-ink-primary)] ml-1">{filename}</span>
+              （切换下方编码将自动重试解析）
             </div>
           )}
           <div className="flex justify-center">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-600">
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--lp-ink-secondary)]">
               <span>编码识别：</span>
               <select
                 aria-label="上传前编码选项"
                 value={encoding}
                 disabled={loading}
                 onChange={(e) => handleStep1EncodingChange(e.target.value as CsvEncodingOption)}
-                className="h-8 px-2.5 rounded-md border border-slate-300 bg-white text-slate-800 text-xs"
+                className="h-8 px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] text-xs focus:outline-none focus:border-[var(--lp-accent)]"
               >
                 <option value="auto">自动检测（UTF-8 / GBK）</option>
                 <option value="utf-8">UTF-8</option>
@@ -431,7 +442,7 @@ export function CsvImportSection({
               </select>
             </label>
           </div>
-          <p className="text-xs text-slate-500 max-w-xl mx-auto leading-relaxed">
+          <p className="text-xs text-[var(--lp-ink-muted)] max-w-xl mx-auto leading-relaxed">
             支持带引号字段、字段内换行、千分位及 ¥ / $ 金额。负数金额将识别为退款并默认跳过；暂不支持支付宝/微信账单专用格式。
           </p>
         </div>
@@ -440,42 +451,44 @@ export function CsvImportSection({
       {/* Step 2: Preview & Column Mapping */}
       {step === 2 && preview && (
         <div className="space-y-5">
-          <CsvImportMappingPanel
-            filename={filename}
-            preview={preview}
-            encoding={encoding}
-            loading={loading}
-            onEncodingChange={handleStep2EncodingChange}
-            onMappingChange={handleMappingChange}
-            onCategoryActionChange={handleCategoryActionChange}
-            onBulkCategoryAction={handleBulkCategoryAction}
-          />
+          <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] p-4 space-y-5">
+            <CsvImportMappingPanel
+              filename={filename}
+              preview={preview}
+              encoding={encoding}
+              loading={loading}
+              onEncodingChange={handleStep2EncodingChange}
+              onMappingChange={handleMappingChange}
+              onCategoryActionChange={handleCategoryActionChange}
+              onBulkCategoryAction={handleBulkCategoryAction}
+            />
 
-          <CsvImportPreviewTable
-            preview={preview}
-            forceImportSet={forceImportSet}
-            forceImportAllDuplicates={forceImportAllDuplicates}
-            onToggleForceRow={handleToggleForceRow}
-            onToggleAllDuplicates={handleToggleAllDuplicates}
-          />
+            <CsvImportPreviewTable
+              preview={preview}
+              forceImportSet={forceImportSet}
+              forceImportAllDuplicates={forceImportAllDuplicates}
+              onToggleForceRow={handleToggleForceRow}
+              onToggleAllDuplicates={handleToggleAllDuplicates}
+            />
+          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 disabled={loading}
                 onClick={resetAll}
-                className="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50"
+                className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
               >
                 重新上传
               </button>
               {preview.summary.errorCount > 0 && (
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--lp-ink-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={skipErrorRows}
                     onChange={(e) => setSkipErrorRows(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="accent-[var(--lp-accent)]"
                   />
                   <span>跳过 {preview.summary.errorCount} 条错误行（仅导入有效行）</span>
                 </label>
@@ -490,7 +503,7 @@ export function CsvImportSection({
                 setError(null);
                 setStep(3);
               }}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+              className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
             >
               下一步：确认导入
             </button>
@@ -500,21 +513,23 @@ export function CsvImportSection({
 
       {/* Step 3: Confirm & Result */}
       {step === 3 && preview && (
-        <CsvImportResultView
-          preview={preview}
-          forceImportSet={forceImportSet}
-          forceImportAllDuplicates={forceImportAllDuplicates}
-          skipErrorRows={skipErrorRows}
-          executing={executing}
-          result={result}
-          onBack={() => {
-            setResult(null);
-            setError(null);
-            setStep(2);
-          }}
-          onConfirmExecute={handleConfirmExecute}
-          onReset={resetAll}
-        />
+        <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] p-4">
+          <CsvImportResultView
+            preview={preview}
+            forceImportSet={forceImportSet}
+            forceImportAllDuplicates={forceImportAllDuplicates}
+            skipErrorRows={skipErrorRows}
+            executing={executing}
+            result={result}
+            onBack={() => {
+              setResult(null);
+              setError(null);
+              setStep(2);
+            }}
+            onConfirmExecute={handleConfirmExecute}
+            onReset={resetAll}
+          />
+        </div>
       )}
     </section>
   );

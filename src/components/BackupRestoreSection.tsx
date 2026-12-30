@@ -3,8 +3,8 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Archive,
   CheckCircle2,
+  Database,
   Download,
   FileJson,
   HardDriveDownload,
@@ -15,7 +15,6 @@ import type { JsonRestorePreview, PublicSnapshotInfo } from "@/lib/backup";
 import { validateJsonFileMeta, validateJsonHeaderBytes } from "@/lib/file-validation";
 import type { NotifyChannel } from "@/lib/notify/types";
 import { ConfirmModal } from "./ConfirmModal";
-
 
 export interface InitialBackupState {
   snapshots: PublicSnapshotInfo[];
@@ -57,9 +56,11 @@ function channelDisplayName(channel: NotifyChannel): string {
 }
 
 export function BackupRestoreSection({
+  dbPath,
   initialState,
   onDataRestored,
 }: {
+  dbPath?: string;
   initialState: InitialBackupState;
   onDataRestored: (meta?: { notifyCredentialChannels?: NotifyChannel[] }) => Promise<void> | void;
 }) {
@@ -211,7 +212,9 @@ export function BackupRestoreSection({
       }
       const link = document.createElement("a");
       link.href = URL.createObjectURL(await response.blob());
-      link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "finance-backup.json";
+      link.download =
+        response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ??
+        "finance-backup.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } catch {
@@ -225,7 +228,9 @@ export function BackupRestoreSection({
     setError(null);
     setNotice(null);
     try {
-      const endpoint = snapshotTarget ? `/api/backups/${encodeURIComponent(snapshotTarget)}/restore` : "/api/backups/restore";
+      const endpoint = snapshotTarget
+        ? `/api/backups/${encodeURIComponent(snapshotTarget)}/restore`
+        : "/api/backups/restore";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -251,7 +256,7 @@ export function BackupRestoreSection({
       const credentialChannels = payload.notifyCredentialChannels ?? [];
       const notifyNote =
         credentialChannels.length > 0
-          ? `；已恢复推送非敏感配置，请前往上方「提醒推送」重新填写凭据（${credentialChannels.map(channelDisplayName).join("、")}）`
+          ? `；已恢复推送非敏感配置，请前往「提醒推送」重新填写凭据（${credentialChannels.map(channelDisplayName).join("、")}）`
           : (payload.importedSettingsCount ?? 0) > 0
             ? `；已恢复 ${payload.importedSettingsCount} 项推送设置`
             : "";
@@ -272,131 +277,167 @@ export function BackupRestoreSection({
   }
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Archive className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">备份与恢复</h2>
+    <div className="space-y-6">
+      {/* Local SQLite Path, Status & Action Bar */}
+      <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+              <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+                本地 SQLite 存储与快照恢复
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--lp-ink-secondary)] mt-1">
+              所有数据均存储在本地 SQLite 单文件中。完整备份请优先使用 SQLite 快照；JSON 恢复上限为{" "}
+              {formatBytes(initialState.jsonMaxBytes)}。
+            </p>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            完整备份请优先使用 SQLite 快照，可在下方恢复。JSON 恢复上限为 {formatBytes(initialState.jsonMaxBytes)}。
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreateSnapshot}
+              disabled={creating}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+            >
+              <HardDriveDownload className="w-4 h-4" aria-hidden="true" />
+              <span>{creating ? "备份中…" : "立即备份"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExport}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
+            >
+              <FileJson className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+              <span>导出 JSON</span>
+            </button>
+
+            <label className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer">
+              <Upload className="w-4 h-4 text-[var(--lp-warning-fg)]" aria-hidden="true" />
+              <span>{previewing ? "校验中…" : "从 JSON 恢复"}</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleSelectJsonFile}
+                disabled={previewing || restoring}
+                className="sr-only"
+              />
+            </label>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleCreateSnapshot}
-            disabled={creating}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <HardDriveDownload className="w-4 h-4" />
-            <span>{creating ? "备份中..." : "立即备份"}</span>
-          </button>
-
-          <button type="button" onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100"
-          >
-            <FileJson className="w-4 h-4 text-indigo-600" />
-            <span>导出 JSON 全量数据</span>
-          </button>
-
-          <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 cursor-pointer">
-            <Upload className="w-4 h-4 text-amber-600" />
-            <span>{previewing ? "校验中..." : "从 JSON 恢复"}</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={handleSelectJsonFile}
-              disabled={previewing || restoring}
-              className="sr-only"
-            />
-          </label>
+        {/* Storage Metadata Strip */}
+        <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] px-4 py-3 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          {dbPath && (
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">数据库路径</div>
+              <code className="font-mono text-[var(--lp-ink-primary)] break-all">{dbPath}</code>
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">快照目录</div>
+            <code className="font-mono text-[var(--lp-ink-primary)] break-all">{backupsDir}</code>
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">自动快照策略</div>
+            <span
+              className={`inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium ${
+                autoBackupEnabled
+                  ? "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]"
+                  : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
+              }`}
+            >
+              {autoBackupEnabled
+                ? `每 24 小时 · 保留最近 ${keepCount} 份`
+                : "已关闭（BACKUP_ENABLED=false）"}
+            </span>
+          </div>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg px-4 py-2.5">
-        <div>
-          快照目录：
-          <code className="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-slate-800">
-            {backupsDir}
-          </code>
-        </div>
-        <div>
-          自动快照：
-          <span
-            className={`ml-1 font-medium ${
-              autoBackupEnabled ? "text-emerald-700" : "text-slate-500"
-            }`}
-          >
-            {autoBackupEnabled ? `已启用（每 24 小时，保留最近 ${keepCount} 份）` : "已关闭（BACKUP_ENABLED=false）"}
-          </span>
-        </div>
-      </div>
+      </section>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-4 py-2.5 text-xs font-medium"
+        >
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div
+          role="status"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-4 py-2.5 text-xs font-medium"
+        >
           {notice}
         </div>
       )}
 
-      {/* JSON Restore Preview Card */}
+      {/* JSON Restore Preview Comparison Card */}
       {restorePreview && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-5 space-y-4">
+        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-warning-bg)] p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
                 JSON 恢复预览：{selectedFilename}
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5" suppressHydrationWarning>
+              <p
+                className="text-xs text-[var(--lp-ink-secondary)] mt-0.5 lp-tabular"
+                suppressHydrationWarning
+              >
                 Schema v{restorePreview.schemaVersion} · 导出时间：
                 {formatTimestamp(restorePreview.exportedAt)}
               </p>
             </div>
-            <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+            <span className="inline-flex items-center h-6 px-2.5 rounded-full text-xs font-semibold bg-[var(--lp-canvas)] text-[var(--lp-warning-fg)]">
               待确认替换
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-lg bg-white border border-amber-200/80 p-3 space-y-1">
-              <div className="font-medium text-slate-700">将导入的数据</div>
-              <div className="text-slate-600">
+            <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] p-3.5 space-y-1">
+              <div className="font-semibold text-[var(--lp-ink-primary)]">将导入的数据</div>
+              <div className="text-[var(--lp-ink-secondary)] lp-tabular">
                 {restorePreview.willImport.categories} 个分类 ·{" "}
                 {restorePreview.willImport.purchases} 笔购物记录 ·{" "}
-                {restorePreview.willImport.subscriptions} 项订阅 · {restorePreview.willImport.charges} 笔扣款
-                {restorePreview.willImport.settings > 0 ? ` · ${restorePreview.willImport.settings} 项设置` : ""}
-                {restorePreview.willImport.budgets > 0 ? ` · ${restorePreview.willImport.budgets} 条预算` : ""}
+                {restorePreview.willImport.subscriptions} 项订阅 ·{" "}
+                {restorePreview.willImport.charges} 笔扣款
+                {restorePreview.willImport.settings > 0
+                  ? ` · ${restorePreview.willImport.settings} 项设置`
+                  : ""}
+                {restorePreview.willImport.budgets > 0
+                  ? ` · ${restorePreview.willImport.budgets} 条预算`
+                  : ""}
               </div>
             </div>
-            <div className="rounded-lg bg-white border border-slate-200 p-3 space-y-1">
-              <div className="font-medium text-slate-700">将被替换的当前数据</div>
-              <div className="text-slate-600">
+            <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] p-3.5 space-y-1">
+              <div className="font-semibold text-[var(--lp-ink-primary)]">将被替换的当前数据</div>
+              <div className="text-[var(--lp-ink-secondary)] lp-tabular">
                 {restorePreview.currentCounts.categories} 个分类 ·{" "}
                 {restorePreview.currentCounts.purchases} 笔购物记录 ·{" "}
-                {restorePreview.currentCounts.subscriptions} 项订阅 · {restorePreview.currentCounts.charges} 笔扣款
-                {restorePreview.currentCounts.settings > 0 ? ` · ${restorePreview.currentCounts.settings} 项设置` : ""}
-                {restorePreview.currentCounts.budgets > 0 ? ` · ${restorePreview.currentCounts.budgets} 条预算` : ""}
+                {restorePreview.currentCounts.subscriptions} 项订阅 ·{" "}
+                {restorePreview.currentCounts.charges} 笔扣款
+                {restorePreview.currentCounts.settings > 0
+                  ? ` · ${restorePreview.currentCounts.settings} 项设置`
+                  : ""}
+                {restorePreview.currentCounts.budgets > 0
+                  ? ` · ${restorePreview.currentCounts.budgets} 条预算`
+                  : ""}
               </div>
             </div>
           </div>
 
-          <p className="text-xs text-amber-900">
+          <p className="text-xs text-[var(--lp-warning-fg)] leading-relaxed">
             确认恢复后，系统会先自动生成一份当前数据库的 SQLite 快照，再在单个事务内替换全部数据。
           </p>
 
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={clearPendingRestore}
               disabled={restoring}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50"
+              className="h-8 px-3.5 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] cursor-pointer"
             >
               取消
             </button>
@@ -404,96 +445,122 @@ export function BackupRestoreSection({
               type="button"
               onClick={() => setConfirmOpen(true)}
               disabled={restoring}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50"
+              className="h-8 px-3.5 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-danger-fg)] hover:brightness-95 disabled:opacity-50 cursor-pointer"
             >
               确认恢复数据
             </button>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Snapshot List */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">
+      {/* Borderless Snapshot List */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0 lp-tabular">
             已有快照（{snapshots.length}）
           </h3>
           <button
             type="button"
             onClick={refreshBackups}
             disabled={refreshing}
-            className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface)] hover:text-[var(--lp-ink-primary)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
             <span>刷新</span>
           </button>
         </div>
 
         {snapshots.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
-            暂无快照。点击右上角「立即备份」即可创建并校验第一份 SQLite 快照。
+          <div className="py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)]">
+            暂无快照。点击上方「立即备份」即可创建并校验第一份 SQLite 快照。
           </div>
         ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3 font-medium">快照文件</th>
-                  <th className="py-2.5 px-3 font-medium">时间</th>
-                  <th className="py-2.5 px-3 font-medium">大小</th>
-                  <th className="py-2.5 px-3 font-medium">校验状态</th>
-                  <th className="py-2.5 px-3 font-medium text-right">操作</th>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
+                  <th className="py-2.5 px-3 whitespace-nowrap">快照文件</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">生成时间</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">大小</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">完整性校验</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {snapshots.map((snap) => (
-                  <tr key={snap.filename} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 px-3 font-mono text-slate-800">{snap.filename}</td>
-                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap" suppressHydrationWarning>
+                  <tr
+                    key={snap.filename}
+                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                  >
+                    <td className="py-2.5 px-3 font-mono text-[var(--lp-ink-primary)]">
+                      {snap.filename}
+                    </td>
+                    <td
+                      className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
+                      suppressHydrationWarning
+                    >
                       {formatTimestamp(snap.createdAt)}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                       {formatBytes(snap.sizeBytes)}
                     </td>
                     <td className="py-2.5 px-3">
                       {snap.verified ? (
-                        <div className="inline-flex items-center gap-1.5 text-emerald-700">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span className="font-medium">通过</span>
+                        <div className="inline-flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                            <span>通过</span>
+                          </span>
                           {snap.counts && (
-                            <span className="text-slate-500">
-                              ({snap.counts.categories} 分类 · {snap.counts.purchases} 购物 ·{" "}
-                              {snap.counts.subscriptions} 订阅)
+                            <span className="text-[var(--lp-ink-secondary)] lp-tabular">
+                              {snap.counts.categories} 分类 · {snap.counts.purchases} 购物 ·{" "}
+                              {snap.counts.subscriptions} 订阅
                             </span>
                           )}
                         </div>
                       ) : (
                         <div
-                          className="inline-flex items-center gap-1.5 text-rose-700"
+                          className="inline-flex items-center gap-1.5"
                           title={snap.error ?? "完整性校验失败"}
                         >
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span className="font-medium">异常</span>
+                          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]">
+                            <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                            <span>异常</span>
+                          </span>
                           {snap.error && (
-                            <span className="text-rose-600 truncate max-w-52">{snap.error}</span>
+                            <span className="text-[var(--lp-danger-fg)] truncate max-w-52">
+                              {snap.error}
+                            </span>
                           )}
                         </div>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      <button type="button" disabled={!snap.verified || restoring || previewing}
-                        className="text-xs font-medium text-rose-700 px-2 py-1 disabled:opacity-40"
-                        onClick={() => { clearPendingRestore(); setSnapshotTarget(snap.filename); setConfirmOpen(true); }}>
-                        恢复
-                      </button>
-                      <a
-                        href={`/api/backups/${encodeURIComponent(snap.filename)}`}
-                        download
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium text-indigo-600 hover:bg-indigo-50"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>下载</span>
-                      </a>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!snap.verified || restoring || previewing}
+                          className="h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                          onClick={() => {
+                            clearPendingRestore();
+                            setSnapshotTarget(snap.filename);
+                            setConfirmOpen(true);
+                          }}
+                        >
+                          恢复
+                        </button>
+                        <a
+                          href={`/api/backups/${encodeURIComponent(snap.filename)}`}
+                          download
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150"
+                        >
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>下载</span>
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -501,7 +568,7 @@ export function BackupRestoreSection({
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       <ConfirmModal
         open={confirmOpen}
@@ -510,14 +577,17 @@ export function BackupRestoreSection({
           snapshotTarget
             ? `确定要用快照「${snapshotTarget}」替换当前整个数据库吗？系统将先保存当前数据库快照，恢复校验失败时自动回滚。`
             : restorePreview
-            ? `确定要用「${selectedFilename}」中的 ${restorePreview.willImport.categories} 个分类、${restorePreview.willImport.purchases} 笔购物记录和 ${restorePreview.willImport.subscriptions} 项订阅替换当前全部数据吗？系统将在替换前自动生成一份 SQLite 快照。`
-            : ""
+              ? `确定要用「${selectedFilename}」中的 ${restorePreview.willImport.categories} 个分类、${restorePreview.willImport.purchases} 笔购物记录和 ${restorePreview.willImport.subscriptions} 项订阅替换当前全部数据吗？系统将在替换前自动生成一份 SQLite 快照。`
+              : ""
         }
         confirmLabel="确认替换并恢复"
         loading={restoring}
-        onCancel={() => { setSnapshotTarget(null); setConfirmOpen(false); }}
+        onCancel={() => {
+          setSnapshotTarget(null);
+          setConfirmOpen(false);
+        }}
         onConfirm={handleConfirmRestore}
       />
-    </section>
+    </div>
   );
 }

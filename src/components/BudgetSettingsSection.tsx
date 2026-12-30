@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PiggyBank, RotateCcw, Save, Trash2 } from "lucide-react";
+import { RotateCcw, Save, Trash2 } from "lucide-react";
 import type { BudgetRow } from "@/db/schema";
 import { formatCentsForInput, formatCentsToYuan, getCurrentYearMonth } from "@/lib/finance";
 import type { CategoryWithUsage } from "@/lib/queries";
@@ -151,39 +151,44 @@ export function BudgetSettingsSection({
   return (
     <section
       id="budgets"
-      className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-5"
+      className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <PiggyBank className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">预算设置</h2>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            设置月度总预算与各分类月度预算（单位：人民币元）。支持每月沿用同一默认值，或为指定月份设置覆盖值。
+          <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+            月度预算设置
+          </h2>
+          <p className="text-xs text-[var(--lp-ink-secondary)] mt-1">
+            设置月度总预算与各分类月度预算（单位：人民币元）。支持每月沿用默认值，或为指定月份设置单月覆盖。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
+          <div
+            role="group"
+            aria-label="预算生效方式"
+            className="inline-flex items-center gap-[2px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface-strong)] p-[2px]"
+          >
             <button
               type="button"
+              aria-pressed={mode === "default"}
               onClick={() => handleModeChange("default")}
-              className={`px-3 py-1.5 rounded-md transition-colors ${
+              className={`h-7 px-3 rounded-[4px] text-xs transition-colors duration-150 cursor-pointer ${
                 mode === "default"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                  : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
               }`}
             >
               每月沿用默认值
             </button>
             <button
               type="button"
+              aria-pressed={mode === "override"}
               onClick={() => handleModeChange("override")}
-              className={`px-3 py-1.5 rounded-md transition-colors ${
+              className={`h-7 px-3 rounded-[4px] text-xs transition-colors duration-150 cursor-pointer ${
                 mode === "override"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                  : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
               }`}
             >
               指定月份覆盖
@@ -196,40 +201,52 @@ export function BudgetSettingsSection({
               aria-label="选择覆盖月份"
               value={selectedMonth}
               onChange={(e) => handleMonthChange(e.target.value)}
-              className="h-9 px-2.5 text-xs font-medium border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="h-8 px-2.5 text-xs font-medium lp-tabular rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
             />
           )}
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-xs font-medium"
+        >
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div
+          role="status"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2.5 text-xs font-medium"
+        >
           {notice}
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-5">
-        {/* Monthly Total Budget */}
-        <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 flex flex-wrap items-center justify-between gap-4">
+      <form onSubmit={handleSave} className="space-y-4">
+        {/* Highlighted Monthly Total Budget Row */}
+        <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] p-4 flex flex-wrap items-center justify-between gap-4 border-l-[3px] border-l-[var(--lp-accent)]">
           <div>
-            <label htmlFor="budget-total" className="block text-sm font-semibold text-slate-900">
+            <label
+              htmlFor="budget-total"
+              className="block text-[13.5px] font-semibold text-[var(--lp-ink-primary)]"
+            >
               {mode === "default" ? "月度总预算（默认）" : `${selectedMonth} 月度总预算（覆盖）`}
             </label>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
               {mode === "override" && totalDefaultCents !== undefined
                 ? `留空则沿用默认总预算 ${formatCentsToYuan(totalDefaultCents)}`
-                : "用于看板总体预算进度与日均可用计算，留空表示不限制"}
+                : "用于看板总体预算健康度与日均可用计算，留空表示不限制"}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+              <span
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[var(--lp-ink-muted)]"
+                aria-hidden="true"
+              >
                 ¥
               </span>
               <input
@@ -239,7 +256,7 @@ export function BudgetSettingsSection({
                 value={totalInput}
                 onChange={(e) => setTotalInput(e.target.value)}
                 placeholder="如 5000.00"
-                className="w-40 h-9 pl-7 pr-3 text-sm tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-40 h-9 pl-7 pr-3 text-[13.5px] font-semibold lp-tabular rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] placeholder:font-normal placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:bg-[var(--lp-canvas)] focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
               />
             </div>
             {totalInput !== "" && (
@@ -247,34 +264,35 @@ export function BudgetSettingsSection({
                 type="button"
                 onClick={() => setTotalInput("")}
                 title="清空总预算"
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white"
+                aria-label="清空总预算"
+                className="w-8 h-8 rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
 
-        {/* Per-Category Budgets */}
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-slate-600">
+        {/* Per-Category Budgets Compact 2-Column Grid */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-medium text-[var(--lp-ink-secondary)]">
             {mode === "default"
               ? "各分类月度预算（每月默认）"
               : `各分类月度预算（仅覆盖 ${selectedMonth}）`}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {categories.map((cat) => {
               const catDefault = defaultByScope.get(String(cat.id));
               const inputValue = categoryInputs[cat.id] ?? "";
               return (
                 <div
                   key={cat.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 bg-slate-50/40"
+                  className="flex items-center justify-between gap-3 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <CategoryBadge name={cat.name} color={cat.color} />
                     {mode === "override" && catDefault !== undefined && (
-                      <div className="text-[11px] text-slate-400 mt-1">
+                      <div className="text-[11px] text-[var(--lp-ink-muted)] lp-tabular mt-1">
                         默认 {formatCentsToYuan(catDefault)}
                       </div>
                     )}
@@ -282,7 +300,10 @@ export function BudgetSettingsSection({
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                      <span
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--lp-ink-muted)]"
+                        aria-hidden="true"
+                      >
                         ¥
                       </span>
                       <input
@@ -297,7 +318,7 @@ export function BudgetSettingsSection({
                           }))
                         }
                         placeholder="留空不设"
-                        className="w-32 h-8 pl-6 pr-2.5 text-xs tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-32 h-8 pl-6 pr-2.5 text-xs lp-tabular rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:bg-[var(--lp-canvas)] focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
                       />
                     </div>
                     {inputValue !== "" && (
@@ -310,9 +331,10 @@ export function BudgetSettingsSection({
                           }))
                         }
                         title={`清空${cat.name}预算`}
-                        className="p-1.5 rounded text-slate-400 hover:text-slate-600 hover:bg-white"
+                        aria-label={`清空${cat.name}预算`}
+                        className="w-7 h-7 rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
                       >
-                        <RotateCcw className="w-3 h-3" />
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -322,19 +344,19 @@ export function BudgetSettingsSection({
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-          <span className="text-xs text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--lp-hairline)]">
+          <span className="text-xs text-[var(--lp-ink-muted)]">
             留空并保存将清除该项在当前生效方式下的预算设置
           </span>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-4 h-4" aria-hidden="true" />
             <span>
               {saving
-                ? "保存中..."
+                ? "保存中…"
                 : mode === "default"
                   ? "保存默认预算"
                   : `保存 ${selectedMonth} 覆盖预算`}
@@ -345,17 +367,17 @@ export function BudgetSettingsSection({
 
       {/* Existing Monthly Overrides List */}
       {overrides.length > 0 && (
-        <div className="pt-4 border-t border-slate-100 space-y-2.5">
-          <div className="text-xs font-semibold text-slate-700">
+        <div className="pt-4 border-t border-[var(--lp-hairline)] space-y-2.5">
+          <div className="text-xs font-semibold text-[var(--lp-ink-primary)] lp-tabular">
             已设置的单月覆盖（{overrides.length} 条）
           </div>
-          <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+          <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] divide-y divide-[var(--lp-hairline)]">
             {overrides.map((item) => {
               const cat = item.categoryId !== null ? categoryById.get(item.categoryId) : null;
               return (
                 <div
                   key={item.id}
-                  className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
@@ -367,19 +389,19 @@ export function BudgetSettingsSection({
                           syncInputs(budgets, "override", item.month);
                         }
                       }}
-                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono hover:bg-indigo-50 hover:text-indigo-700"
+                      className="px-2 py-0.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] font-mono hover:bg-[var(--lp-accent-soft)] hover:text-[var(--lp-accent)] transition-colors duration-150 cursor-pointer"
                     >
                       {item.month}
                     </button>
                     {cat ? (
                       <CategoryBadge name={cat.name} color={cat.color} />
                     ) : (
-                      <span className="font-medium text-slate-800">月度总预算</span>
+                      <span className="font-medium text-[var(--lp-ink-primary)]">月度总预算</span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-semibold text-slate-900 tabular-nums">
+                    <span className="font-semibold text-[var(--lp-ink-primary)] lp-tabular">
                       {formatCentsToYuan(item.amountCents)}
                     </span>
                     <button
@@ -387,9 +409,9 @@ export function BudgetSettingsSection({
                       disabled={deletingId === item.id}
                       onClick={() => handleDeleteOverride(item.id)}
                       aria-label={`删除 ${item.month} 覆盖预算`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[var(--lp-radius-xs)] text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>删除</span>
                     </button>
                   </div>

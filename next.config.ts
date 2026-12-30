@@ -27,6 +27,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async rewrites() {
+    return [
+      {
+        source: "/favicon.ico",
+        destination: "/icon.svg",
+      },
+    ];
+  },
   async headers() {
     const isDev = process.env.NODE_ENV === "development";
     return [

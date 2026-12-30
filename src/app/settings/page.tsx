@@ -1,4 +1,4 @@
-import { SettingsClient } from "@/components/SettingsClient";
+import { SettingsClient, type SettingsTab } from "@/components/SettingsClient";
 import { getDisplayDbPath } from "@/db";
 import {
   getBackupKeepCount,
@@ -14,7 +14,27 @@ import { getCsvImportMaxBytes } from "@/lib/request-guard";
 
 export const dynamic = "force-dynamic";
 
-export default function SettingsPage() {
+function parseInitialSettingsTab(raw?: string): SettingsTab {
+  const normalized = (raw ?? "").trim().toLowerCase();
+  if (normalized === "import" || normalized === "import-export" || normalized === "export") {
+    return "import";
+  }
+  if (normalized === "notify" || normalized === "notifications") {
+    return "notify";
+  }
+  if (normalized === "backup" || normalized === "backups" || normalized === "storage") {
+    return "backup";
+  }
+  return "categories";
+}
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const rawTab = (await searchParams).tab;
+  const initialTab = parseInitialSettingsTab(typeof rawTab === "string" ? rawTab : undefined);
   const categories = listCategoriesWithUsage();
   const budgets = listBudgets();
   const initialBackupState = {
@@ -31,6 +51,7 @@ export default function SettingsPage() {
 
   return (
     <SettingsClient
+      initialTab={initialTab}
       initialCategories={categories}
       initialBudgets={budgets}
       dbPath={getDisplayDbPath()}

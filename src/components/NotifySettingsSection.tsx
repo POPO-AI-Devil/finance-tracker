@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
-  Bell,
   CheckCircle2,
   Mail,
   RefreshCw,
@@ -57,7 +56,7 @@ function eventTypeLabel(log: NotificationLogItem): string {
 function EnvOverrideBadge({ active }: { active: boolean }) {
   if (!active) return null;
   return (
-    <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+    <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)]">
       环境变量优先
     </span>
   );
@@ -76,37 +75,40 @@ function SecretStatusBadge({
 }) {
   if (overriddenByEnv) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)]">
         已设置（环境变量）
       </span>
     );
   }
   if (markedClear) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]">
         保存后清除
       </span>
     );
   }
   if (unreadable) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-300">
+      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]">
         无法解密
       </span>
     );
   }
   return (
     <span
-      className={`ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+      className={`ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium ${
         configured
-          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-          : "bg-slate-100 text-slate-500 border-slate-200"
+          ? "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]"
+          : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
       }`}
     >
       {configured ? "已设置" : "未设置"}
     </span>
   );
 }
+
+const INPUT_CLASS =
+  "w-full h-9 px-3 text-[13px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] disabled:bg-[var(--lp-surface-strong)] disabled:text-[var(--lp-ink-muted)]";
 
 export function NotifySettingsSection({
   initialState,
@@ -200,7 +202,8 @@ export function NotifySettingsSection({
     !settings.email.passwordUnreadable &&
     !settings.email.passwordConfigured &&
     !env.emailPassword &&
-    (restoredChannelSet.has("email") || (settings.email.enabled && settings.email.user.trim().length > 0))
+    (restoredChannelSet.has("email") ||
+      (settings.email.enabled && settings.email.user.trim().length > 0))
   ) {
     restoredCredentialLabels.push("邮件（SMTP 密码）");
   }
@@ -240,7 +243,9 @@ export function NotifySettingsSection({
         ]);
         if (cancelled) return;
         if (settingsRes.ok) {
-          const settingsData = (await settingsRes.json()) as { settings?: PublicNotifySettings };
+          const settingsData = (await settingsRes.json()) as {
+            settings?: PublicNotifySettings;
+          };
           if (!cancelled && settingsData.settings) {
             syncDraftsFromPublic(settingsData.settings);
           }
@@ -395,57 +400,48 @@ export function NotifySettingsSection({
   }
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">提醒推送</h2>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            在订阅扣费前和试用到期前主动发送通知，支持 ntfy、Telegram Bot 和邮件（SMTP）；重启服务时会自动补发未过期的遗漏提醒。
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg px-4 py-2.5">
-        <div>
-          计算时区：
-          <code className="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-slate-800">
-            {settings.timeZone}
-          </code>
-        </div>
-        <div>
-          每日检查：
-          <span className="ml-1 font-medium text-slate-800">
-            {settings.rules.sendTime}
-          </span>
-        </div>
-        <div>
-          定时调度：
+    <div className="space-y-6">
+      {/* Single-Line Scheduler Status Bar */}
+      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
+            提醒推送调度
+          </h2>
           <span
-            className={`ml-1 font-medium ${
-              settings.schedulerDisabledByEnv ? "text-amber-700" : "text-emerald-700"
+            className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium ${
+              settings.schedulerDisabledByEnv
+                ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]"
+                : "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]"
             }`}
           >
             {settings.schedulerDisabledByEnv
               ? "已关闭（NOTIFY_ENABLED=false）"
-              : "已开启（服务运行时自动检查）"}
+              : `已开启 · 每日 ${settings.rules.sendTime}`}
           </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+          <span>
+            时区：
+            <code className="ml-1 px-1.5 py-0.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-canvas)] font-mono text-[var(--lp-ink-primary)]">
+              {settings.timeZone}
+            </code>
+          </span>
+          <span>重启服务自动补发遗漏提醒</span>
         </div>
       </div>
 
       {unreadableChannelLabels.length > 0 && (
         <div
           role="alert"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-start gap-2.5"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] px-4 py-3 text-xs flex items-start gap-2.5"
         >
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1">
-            <div className="font-medium">
+            <div className="font-semibold">
               密钥文件丢失，请重新填写以下凭据：{unreadableChannelLabels.join("、")}
             </div>
-            <p className="text-xs text-amber-800">
+            <p className="leading-relaxed">
               对应渠道已保存的加密凭据无法解密。保存其他规则时会保留原密文不会被空值覆盖；只有重新填写新凭据或点击对应字段右侧「清除」才会替换。
             </p>
           </div>
@@ -455,14 +451,15 @@ export function NotifySettingsSection({
       {restoredCredentialLabels.length > 0 && (
         <div
           role="alert"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-start gap-2.5"
+          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] px-4 py-3 text-xs flex items-start gap-2.5"
         >
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1">
-            <div className="font-medium">
-              已恢复非敏感推送配置，备份不包含加密凭据与密钥文件，请重新填写以下凭据：{restoredCredentialLabels.join("、")}
+            <div className="font-semibold">
+              已恢复非敏感推送配置，备份不包含加密凭据与密钥文件，请重新填写以下凭据：
+              {restoredCredentialLabels.join("、")}
             </div>
-            <p className="text-xs text-amber-800">
+            <p className="leading-relaxed">
               如需继续使用对应渠道推送，请补充 Token 或密码后保存推送设置（无需凭据的渠道可忽略）。
             </p>
           </div>
@@ -470,23 +467,34 @@ export function NotifySettingsSection({
       )}
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-4 py-2.5 text-xs font-medium"
+        >
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div
+          role="status"
+          className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-4 py-2.5 text-xs font-medium"
+        >
           {notice}
         </div>
       )}
 
-      <form onSubmit={handleSaveSettings} className="space-y-6">
-        {/* Rules */}
-        <div className="rounded-xl border border-slate-200 p-4 space-y-4 bg-slate-50/40">
-          <h3 className="text-sm font-semibold text-slate-900">提醒规则</h3>
+      <form onSubmit={handleSaveSettings} className="space-y-5">
+        {/* Reminder Rules Panel */}
+        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+          <h3 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
+            提醒规则
+          </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="notify-lead-days" className="block text-xs font-medium text-slate-700 mb-1">
+              <label
+                htmlFor="notify-lead-days"
+                className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1.5"
+              >
                 提前提醒天数
                 <EnvOverrideBadge active={env.leadDays} />
               </label>
@@ -497,15 +505,18 @@ export function NotifySettingsSection({
                 value={leadDaysText}
                 onChange={(e) => setLeadDaysText(e.target.value)}
                 placeholder="3 或 7,3,1"
-                className="w-full h-9 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                className={`${INPUT_CLASS} lp-tabular`}
               />
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11.5px] text-[var(--lp-ink-muted)] mt-1">
                 默认 3 天，多个天数用逗号分隔（如 7,3,1）
               </p>
             </div>
 
             <div>
-              <label htmlFor="notify-send-time" className="block text-xs font-medium text-slate-700 mb-1">
+              <label
+                htmlFor="notify-send-time"
+                className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1.5"
+              >
                 每日发送时间
                 <EnvOverrideBadge active={env.sendTime} />
               </label>
@@ -515,21 +526,21 @@ export function NotifySettingsSection({
                 disabled={env.sendTime}
                 value={sendTime}
                 onChange={(e) => setSendTime(e.target.value)}
-                className="w-full h-9 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                className={`${INPUT_CLASS} lp-tabular`}
               />
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11.5px] text-[var(--lp-ink-muted)] mt-1">
                 按环境变量 TZ 所在时区计算（默认 09:00）
               </p>
             </div>
 
-            <div className="flex items-start pt-6">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <div className="flex items-start md:pt-7">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--lp-ink-primary)] cursor-pointer">
                 <input
                   type="checkbox"
                   disabled={env.trialEnabled}
                   checked={trialEnabled}
                   onChange={(e) => setTrialEnabled(e.target.checked)}
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="accent-[var(--lp-accent)]"
                 />
                 <span>
                   启用试用到期提醒
@@ -538,35 +549,37 @@ export function NotifySettingsSection({
               </label>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Channels Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* 3-Column Non-Nested Channel Config Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* ntfy */}
           <div
-            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
               settings.ntfy.tokenUnreadable && !env.ntfyToken
-                ? "border-amber-300"
-                : "border-slate-200"
+                ? "ring-1 ring-[var(--lp-warning-fg)]"
+                : ""
             }`}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--lp-hairline)]">
                 <div className="flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-indigo-600" />
-                  <span className="text-sm font-semibold text-slate-900">ntfy</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                  <Smartphone className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+                  <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
+                    ntfy
+                  </span>
+                  <span className="inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
                     推荐
                   </span>
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--lp-ink-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     aria-label="启用 ntfy 推送"
                     disabled={env.ntfyEnabled}
                     checked={ntfyEnabled}
                     onChange={(e) => setNtfyEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="accent-[var(--lp-accent)]"
                   />
                   <span>启用</span>
                   <EnvOverrideBadge active={env.ntfyEnabled} />
@@ -574,7 +587,10 @@ export function NotifySettingsSection({
               </div>
 
               <div>
-                <label htmlFor="ntfy-server-url" className="block text-xs font-medium text-slate-700 mb-1">
+                <label
+                  htmlFor="ntfy-server-url"
+                  className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                >
                   服务器地址
                   <EnvOverrideBadge active={env.ntfyServerUrl} />
                 </label>
@@ -585,12 +601,15 @@ export function NotifySettingsSection({
                   value={ntfyServerUrl}
                   onChange={(e) => setNtfyServerUrl(e.target.value)}
                   placeholder="https://ntfy.sh"
-                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div>
-                <label htmlFor="ntfy-topic" className="block text-xs font-medium text-slate-700 mb-1">
+                <label
+                  htmlFor="ntfy-topic"
+                  className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                >
                   Topic
                   <EnvOverrideBadge active={env.ntfyTopic} />
                 </label>
@@ -601,13 +620,16 @@ export function NotifySettingsSection({
                   value={ntfyTopic}
                   onChange={(e) => setNtfyTopic(e.target.value)}
                   placeholder="例如：my-finance-alerts"
-                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="ntfy-token" className="text-xs font-medium text-slate-700">
+                <div className="flex items-center justify-between mb-1 gap-2">
+                  <label
+                    htmlFor="ntfy-token"
+                    className="text-xs font-medium text-[var(--lp-ink-secondary)]"
+                  >
                     Token（可选）
                     <SecretStatusBadge
                       configured={settings.ntfy.tokenConfigured}
@@ -616,18 +638,19 @@ export function NotifySettingsSection({
                       markedClear={clearNtfyToken}
                     />
                   </label>
-                  {(settings.ntfy.tokenConfigured || settings.ntfy.tokenUnreadable) && !env.ntfyToken && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClearNtfyToken((v) => !v);
-                        setNtfyTokenDraft("");
-                      }}
-                      className="text-[11px] text-rose-600 hover:underline"
-                    >
-                      {clearNtfyToken ? "撤销清除" : "清除"}
-                    </button>
-                  )}
+                  {(settings.ntfy.tokenConfigured || settings.ntfy.tokenUnreadable) &&
+                    !env.ntfyToken && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClearNtfyToken((v) => !v);
+                          setNtfyTokenDraft("");
+                        }}
+                        className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                      >
+                        {clearNtfyToken ? "撤销清除" : "清除"}
+                      </button>
+                    )}
                 </div>
                 <input
                   id="ntfy-token"
@@ -640,51 +663,53 @@ export function NotifySettingsSection({
                     env.ntfyToken
                       ? "已由环境变量覆盖"
                       : settings.ntfy.tokenUnreadable
-                        ? "密钥丢失无法解密，请重填（留空保留原密文）"
+                        ? "密钥丢失无法解密，请重填"
                         : settings.ntfy.tokenConfigured
                           ? "已设置（留空保持不变）"
                           : "可选，填写 Access Token"
                   }
-                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <div className="pt-2.5 border-t border-[var(--lp-hairline)] flex justify-end">
               <button
                 type="button"
                 onClick={() => handleSendTest("ntfy")}
                 disabled={testingChannel !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-indigo-600" />
-                <span>{testingChannel === "ntfy" ? "发送中..." : "发送测试消息"}</span>
+                <Send className="w-3.5 h-3.5 text-[var(--lp-accent)]" aria-hidden="true" />
+                <span>{testingChannel === "ntfy" ? "发送中…" : "发送测试消息"}</span>
               </button>
             </div>
           </div>
 
           {/* Telegram */}
           <div
-            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
               settings.telegram.botTokenUnreadable && !env.telegramBotToken
-                ? "border-amber-300"
-                : "border-slate-200"
+                ? "ring-1 ring-[var(--lp-warning-fg)]"
+                : ""
             }`}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--lp-hairline)]">
                 <div className="flex items-center gap-2">
-                  <Send className="w-4 h-4 text-sky-600" />
-                  <span className="text-sm font-semibold text-slate-900">Telegram Bot</span>
+                  <Send className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+                  <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
+                    Telegram Bot
+                  </span>
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--lp-ink-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     aria-label="启用 Telegram 推送"
                     disabled={env.telegramEnabled}
                     checked={telegramEnabled}
                     onChange={(e) => setTelegramEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="accent-[var(--lp-accent)]"
                   />
                   <span>启用</span>
                   <EnvOverrideBadge active={env.telegramEnabled} />
@@ -692,8 +717,11 @@ export function NotifySettingsSection({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="tg-bot-token" className="text-xs font-medium text-slate-700">
+                <div className="flex items-center justify-between mb-1 gap-2">
+                  <label
+                    htmlFor="tg-bot-token"
+                    className="text-xs font-medium text-[var(--lp-ink-secondary)]"
+                  >
                     Bot Token
                     <SecretStatusBadge
                       configured={settings.telegram.botTokenConfigured}
@@ -702,18 +730,20 @@ export function NotifySettingsSection({
                       markedClear={clearTelegramBotToken}
                     />
                   </label>
-                  {(settings.telegram.botTokenConfigured || settings.telegram.botTokenUnreadable) && !env.telegramBotToken && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClearTelegramBotToken((v) => !v);
-                        setTelegramBotTokenDraft("");
-                      }}
-                      className="text-[11px] text-rose-600 hover:underline"
-                    >
-                      {clearTelegramBotToken ? "撤销清除" : "清除"}
-                    </button>
-                  )}
+                  {(settings.telegram.botTokenConfigured ||
+                    settings.telegram.botTokenUnreadable) &&
+                    !env.telegramBotToken && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClearTelegramBotToken((v) => !v);
+                          setTelegramBotTokenDraft("");
+                        }}
+                        className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                      >
+                        {clearTelegramBotToken ? "撤销清除" : "清除"}
+                      </button>
+                    )}
                 </div>
                 <input
                   id="tg-bot-token"
@@ -726,17 +756,20 @@ export function NotifySettingsSection({
                     env.telegramBotToken
                       ? "已由环境变量覆盖"
                       : settings.telegram.botTokenUnreadable
-                        ? "密钥丢失无法解密，请重填（留空保留原密文）"
+                        ? "密钥丢失无法解密，请重填"
                         : settings.telegram.botTokenConfigured
                           ? "已设置（留空保持不变）"
-                          : "123456789:ABCdef..."
+                          : "123456789:ABCdef…"
                   }
-                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div>
-                <label htmlFor="tg-chat-id" className="block text-xs font-medium text-slate-700 mb-1">
+                <label
+                  htmlFor="tg-chat-id"
+                  className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                >
                   Chat ID
                   <EnvOverrideBadge active={env.telegramChatId} />
                 </label>
@@ -747,46 +780,48 @@ export function NotifySettingsSection({
                   value={telegramChatId}
                   onChange={(e) => setTelegramChatId(e.target.value)}
                   placeholder="例如：123456789"
-                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  className={`${INPUT_CLASS} lp-tabular`}
                 />
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <div className="pt-2.5 border-t border-[var(--lp-hairline)] flex justify-end">
               <button
                 type="button"
                 onClick={() => handleSendTest("telegram")}
                 disabled={testingChannel !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-sky-600" />
-                <span>{testingChannel === "telegram" ? "发送中..." : "发送测试消息"}</span>
+                <Send className="w-3.5 h-3.5 text-[var(--lp-accent)]" aria-hidden="true" />
+                <span>{testingChannel === "telegram" ? "发送中…" : "发送测试消息"}</span>
               </button>
             </div>
           </div>
 
           {/* Email SMTP */}
           <div
-            className={`rounded-xl border p-4 flex flex-col justify-between space-y-4 ${
+            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
               settings.email.passwordUnreadable && !env.emailPassword
-                ? "border-amber-300"
-                : "border-slate-200"
+                ? "ring-1 ring-[var(--lp-warning-fg)]"
+                : ""
             }`}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--lp-hairline)]">
                 <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-teal-600" />
-                  <span className="text-sm font-semibold text-slate-900">邮件（SMTP）</span>
+                  <Mail className="w-4 h-4 text-[var(--lp-sub-accent)]" aria-hidden="true" />
+                  <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
+                    邮件（SMTP）
+                  </span>
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--lp-ink-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     aria-label="启用邮件推送"
                     disabled={env.emailEnabled}
                     checked={emailEnabled}
                     onChange={(e) => setEmailEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    className="accent-[var(--lp-accent)]"
                   />
                   <span>启用</span>
                   <EnvOverrideBadge active={env.emailEnabled} />
@@ -795,7 +830,10 @@ export function NotifySettingsSection({
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
-                  <label htmlFor="smtp-host" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="smtp-host"
+                    className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                  >
                     SMTP 主机
                     <EnvOverrideBadge active={env.emailHost} />
                   </label>
@@ -806,11 +844,14 @@ export function NotifySettingsSection({
                     value={emailHost}
                     onChange={(e) => setEmailHost(e.target.value)}
                     placeholder="smtp.example.com"
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label htmlFor="smtp-port" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="smtp-port"
+                    className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                  >
                     端口
                     <EnvOverrideBadge active={env.emailPort} />
                   </label>
@@ -823,14 +864,17 @@ export function NotifySettingsSection({
                     value={emailPortText}
                     onChange={(e) => setEmailPortText(e.target.value)}
                     placeholder="587"
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={`${INPUT_CLASS} lp-tabular`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="smtp-user" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="smtp-user"
+                    className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                  >
                     用户名
                     <EnvOverrideBadge active={env.emailUser} />
                   </label>
@@ -841,12 +885,15 @@ export function NotifySettingsSection({
                     value={emailUser}
                     onChange={(e) => setEmailUser(e.target.value)}
                     placeholder="user@example.com"
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="smtp-password" className="text-xs font-medium text-slate-700">
+                  <div className="flex items-center justify-between mb-1 gap-1">
+                    <label
+                      htmlFor="smtp-password"
+                      className="text-xs font-medium text-[var(--lp-ink-secondary)]"
+                    >
                       密码
                       <SecretStatusBadge
                         configured={settings.email.passwordConfigured}
@@ -855,18 +902,20 @@ export function NotifySettingsSection({
                         markedClear={clearEmailPassword}
                       />
                     </label>
-                    {(settings.email.passwordConfigured || settings.email.passwordUnreadable) && !env.emailPassword && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setClearEmailPassword((v) => !v);
-                          setEmailPasswordDraft("");
-                        }}
-                        className="text-[11px] text-rose-600 hover:underline"
-                      >
-                        {clearEmailPassword ? "撤销" : "清除"}
-                      </button>
-                    )}
+                    {(settings.email.passwordConfigured ||
+                      settings.email.passwordUnreadable) &&
+                      !env.emailPassword && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClearEmailPassword((v) => !v);
+                            setEmailPasswordDraft("");
+                          }}
+                          className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                        >
+                          {clearEmailPassword ? "撤销" : "清除"}
+                        </button>
+                      )}
                   </div>
                   <input
                     id="smtp-password"
@@ -884,14 +933,17 @@ export function NotifySettingsSection({
                             ? "已设置"
                             : "密码 / 授权码"
                     }
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="smtp-from" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="smtp-from"
+                    className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                  >
                     发件人
                     <EnvOverrideBadge active={env.emailFrom} />
                   </label>
@@ -902,11 +954,14 @@ export function NotifySettingsSection({
                     value={emailFrom}
                     onChange={(e) => setEmailFrom(e.target.value)}
                     placeholder="noreply@example.com"
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label htmlFor="smtp-to" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="smtp-to"
+                    className="block text-xs font-medium text-[var(--lp-ink-secondary)] mb-1"
+                  >
                     收件人
                     <EnvOverrideBadge active={env.emailTo} />
                   </label>
@@ -917,21 +972,21 @@ export function NotifySettingsSection({
                     value={emailTo}
                     onChange={(e) => setEmailTo(e.target.value)}
                     placeholder="me@example.com"
-                    className="w-full h-9 px-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <div className="pt-2.5 border-t border-[var(--lp-hairline)] flex justify-end">
               <button
                 type="button"
                 onClick={() => handleSendTest("email")}
                 disabled={testingChannel !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-teal-600" />
-                <span>{testingChannel === "email" ? "发送中..." : "发送测试消息"}</span>
+                <Send className="w-3.5 h-3.5 text-[var(--lp-sub-accent)]" aria-hidden="true" />
+                <span>{testingChannel === "email" ? "发送中…" : "发送测试消息"}</span>
               </button>
             </div>
           </div>
@@ -941,81 +996,90 @@ export function NotifySettingsSection({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <Save className="w-4 h-4" />
-            <span>{saving ? "保存中..." : "保存推送设置"}</span>
+            <Save className="w-4 h-4" aria-hidden="true" />
+            <span>{saving ? "保存中…" : "保存推送设置"}</span>
           </button>
         </div>
       </form>
 
-      {/* Recent 20 Notification Logs */}
-      <div className="space-y-3 pt-2 border-t border-slate-100">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">
-            最近发送记录（最近 {logs.length} / 20 条）
+      {/* Borderless Notification Logs Table */}
+      <section className="space-y-3 pt-2 border-t border-[var(--lp-hairline)]">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0 lp-tabular">
+            最近发送记录（{logs.length} / 20）
           </h3>
           <button
             type="button"
             onClick={refreshLogs}
             disabled={refreshingLogs}
-            className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface)] hover:text-[var(--lp-ink-primary)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshingLogs ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${refreshingLogs ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
             <span>刷新</span>
           </button>
         </div>
 
         {logs.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
+          <div className="py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)]">
             暂无发送记录。配置推送渠道后，可点击「发送测试消息」验证。
           </div>
         ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3 font-medium">时间</th>
-                  <th className="py-2.5 px-3 font-medium">渠道</th>
-                  <th className="py-2.5 px-3 font-medium">订阅 / 类型</th>
-                  <th className="py-2.5 px-3 font-medium">扣费 / 截止日</th>
-                  <th className="py-2.5 px-3 font-medium">状态</th>
-                  <th className="py-2.5 px-3 font-medium">失败原因</th>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
+                  <th className="py-2.5 px-3 whitespace-nowrap">时间</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">渠道</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">订阅 / 类型</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">扣费 / 截止日</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">状态</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">失败原因</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap" suppressHydrationWarning>
+                  <tr
+                    key={log.id}
+                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                  >
+                    <td
+                      className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
+                      suppressHydrationWarning
+                    >
                       {formatTimestamp(log.sentAt)}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-800">
+                    <td className="py-2.5 px-3 whitespace-nowrap font-medium text-[var(--lp-ink-primary)]">
                       {channelLabel(log.channel)}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-800">
+                    <td className="py-2.5 px-3 text-[var(--lp-ink-primary)]">
                       <span className="font-medium">{log.subscriptionName || "—"}</span>
-                      <span className="ml-1.5 text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      <span className="ml-1.5 inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]">
                         {eventTypeLabel(log)}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono text-[var(--lp-ink-secondary)] whitespace-nowrap">
                       {log.eventType === "test" ? "—" : log.dueDate}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       {log.status === "sent" ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                           <span>成功</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-rose-700 font-medium">
-                          <AlertTriangle className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]">
+                          <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                           <span>失败</span>
                         </span>
                       )}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-rose-600 max-w-xs truncate"
+                      className="py-2.5 px-3 text-[var(--lp-danger-fg)] max-w-xs truncate"
                       title={log.errorMessage || undefined}
                     >
                       {log.errorMessage || "—"}
@@ -1026,7 +1090,7 @@ export function NotifySettingsSection({
             </table>
           </div>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

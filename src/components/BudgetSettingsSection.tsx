@@ -292,7 +292,7 @@ export function BudgetSettingsSection({
                   <div className="min-w-0">
                     <CategoryBadge name={cat.name} color={cat.color} />
                     {mode === "override" && catDefault !== undefined && (
-                      <div className="text-[11px] text-[var(--lp-ink-muted)] lp-tabular mt-1">
+                      <div className="text-xs text-[var(--lp-ink-muted)] lp-tabular mt-1 whitespace-nowrap">
                         默认 {formatCentsToYuan(catDefault)}
                       </div>
                     )}

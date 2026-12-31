@@ -56,7 +56,7 @@ function eventTypeLabel(log: NotificationLogItem): string {
 function EnvOverrideBadge({ active }: { active: boolean }) {
   if (!active) return null;
   return (
-    <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)]">
+    <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] whitespace-nowrap">
       环境变量优先
     </span>
   );
@@ -75,28 +75,28 @@ function SecretStatusBadge({
 }) {
   if (overriddenByEnv) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)]">
+      <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] whitespace-nowrap">
         已设置（环境变量）
       </span>
     );
   }
   if (markedClear) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]">
+      <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] whitespace-nowrap">
         保存后清除
       </span>
     );
   }
   if (unreadable) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]">
+      <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] whitespace-nowrap">
         无法解密
       </span>
     );
   }
   return (
     <span
-      className={`ml-1.5 inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium ${
+      className={`ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium whitespace-nowrap ${
         configured
           ? "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]"
           : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
@@ -507,7 +507,7 @@ export function NotifySettingsSection({
                 placeholder="3 或 7,3,1"
                 className={`${INPUT_CLASS} lp-tabular`}
               />
-              <p className="text-[11.5px] text-[var(--lp-ink-muted)] mt-1">
+              <p className="text-xs text-[var(--lp-ink-muted)] mt-1">
                 默认 3 天，多个天数用逗号分隔（如 7,3,1）
               </p>
             </div>
@@ -528,7 +528,7 @@ export function NotifySettingsSection({
                 onChange={(e) => setSendTime(e.target.value)}
                 className={`${INPUT_CLASS} lp-tabular`}
               />
-              <p className="text-[11.5px] text-[var(--lp-ink-muted)] mt-1">
+              <p className="text-xs text-[var(--lp-ink-muted)] mt-1">
                 按环境变量 TZ 所在时区计算（默认 09:00）
               </p>
             </div>
@@ -568,7 +568,7 @@ export function NotifySettingsSection({
                   <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
                     ntfy
                   </span>
-                  <span className="inline-flex items-center px-1.5 h-4 rounded-full text-[10.5px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
+                  <span className="inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] whitespace-nowrap">
                     推荐
                   </span>
                 </div>
@@ -646,7 +646,7 @@ export function NotifySettingsSection({
                           setClearNtfyToken((v) => !v);
                           setNtfyTokenDraft("");
                         }}
-                        className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[var(--lp-danger-fg)] hover:underline whitespace-nowrap cursor-pointer"
                       >
                         {clearNtfyToken ? "撤销清除" : "清除"}
                       </button>
@@ -739,7 +739,7 @@ export function NotifySettingsSection({
                           setClearTelegramBotToken((v) => !v);
                           setTelegramBotTokenDraft("");
                         }}
-                        className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[var(--lp-danger-fg)] hover:underline whitespace-nowrap cursor-pointer"
                       >
                         {clearTelegramBotToken ? "撤销清除" : "清除"}
                       </button>
@@ -911,7 +911,7 @@ export function NotifySettingsSection({
                             setClearEmailPassword((v) => !v);
                             setEmailPasswordDraft("");
                           }}
-                          className="text-[11px] font-medium text-[var(--lp-danger-fg)] hover:underline cursor-pointer"
+                          className="text-xs font-medium text-[var(--lp-danger-fg)] hover:underline whitespace-nowrap cursor-pointer"
                         >
                           {clearEmailPassword ? "撤销" : "清除"}
                         </button>
@@ -1030,56 +1030,71 @@ export function NotifySettingsSection({
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full table-fixed text-left border-collapse">
+              <colgroup>
+                <col className="w-[164px]" />
+                <col className="w-[96px]" />
+                <col className="w-[28%]" />
+                <col className="w-[116px]" />
+                <col className="w-[88px]" />
+                <col />
+              </colgroup>
               <thead>
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
-                  <th className="py-2.5 px-3 whitespace-nowrap">时间</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">渠道</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">订阅 / 类型</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">扣费 / 截止日</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">状态</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">失败原因</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">时间</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">渠道</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">订阅 / 类型</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">扣费 / 截止日</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">状态</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">失败原因</th>
                 </tr>
               </thead>
               <tbody>
                 {logs.map((log) => (
                   <tr
                     key={log.id}
-                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
                   >
                     <td
-                      className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
+                      className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
                       suppressHydrationWarning
                     >
                       {formatTimestamp(log.sentAt)}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap font-medium text-[var(--lp-ink-primary)]">
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap font-medium text-[var(--lp-ink-primary)]">
                       {channelLabel(log.channel)}
                     </td>
-                    <td className="py-2.5 px-3 text-[var(--lp-ink-primary)]">
-                      <span className="font-medium">{log.subscriptionName || "—"}</span>
-                      <span className="ml-1.5 inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]">
-                        {eventTypeLabel(log)}
-                      </span>
+                    <td className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-primary)]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          title={log.subscriptionName || undefined}
+                          className="font-medium truncate"
+                        >
+                          {log.subscriptionName || "—"}
+                        </span>
+                        <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] whitespace-nowrap shrink-0">
+                          {eventTypeLabel(log)}
+                        </span>
+                      </div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[var(--lp-ink-secondary)] whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-left align-middle font-mono text-[var(--lp-ink-secondary)] whitespace-nowrap">
                       {log.eventType === "test" ? "—" : log.dueDate}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                       {log.status === "sent" ? (
-                        <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
-                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] whitespace-nowrap">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>成功</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]">
-                          <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] whitespace-nowrap">
+                          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>失败</span>
                         </span>
                       )}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-[var(--lp-danger-fg)] max-w-xs truncate"
+                      className="py-2.5 px-3 text-left align-middle text-[var(--lp-danger-fg)] truncate"
                       title={log.errorMessage || undefined}
                     >
                       {log.errorMessage || "—"}

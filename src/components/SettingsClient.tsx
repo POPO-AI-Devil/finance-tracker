@@ -345,12 +345,17 @@ export function SettingsClient({
 
               {/* Borderless Category Usage Table */}
               <div className="w-full overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <colgroup>
+                    <col className="w-[40%]" />
+                    <col />
+                    <col className="w-[180px]" />
+                  </colgroup>
                   <thead>
                     <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] tracking-[0.01em] border-b border-[var(--lp-hairline-strong)]">
-                      <th className="py-2.5 px-3">分类</th>
-                      <th className="py-2.5 px-3">关联记录</th>
-                      <th className="py-2.5 px-3 text-right">操作</th>
+                      <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">分类</th>
+                      <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">关联记录</th>
+                      <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -359,25 +364,25 @@ export function SettingsClient({
                       return (
                         <tr
                           key={cat.id}
-                          className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13px]"
+                          className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13px]"
                         >
-                          <td className="py-2.5 px-3">
-                            <div className="inline-flex items-center gap-2">
+                          <td className="py-2.5 px-3 text-left align-middle">
+                            <div className="flex items-center gap-2 min-w-0">
                               <CategoryBadge name={cat.name} color={cat.color} />
                               {cat.isPreset && (
-                                <span className="inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]">
+                                <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] whitespace-nowrap shrink-0">
                                   预置
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-xs text-[var(--lp-ink-secondary)] lp-tabular">
+                          <td className="py-2.5 px-3 text-left align-middle text-xs text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                             {cat.purchaseCount} 笔购物 · {cat.subscriptionCount} 项订阅
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             {cat.isProtected ? (
-                              <span className="inline-flex items-center gap-1 text-xs text-[var(--lp-ink-muted)]">
-                                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-1 text-xs text-[var(--lp-ink-muted)] whitespace-nowrap">
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>默认分类（不可删除）</span>
                               </span>
                             ) : (
@@ -385,9 +390,9 @@ export function SettingsClient({
                                 type="button"
                                 onClick={() => setDeleteTarget(cat)}
                                 aria-label={`删除分类 ${cat.name}`}
-                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] transition-colors duration-150 cursor-pointer"
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] whitespace-nowrap transition-colors duration-150 cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>删除{totalUsage > 0 ? "并迁移" : ""}</span>
                               </button>
                             )}

@@ -24,7 +24,7 @@ export function countActiveAdvancedPurchaseFilters(
 }
 
 const primarySelectClass =
-  "h-[34px] px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] border-0 transition-colors duration-150 cursor-pointer";
+  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] border-0 transition-colors duration-150 cursor-pointer";
 
 const advancedInputClass =
   "h-[30px] px-2.5 text-[12.5px] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]";

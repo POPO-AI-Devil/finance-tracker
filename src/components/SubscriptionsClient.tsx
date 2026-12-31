@@ -719,10 +719,21 @@ export function SubscriptionsClient({
         className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
       >
         <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
-          <table className="w-full border-collapse text-left">
+          <table className="w-full table-fixed border-collapse text-left">
+            <colgroup>
+              <col className="w-[40px]" />
+              <col />
+              <col className="w-[15%]" />
+              <col className="w-[120px]" />
+              <col className="w-[96px]" />
+              <col className="w-[16%]" />
+              <col className="w-[92px]" />
+              <col className="w-[132px]" />
+              <col className="w-[132px]" />
+            </colgroup>
             <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-                <th className="pl-3 pr-2 py-2.5 w-10">
+                <th className="pl-3 pr-2 py-2.5 text-left align-middle">
                   <input
                     ref={selectAllCheckboxRef}
                     type="checkbox"
@@ -733,12 +744,14 @@ export function SubscriptionsClient({
                     className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                   />
                 </th>
-                <th className="px-3 py-2.5 min-w-[200px] whitespace-nowrap">订阅服务</th>
-                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
-                <th className="px-3 py-2.5 w-[164px] whitespace-nowrap">周期金额</th>
-                <th className="px-3 py-2.5 w-[190px] whitespace-nowrap">下次提醒日期</th>
-                <th className="px-3 py-2.5 w-[88px] whitespace-nowrap">状态</th>
-                <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">操作</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">订阅名称</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">服务商</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">分类</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">计费周期</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">下次提醒日期</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">状态</th>
+                <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">周期金额</th>
+                <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">操作</th>
               </tr>
             </thead>
             {items.length > 0 && (
@@ -748,24 +761,34 @@ export function SubscriptionsClient({
                   const checked = batch.selectedIds.includes(item.id);
                   const isActiveDrawer = detailId === item.id;
                   const reminderBadge = getSubscriptionReminderBadge(item);
-                  const metaParts = [
-                    item.provider,
-                    item.paymentMethod,
-                    !item.autoRenew ? "到期不续" : "",
+                  const cycleText = cycleLabel(item.billingCycle, item.intervalMonths);
+                  const providerTitle = item.provider
+                    ? [item.provider, item.paymentMethod, !item.autoRenew ? "到期不续" : ""]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : undefined;
+                  const amountTitleParts = [
+                    `${formatCentsToYuan(item.amountCents)} · ${cycleText}`,
+                    item.currency !== "CNY"
+                      ? `原币 ${item.currency} ${formatOriginalAmount(item.originalAmountCents, item.currency)}`
+                      : "",
+                    item.billingCycle !== "monthly"
+                      ? `折合 ${formatCentsToYuan(item.monthlyEquivalentCents)} / 月`
+                      : "",
                   ].filter(Boolean);
 
                   return (
                     <tr
                       key={item.id}
                       onClick={() => openDetailDrawer(item)}
-                      className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                      className={`h-[50px] border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
                         checked || isActiveDrawer
                           ? "bg-[var(--lp-accent-soft)]"
                           : "hover:bg-[var(--lp-surface)]"
                       }`}
                     >
                       <td
-                        className={`pl-3 pr-2 py-3 ${
+                        className={`pl-3 pr-2 py-2.5 text-left align-middle ${
                           item.dueSoon ? "shadow-[inset_3px_0_0_var(--lp-warning-fg)]" : ""
                         }`}
                         onClick={(e) => e.stopPropagation()}
@@ -779,71 +802,52 @@ export function SubscriptionsClient({
                         />
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2.5 text-left align-middle">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             aria-hidden="true"
-                            className="w-7 h-7 rounded-[7px] bg-[var(--lp-surface-strong)] text-[var(--lp-ink-primary)] text-[11.5px] font-semibold inline-flex items-center justify-center shrink-0"
+                            className="w-7 h-7 rounded-[7px] bg-[var(--lp-surface-strong)] text-[var(--lp-ink-primary)] text-xs font-semibold inline-flex items-center justify-center shrink-0"
                           >
                             {getSubscriptionInitials(item.name, item.provider)}
                           </span>
-                          <div className="min-w-0">
-                            <div
-                              className={`font-medium leading-snug ${
-                                isCancelled
-                                  ? "line-through text-[var(--lp-ink-muted)]"
-                                  : "text-[var(--lp-ink-primary)]"
-                              }`}
-                            >
-                              {item.name}
-                            </div>
-                            {metaParts.length > 0 && (
-                              <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 leading-snug break-all">
-                                {metaParts.join(" · ")}
-                              </div>
-                            )}
-                            {item.note && (
-                              <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5 truncate max-w-[260px] xl:max-w-[420px]">
-                                {item.note}
-                              </div>
-                            )}
-                          </div>
+                          <span
+                            title={item.note ? `${item.name} — ${item.note}` : item.name}
+                            className={`min-w-0 truncate font-medium ${
+                              isCancelled
+                                ? "line-through text-[var(--lp-ink-muted)]"
+                                : "text-[var(--lp-ink-primary)]"
+                            }`}
+                          >
+                            {item.name}
+                          </span>
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td
+                        title={providerTitle}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
+                        {item.provider || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+
+                      <td className="px-3 py-2.5 text-left align-middle whitespace-nowrap">
                         <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                       </td>
 
-                      <td className="px-3 py-3 lp-tabular whitespace-nowrap">
-                        <div className="font-semibold text-[var(--lp-ink-primary)]">
-                          {formatCentsToYuan(item.amountCents)}
-                          <span className="text-xs font-normal text-[var(--lp-ink-muted)] ml-1">
-                            · {cycleLabel(item.billingCycle, item.intervalMonths)}
-                          </span>
-                        </div>
-                        {item.currency !== "CNY" ? (
-                          <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
-                            {item.currency}{" "}
-                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
-                          </div>
-                        ) : item.billingCycle !== "monthly" ? (
-                          <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
-                            折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
-                          </div>
-                        ) : null}
+                      <td className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] whitespace-nowrap">
+                        {cycleText}
                       </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap lp-tabular">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-medium text-[var(--lp-ink-primary)]">
+                      <td className="px-3 py-2.5 text-left align-middle whitespace-nowrap lp-tabular">
+                        <div className="flex items-center gap-2 flex-nowrap min-w-0 overflow-hidden">
+                          <span className="font-medium text-[var(--lp-ink-primary)] shrink-0">
                             {item.reminderKind === "trial" && item.trialEndDate
                               ? item.trialEndDate
                               : item.nextBillingDate}
                           </span>
                           {reminderBadge && (
                             <span
-                              className={`inline-flex items-center h-[21px] px-2 rounded-full text-[11.5px] font-medium ${
+                              className={`inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${
                                 reminderBadge.tone === "warning"
                                   ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] font-semibold"
                                   : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
@@ -856,16 +860,16 @@ export function SubscriptionsClient({
                             item.status === "active" &&
                             !item.expired &&
                             item.daysUntilNextBilling > 7 && (
-                              <span className="text-xs text-[var(--lp-ink-muted)]">
+                              <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] whitespace-nowrap shrink-0">
                                 {item.daysUntilNextBilling}天后
                               </span>
                             )}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-left align-middle whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium ${getSubscriptionStatusPillClass(item)}`}
+                          className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium whitespace-nowrap ${getSubscriptionStatusPillClass(item)}`}
                         >
                           {item.inTrial && item.status === "active"
                             ? "试用中"
@@ -874,14 +878,21 @@ export function SubscriptionsClient({
                       </td>
 
                       <td
-                        className="px-3 py-3 text-right whitespace-nowrap"
+                        title={amountTitleParts.join(" · ")}
+                        className="px-3 py-2.5 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap"
+                      >
+                        {formatCentsToYuan(item.amountCents)}
+                      </td>
+
+                      <td
+                        className="px-3 py-2.5 text-right align-middle whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => openDetailDrawer(item)}
-                            className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs transition-colors duration-150 cursor-pointer ${
+                            className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                               item.dueSoon
                                 ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold hover:bg-[#dfe8fd]"
                                 : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] font-medium hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)]"
@@ -893,7 +904,7 @@ export function SubscriptionsClient({
                             type="button"
                             onClick={() => openEditModal(item)}
                             aria-label={`编辑 ${item.name}`}
-                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)] inline-flex items-center justify-center shrink-0 transition-colors duration-150 cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>

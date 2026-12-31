@@ -137,7 +137,7 @@ function AnnualChartTooltip({
           {formatCentsToYuan(datum.subscriptionCents)}
         </span>
       </div>
-      <div className="pt-1 border-t border-[var(--lp-hairline)] text-[11px] text-[var(--lp-accent)] font-medium">
+      <div className="pt-1 border-t border-[var(--lp-hairline)] text-xs text-[var(--lp-accent)] font-medium">
         点击柱子查看当月购物流水 →
       </div>
     </div>
@@ -429,7 +429,7 @@ export function AnnualClient({
                   type="button"
                   aria-pressed={chartMode === "total"}
                   onClick={() => setChartMode("total")}
-                  className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                  className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                     chartMode === "total"
                       ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                       : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -441,7 +441,7 @@ export function AnnualClient({
                   type="button"
                   aria-pressed={chartMode === "stack"}
                   onClick={() => setChartMode("stack")}
-                  className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                  className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                     chartMode === "stack"
                       ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                       : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -611,7 +611,7 @@ export function AnnualClient({
                           }}
                         />
                       </div>
-                      <span className="text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular shrink-0">
+                      <span className="text-xs text-[var(--lp-ink-muted)] lp-tabular shrink-0 whitespace-nowrap">
                         购 {formatCentsToYuan(item.purchaseCents)} · 订{" "}
                         {formatCentsToYuan(item.subscriptionCents)}
                       </span>
@@ -640,31 +640,40 @@ export function AnnualClient({
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full table-fixed text-left border-collapse">
+                <colgroup>
+                  <col className="w-[56px]" />
+                  <col />
+                  <col className="w-[80px]" />
+                  <col className="w-[136px]" />
+                </colgroup>
                 <thead>
                   <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
-                    <th className="py-2 pr-2 w-10">排名</th>
-                    <th className="py-2 pr-3">服务商</th>
-                    <th className="py-2 pr-3 text-right whitespace-nowrap">占比</th>
-                    <th className="py-2 text-right whitespace-nowrap">实付合计</th>
+                    <th className="py-2 pr-2 text-left align-middle whitespace-nowrap">排名</th>
+                    <th className="py-2 pr-3 text-left align-middle whitespace-nowrap">服务商</th>
+                    <th className="py-2 pr-3 text-right align-middle whitespace-nowrap">占比</th>
+                    <th className="py-2 text-right align-middle whitespace-nowrap">实付合计</th>
                   </tr>
                 </thead>
                 <tbody>
                   {summary.providerRanking.map((row) => (
                     <tr
                       key={row.provider}
-                      className="border-b border-[var(--lp-hairline)] last:border-b-0 text-[13px]"
+                      className="h-10 border-b border-[var(--lp-hairline)] last:border-b-0 text-[13px]"
                     >
-                      <td className="py-2 pr-2 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
+                      <td className="py-2 pr-2 text-left align-middle text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular whitespace-nowrap">
                         #{row.rank}
                       </td>
-                      <td className="py-2 pr-3 font-medium text-[var(--lp-ink-primary)] break-all">
+                      <td
+                        title={row.provider}
+                        className="py-2 pr-3 text-left align-middle font-medium text-[var(--lp-ink-primary)] truncate"
+                      >
                         {row.provider}
                       </td>
-                      <td className="py-2 pr-3 text-right text-xs text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right align-middle text-xs text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                         {row.percentage}%
                       </td>
-                      <td className="py-2 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                      <td className="py-2 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                         {formatCentsToYuan(row.totalCents)}
                       </td>
                     </tr>
@@ -700,39 +709,61 @@ export function AnnualClient({
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full table-fixed text-left border-collapse">
+              <colgroup>
+                <col className="w-[64px]" />
+                <col />
+                <col className="w-[18%]" />
+                <col className="w-[128px]" />
+                <col className="w-[12%]" />
+                <col className="w-[120px]" />
+                <col className="w-[140px]" />
+              </colgroup>
               <thead>
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] tracking-[0.01em] border-b border-[var(--lp-hairline-strong)]">
-                  <th className="py-2.5 px-3 w-14 whitespace-nowrap">排名</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">商品名称</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">分类</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">消费日期</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">服务商 / 渠道</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">实付金额</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">排名</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">商品名称</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">服务商</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">分类</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">渠道</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">消费日期</th>
+                  <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">实付金额</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.topPurchases.map((item, idx) => (
                   <tr
                     key={item.id}
-                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
                   >
-                    <td className="py-3 px-3 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
+                    <td className="py-2.5 px-3 text-left align-middle text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular whitespace-nowrap">
                       #{idx + 1}
                     </td>
-                    <td className="py-3 px-3 font-medium text-[var(--lp-ink-primary)]">
+                    <td
+                      title={item.name}
+                      className="py-2.5 px-3 text-left align-middle font-medium text-[var(--lp-ink-primary)] truncate"
+                    >
                       {item.name}
                     </td>
-                    <td className="py-3 px-3">
+                    <td
+                      title={item.provider || undefined}
+                      className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                    >
+                      {item.provider || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                    </td>
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                       <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                     </td>
-                    <td className="py-3 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                    <td
+                      title={item.channel || undefined}
+                      className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                    >
+                      {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                    </td>
+                    <td className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                       {item.purchaseDate}
                     </td>
-                    <td className="py-3 px-3 text-xs text-[var(--lp-ink-secondary)]">
-                      {[item.provider, item.channel].filter(Boolean).join(" · ") || "—"}
-                    </td>
-                    <td className="py-3 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                       {formatCentsToYuan(item.amountCents)}
                     </td>
                   </tr>

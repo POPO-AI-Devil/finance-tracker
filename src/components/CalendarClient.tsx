@@ -487,7 +487,7 @@ export function CalendarClient({
               return (
                 <div
                   key={cell.key}
-                  className={`min-h-[76px] lg:min-h-0 p-1.5 xl:p-2 bg-[var(--lp-canvas)] ${borderClasses} flex flex-col gap-1 overflow-hidden`}
+                  className={`min-h-[76px] min-w-0 lg:min-h-0 p-1.5 xl:p-2 bg-[var(--lp-canvas)] ${borderClasses} flex flex-col gap-1 overflow-hidden`}
                 >
                   <time
                     dateTime={cell.date}
@@ -501,7 +501,7 @@ export function CalendarClient({
                   </time>
 
                   {dayEvents.length > 0 && (
-                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1">
+                    <div className="flex-1 min-h-0 min-w-0 overflow-y-auto space-y-1">
                       {dayEvents.map((ev) => {
                         const label = `${ev.subName} · ${CALENDAR_STATUS_LABELS[ev.status]} ${formatCentsToYuan(ev.amountCents)}`;
                         return (
@@ -511,10 +511,12 @@ export function CalendarClient({
                             title={label}
                             aria-label={label}
                             onClick={() => handleOpenEvent(ev)}
-                            className={`w-full text-left px-2 py-1 rounded-[var(--lp-radius-xs)] text-[11.5px] font-medium flex items-center justify-between gap-1.5 transition-all duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
+                            className={`w-full min-w-0 overflow-hidden text-left px-2 py-1 rounded-[var(--lp-radius-xs)] text-xs font-medium flex items-center justify-between gap-1.5 transition-all duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
                           >
-                            <span className="truncate">{ev.subName}</span>
-                            <span className="shrink-0 lp-tabular font-semibold">
+                            <span title={ev.subName} className="min-w-0 truncate">
+                              {ev.subName}
+                            </span>
+                            <span className="shrink-0 whitespace-nowrap lp-tabular font-semibold">
                               {formatCalendarPillAmount(ev.amountCents)}
                             </span>
                           </button>
@@ -567,7 +569,7 @@ export function CalendarClient({
             {/* Period Amount Summary Block */}
             <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11.5px] font-medium text-[var(--lp-ink-muted)] lp-tabular">
+                <div className="text-xs font-medium text-[var(--lp-ink-muted)] lp-tabular">
                   {liveSelectedEvent.dueDate} 当期扣款（
                   {cycleLabel(
                     liveSelectedEvent.billingCycle,
@@ -597,15 +599,15 @@ export function CalendarClient({
 
             {/* 2x2 Subscription Metadata Grid */}
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              <div>
-                <div className="text-[11.5px] text-[var(--lp-ink-muted)] mb-1">消费分类</div>
+              <div className="min-w-0">
+                <div className="text-xs text-[var(--lp-ink-muted)] mb-1">消费分类</div>
                 <CategoryBadge
                   name={liveSelectedEvent.categoryName}
                   color={liveSelectedEvent.categoryColor}
                 />
               </div>
-              <div>
-                <div className="text-[11.5px] text-[var(--lp-ink-muted)] mb-1">扣费周期</div>
+              <div className="min-w-0">
+                <div className="text-xs text-[var(--lp-ink-muted)] mb-1">扣费周期</div>
                 <div className="text-[13px] font-medium text-[var(--lp-ink-primary)]">
                   {cycleLabel(
                     liveSelectedEvent.billingCycle,
@@ -613,14 +615,14 @@ export function CalendarClient({
                   )}
                 </div>
               </div>
-              <div>
-                <div className="text-[11.5px] text-[var(--lp-ink-muted)] mb-1">续费方式</div>
+              <div className="min-w-0">
+                <div className="text-xs text-[var(--lp-ink-muted)] mb-1">续费方式</div>
                 <div className="text-[13px] font-medium text-[var(--lp-ink-primary)]">
                   {liveSelectedEvent.autoRenew ? "自动续费" : "到期不续"}
                 </div>
               </div>
-              <div>
-                <div className="text-[11.5px] text-[var(--lp-ink-muted)] mb-1">折合月均</div>
+              <div className="min-w-0">
+                <div className="text-xs text-[var(--lp-ink-muted)] mb-1">折合月均</div>
                 <div className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular">
                   {formatCentsToYuan(liveSelectedEvent.monthlyEquivalentCents)} / 月
                 </div>
@@ -652,7 +654,7 @@ export function CalendarClient({
                   <span className="text-xs font-semibold text-[var(--lp-ink-primary)]">
                     本期快速核销
                   </span>
-                  <span className="text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular">
+                  <span className="text-xs text-[var(--lp-ink-muted)] lp-tabular">
                     {activePeriodCharge.dueDate}
                   </span>
                 </div>
@@ -718,7 +720,7 @@ export function CalendarClient({
                   扣款历史与逐笔核销
                 </h3>
                 {chargeRows && (
-                  <span className="text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular">
+                  <span className="text-xs text-[var(--lp-ink-muted)] lp-tabular">
                     共 {chargeRows.length} 期
                   </span>
                 )}
@@ -760,18 +762,18 @@ export function CalendarClient({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular">
+                          <div className="flex items-center gap-1.5 flex-nowrap">
+                            <span className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                               {row.dueDate}
                             </span>
                             <span
-                              className={`inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium ${statusBadgeClass(row.status)}`}
+                              className={`inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${statusBadgeClass(row.status)}`}
                             >
                               {CHARGE_STATUS_LABELS[row.status]}
                             </span>
                           </div>
                           {row.currency !== "CNY" && row.originalAmountCents > 0 && (
-                            <div className="text-[11px] text-[var(--lp-ink-muted)] lp-tabular mt-0.5">
+                            <div className="text-xs text-[var(--lp-ink-muted)] lp-tabular mt-0.5 whitespace-nowrap">
                               {row.currency}{" "}
                               {formatOriginalAmount(row.originalAmountCents, row.currency)}
                             </div>
@@ -779,7 +781,7 @@ export function CalendarClient({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[13px] font-semibold text-[var(--lp-ink-primary)] lp-tabular mr-1">
+                          <span className="text-[13px] font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap mr-1">
                             {formatCentsToYuan(row.amountCents)}
                           </span>
 
@@ -789,7 +791,7 @@ export function CalendarClient({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleUpdateChargeStatus(row, "paid")}
-                                className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] text-[var(--lp-accent)] text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                                className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] text-[var(--lp-accent)] text-xs font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                               >
                                 {busy ? "…" : "确认已付"}
                               </button>
@@ -797,7 +799,7 @@ export function CalendarClient({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleUpdateChargeStatus(row, "skipped")}
-                                className="h-[26px] px-2 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] text-xs font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                                className="h-[26px] px-2 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] text-xs font-medium whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                               >
                                 跳过
                               </button>
@@ -807,7 +809,7 @@ export function CalendarClient({
                               type="button"
                               disabled={busy}
                               onClick={() => void handleUpdateChargeStatus(row, "pending")}
-                              className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] text-xs font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                              className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] text-xs font-medium whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                             >
                               {busy ? "…" : "改待确认"}
                             </button>
@@ -816,7 +818,7 @@ export function CalendarClient({
                               type="button"
                               disabled={busy}
                               onClick={() => void handleUpdateChargeStatus(row, "paid")}
-                              className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] text-xs font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                              className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] text-xs font-medium whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                             >
                               {busy ? "…" : "恢复已付"}
                             </button>

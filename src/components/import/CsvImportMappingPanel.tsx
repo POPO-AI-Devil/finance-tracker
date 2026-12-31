@@ -96,7 +96,7 @@ export function CsvImportMappingPanel({
                     {def.label}
                     {def.required && <span className="text-rose-600 ml-0.5">*</span>}
                   </span>
-                  {def.hint && <span className="ml-1 text-[11px] text-slate-400">({def.hint})</span>}
+                  {def.hint && <span className="ml-1 text-xs text-slate-400">({def.hint})</span>}
                   <select
                     aria-label={`映射字段 ${def.label}`}
                     value={value}
@@ -172,7 +172,7 @@ export function CsvImportMappingPanel({
               >
                 <div className="min-w-0">
                   <div className="font-medium text-slate-800 truncate">{cat.name}</div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-xs text-slate-500">
                     共 {cat.count} 条记录
                     {!cat.validForCreate && cat.validationError && (
                       <span className="ml-1 text-rose-600">· {cat.validationError}</span>

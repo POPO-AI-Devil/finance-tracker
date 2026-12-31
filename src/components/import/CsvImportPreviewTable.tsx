@@ -12,31 +12,31 @@ const PAGE_SIZE = 50;
 function statusBadge(status: CsvRowStatus) {
   if (status === "ready") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-        <CheckCircle2 className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
         可导入
       </span>
     );
   }
   if (status === "duplicate") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-        <Copy className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+        <Copy className="w-3 h-3 shrink-0" />
         疑似重复
       </span>
     );
   }
   if (status === "refund") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">
-        <Info className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
+        <Info className="w-3 h-3 shrink-0" />
         退款跳过
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
-      <AlertCircle className="w-3 h-3" />
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+      <AlertCircle className="w-3 h-3 shrink-0" />
       有错误
     </span>
   );
@@ -201,16 +201,25 @@ export function CsvImportPreviewTable({
 
       {/* Rows Table */}
       <div className="overflow-x-auto border border-slate-200 rounded-xl">
-        <table className="w-full text-left text-xs">
+        <table className="w-full table-fixed text-left text-xs border-collapse">
+          <colgroup>
+            <col className="w-[64px]" />
+            <col className="w-[144px]" />
+            <col className="w-[20%]" />
+            <col className="w-[128px]" />
+            <col className="w-[104px]" />
+            <col className="w-[116px]" />
+            <col />
+          </colgroup>
           <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
             <tr>
-              <th className="py-2.5 px-3 font-medium w-14">行号</th>
-              <th className="py-2.5 px-3 font-medium w-36">状态</th>
-              <th className="py-2.5 px-3 font-medium">名称</th>
-              <th className="py-2.5 px-3 font-medium whitespace-nowrap">金额</th>
-              <th className="py-2.5 px-3 font-medium whitespace-nowrap">日期</th>
-              <th className="py-2.5 px-3 font-medium whitespace-nowrap">分类</th>
-              <th className="py-2.5 px-3 font-medium">校验说明</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">行号</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">状态</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">名称</th>
+              <th className="py-2.5 px-3 text-right align-middle font-medium whitespace-nowrap">金额</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">日期</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">分类</th>
+              <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">校验说明</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -224,28 +233,41 @@ export function CsvImportPreviewTable({
               pageErrors.map((errItem) => {
                 const detail = previewByRowNumber.get(errItem.rowNumber);
                 return (
-                  <tr key={errItem.rowNumber} className="hover:bg-slate-50/70 align-top">
-                    <td className="py-2.5 px-3 font-mono text-slate-500">#{errItem.rowNumber}</td>
-                    <td className="py-2.5 px-3">{statusBadge("error")}</td>
-                    <td className="py-2.5 px-3 text-slate-800 font-medium max-w-48 break-words">
+                  <tr key={errItem.rowNumber} className="h-11 hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-500 whitespace-nowrap">
+                      #{errItem.rowNumber}
+                    </td>
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
+                      {statusBadge("error")}
+                    </td>
+                    <td
+                      title={detail?.name || undefined}
+                      className="py-2.5 px-3 text-left align-middle text-slate-800 font-medium truncate"
+                    >
                       {detail ? detail.name || <span className="text-slate-400">(空)</span> : "—"}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right align-middle font-mono text-slate-700 whitespace-nowrap">
                       {detail ? formatPreviewAmount(detail) : "—"}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-600 whitespace-nowrap">
                       {detail?.date || "—"}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                       {detail ? (
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                        <span
+                          title={detail.resolvedCategoryName}
+                          className="inline-block max-w-full truncate px-2 py-0.5 rounded bg-slate-100 text-slate-700 align-middle"
+                        >
                           {detail.resolvedCategoryName}
                         </span>
                       ) : (
                         "—"
                       )}
                     </td>
-                    <td className="py-2.5 px-3 max-w-72">
+                    <td
+                      title={errItem.reason}
+                      className="py-2.5 px-3 text-left align-middle truncate"
+                    >
                       <span className="text-rose-700">{errItem.reason}</span>
                     </td>
                   </tr>
@@ -254,60 +276,77 @@ export function CsvImportPreviewTable({
             ) : (
               pageRows.map((row) => {
                 const rowForced = forceImportAllDuplicates || forceImportSet.has(row.rowNumber);
+                const reasonText =
+                  row.status === "error"
+                    ? row.error ?? ""
+                    : row.status === "duplicate"
+                      ? rowForced
+                        ? "已勾选强制导入（将作为新记录写入）"
+                        : `疑似重复（已有记录 #${row.duplicateMatch?.id}），默认跳过`
+                      : row.status === "refund"
+                        ? "负数金额视为退款，默认跳过不导入"
+                        : row.billingCycle
+                          ? `校验通过（${cycleLabel(row.billingCycle, row.intervalMonths)} · 下次 ${row.nextBillingDate}）`
+                          : "校验通过";
                 return (
-                  <tr key={row.rowNumber} className="hover:bg-slate-50/70 align-top">
-                    <td className="py-2.5 px-3 font-mono text-slate-500">#{row.rowNumber}</td>
-                    <td className="py-2.5 px-3 space-y-1">
-                      <div>{statusBadge(row.status)}</div>
-                      {row.status === "duplicate" && (
-                        <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={rowForced}
-                            disabled={forceImportAllDuplicates && preview.rowsTruncated}
-                            onChange={() => onToggleForceRow(row.rowNumber)}
-                            className="rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
-                          />
-                          <span>强制导入</span>
-                        </label>
-                      )}
+                  <tr key={row.rowNumber} className="h-11 hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-500 whitespace-nowrap">
+                      #{row.rowNumber}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-800 font-medium max-w-48 break-words">
+                    <td className="py-2.5 px-3 text-left align-middle">
+                      <div className="flex items-center gap-1.5 flex-nowrap">
+                        {statusBadge(row.status)}
+                        {row.status === "duplicate" && (
+                          <label className="inline-flex items-center gap-1 text-xs text-amber-800 whitespace-nowrap cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={rowForced}
+                              disabled={forceImportAllDuplicates && preview.rowsTruncated}
+                              onChange={() => onToggleForceRow(row.rowNumber)}
+                              className="rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span>强制</span>
+                          </label>
+                        )}
+                      </div>
+                    </td>
+                    <td
+                      title={row.name || undefined}
+                      className="py-2.5 px-3 text-left align-middle text-slate-800 font-medium truncate"
+                    >
                       {row.name || <span className="text-slate-400">(空)</span>}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right align-middle font-mono text-slate-700 whitespace-nowrap">
                       {formatPreviewAmount(row)}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-600 whitespace-nowrap">
                       {row.date || "—"}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                    <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
+                      <span
+                        title={row.resolvedCategoryName}
+                        className="inline-block max-w-full truncate px-2 py-0.5 rounded bg-slate-100 text-slate-700 align-middle"
+                      >
                         {row.resolvedCategoryName}
                         {row.categoryResolution === "create" && " (新建)"}
                         {row.categoryResolution === "fallback" && row.rawCategory && " (归入其他)"}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 max-w-72">
+                    <td
+                      title={reasonText}
+                      className="py-2.5 px-3 text-left align-middle truncate"
+                    >
                       {row.status === "error" && (
-                        <span className="text-rose-700">{row.error}</span>
+                        <span className="text-rose-700">{reasonText}</span>
                       )}
                       {row.status === "duplicate" && (
-                        <span className="text-amber-700">
-                          {rowForced
-                            ? "已勾选强制导入（将作为新记录写入）"
-                            : `疑似重复（已有记录 #${row.duplicateMatch?.id}），默认跳过`}
-                        </span>
+                        <span className="text-amber-700">{reasonText}</span>
                       )}
                       {row.status === "refund" && (
-                        <span className="text-sky-700">负数金额视为退款，默认跳过不导入</span>
+                        <span className="text-sky-700">{reasonText}</span>
                       )}
                       {row.status === "ready" && (
-                        <span className="text-emerald-700">
-                          {row.billingCycle
-                            ? `校验通过（${cycleLabel(row.billingCycle, row.intervalMonths)} · 下次 ${row.nextBillingDate}）`
-                            : "校验通过"}
-                        </span>
+                        <span className="text-emerald-700">{reasonText}</span>
                       )}
                     </td>
                   </tr>

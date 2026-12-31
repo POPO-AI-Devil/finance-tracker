@@ -606,10 +606,21 @@ export function PurchasesClient({
         className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
       >
         <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
-          <table className="w-full border-collapse text-left">
+          <table className="w-full table-fixed border-collapse text-left">
+            <colgroup>
+              <col className="w-[40px]" />
+              <col className="w-[112px]" />
+              <col className="w-[22%]" />
+              <col className="w-[14%]" />
+              <col className="w-[116px]" />
+              <col className="w-[112px]" />
+              <col />
+              <col className="w-[132px]" />
+              <col className="w-[112px]" />
+            </colgroup>
             <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-                <th className="pl-3 pr-2 py-2.5 w-10">
+                <th className="pl-3 pr-2 py-2.5 text-left align-middle">
                   <input
                     ref={selectAllCheckboxRef}
                     type="checkbox"
@@ -620,32 +631,41 @@ export function PurchasesClient({
                     className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                   />
                 </th>
-                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">日期</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">商品与商户</th>
-                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
-                <th className="px-3 py-2.5 w-[96px] whitespace-nowrap">渠道</th>
-                <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">实付金额</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">备注</th>
-                <th className="px-3 py-2.5 w-[104px] text-right whitespace-nowrap">操作</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">日期</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">商品名称</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">商户</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">分类</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">渠道</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">备注</th>
+                <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">实付金额</th>
+                <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">操作</th>
               </tr>
             </thead>
             {items.length > 0 && (
               <tbody>
                 {items.map((item) => {
                   const checked = batch.selectedIds.includes(item.id);
-                  const metaLine = [item.provider, item.paymentMethod].filter(Boolean).join(" · ");
+                  const merchantTitle = item.provider
+                    ? item.paymentMethod
+                      ? `${item.provider} · ${item.paymentMethod}`
+                      : item.provider
+                    : undefined;
+                  const amountTitle =
+                    item.currency !== "CNY"
+                      ? `${formatCentsToYuan(item.amountCents)}（原币 ${item.currency} ${formatOriginalAmount(item.originalAmountCents, item.currency)}）`
+                      : formatCentsToYuan(item.amountCents);
                   return (
                     <tr
                       key={item.id}
                       onClick={() => openEditModal(item)}
-                      className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                      className={`h-12 border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
                         checked
                           ? "bg-[var(--lp-accent-soft)]"
                           : "hover:bg-[var(--lp-surface)]"
                       }`}
                     >
                       <td
-                        className="pl-3 pr-2 py-2.5"
+                        className="pl-3 pr-2 py-2.5 text-left align-middle"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
@@ -656,49 +676,52 @@ export function PurchasesClient({
                           className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
                         />
                       </td>
-                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                         {item.purchaseDate}
                       </td>
-                      <td className="px-3 py-2.5 min-w-[180px]">
-                        <div className="font-medium text-[var(--lp-ink-primary)] leading-snug">
-                          {item.name}
-                        </div>
-                        {metaLine && (
-                          <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 break-all leading-snug">
-                            {metaLine}
-                          </div>
-                        )}
+                      <td
+                        title={item.name}
+                        className="px-3 py-2.5 text-left align-middle font-medium text-[var(--lp-ink-primary)] truncate"
+                      >
+                        {item.name}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td
+                        title={merchantTitle}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
+                        {item.provider || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-left align-middle whitespace-nowrap">
                         <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                       </td>
-                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] whitespace-nowrap">
+                      <td
+                        title={item.channel || undefined}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
                         {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-right lp-tabular whitespace-nowrap">
-                        <div className="font-semibold text-[var(--lp-ink-primary)]">
-                          {formatCentsToYuan(item.amountCents)}
-                        </div>
-                        {item.currency !== "CNY" && (
-                          <div className="text-[11.5px] font-normal text-[var(--lp-ink-muted)] mt-0.5">
-                            {item.currency}{" "}
-                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] max-w-[220px] xl:max-w-[360px] 2xl:max-w-[460px] truncate">
+                      <td
+                        title={item.note || undefined}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
                         {item.note || <span className="text-[var(--lp-ink-muted)]">—</span>}
                       </td>
                       <td
-                        className="px-3 py-2.5 text-right whitespace-nowrap"
+                        title={amountTitle}
+                        className="px-3 py-2.5 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap"
+                      >
+                        {formatCentsToYuan(item.amountCents)}
+                      </td>
+                      <td
+                        className="px-3 py-2.5 text-right align-middle whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => openEditModal(item)}
                             aria-label={`编辑 ${item.name}`}
-                            className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer"
+                            className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] whitespace-nowrap transition-colors duration-150 cursor-pointer"
                           >
                             编辑
                           </button>
@@ -706,7 +729,7 @@ export function PurchasesClient({
                             type="button"
                             onClick={() => setDeleteTarget(item)}
                             aria-label={`删除 ${item.name}`}
-                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] inline-flex items-center justify-center shrink-0 transition-colors duration-150 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>

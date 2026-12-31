@@ -276,7 +276,7 @@ export function DashboardClient({
           {summary.isIncompleteMonth && (
             <span
               title="当前所选区间包含尚未结束的当期月份"
-              className="inline-flex items-center h-[20px] px-2 rounded-full text-[11px] font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]"
+              className="inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] whitespace-nowrap"
             >
               未完整月份
             </span>
@@ -578,7 +578,7 @@ export function DashboardClient({
 
                 <div className="flex items-center gap-3">
                   {chartMode === "stack" && (
-                    <div className="hidden sm:inline-flex items-center gap-2.5 text-[11.5px] text-[var(--lp-ink-secondary)]">
+                    <div className="hidden sm:inline-flex items-center gap-2.5 text-xs text-[var(--lp-ink-secondary)]">
                       <span className="inline-flex items-center gap-1">
                         <span
                           className="w-2 h-2 rounded-[2px] bg-[var(--lp-bar-selected)]"
@@ -605,7 +605,7 @@ export function DashboardClient({
                       type="button"
                       aria-pressed={chartMode === "total"}
                       onClick={() => setChartMode("total")}
-                      className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                      className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         chartMode === "total"
                           ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                           : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -617,7 +617,7 @@ export function DashboardClient({
                       type="button"
                       aria-pressed={chartMode === "stack"}
                       onClick={() => setChartMode("stack")}
-                      className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                      className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         chartMode === "stack"
                           ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                           : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -651,7 +651,7 @@ export function DashboardClient({
                       >
                         <XAxis
                           dataKey="label"
-                          tick={{ fill: "#526075", fontSize: 11.5 }}
+                          tick={{ fill: "#526075", fontSize: 12 }}
                           axisLine={false}
                           tickLine={false}
                           interval="preserveStartEnd"
@@ -768,7 +768,7 @@ export function DashboardClient({
                         type="button"
                         aria-pressed={budgetBasis === "paid"}
                         onClick={() => setBudgetBasis("paid")}
-                        className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                        className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                           budgetBasis === "paid"
                             ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                             : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -780,7 +780,7 @@ export function DashboardClient({
                         type="button"
                         aria-pressed={budgetBasis === "estimated"}
                         onClick={() => setBudgetBasis("estimated")}
-                        className={`h-6 px-2.5 rounded-[4px] text-[11.5px] transition-colors duration-150 cursor-pointer ${
+                        className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                           budgetBasis === "estimated"
                             ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
                             : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
@@ -898,7 +898,7 @@ export function DashboardClient({
                         {formatCentsToYuan(subPendingAndEstimatedCents)}
                       </span>
                       {summary.budget && budgetBasis === "paid" ? (
-                        <span className="inline-flex items-center justify-center px-1.5 h-5 rounded-full text-[11px] font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center px-2 h-[22px] rounded-full text-xs font-medium bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] whitespace-nowrap">
                           未计入
                         </span>
                       ) : (
@@ -1017,21 +1017,31 @@ export function DashboardClient({
                     {summary.range.label} 暂无分类支出记录
                   </div>
                 ) : (
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <colgroup>
+                      <col className="w-[18%]" />
+                      <col className="w-[136px]" />
+                      <col className="w-[84px]" />
+                      <col className="w-[172px]" />
+                      <col />
+                      <col className="w-[104px]" />
+                    </colgroup>
                     <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
                       <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-                        <th className="py-2.5 px-3 whitespace-nowrap">分类</th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">分类</th>
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           本期金额
                         </th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           占比
                         </th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">环比 / 同比</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">
+                        <th className="py-2.5 pl-6 pr-3 text-left align-middle whitespace-nowrap">
+                          环比 / 同比
+                        </th>
+                        <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                           预算执行（{budgetBasis === "paid" ? "已付" : "含预计"}）
                         </th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           操作
                         </th>
                       </tr>
@@ -1047,21 +1057,21 @@ export function DashboardClient({
                         return (
                           <tr
                             key={item.categoryId}
-                            className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
                           >
-                            <td className="py-2.5 px-3">
+                            <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                               <CategoryBadge
                                 name={item.categoryName}
                                 color={item.color}
                               />
                             </td>
-                            <td className="py-2.5 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                               {formatCentsToYuan(item.totalCents)}
                             </td>
-                            <td className="py-2.5 px-3 text-right text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                               {item.percentage}%
                             </td>
-                            <td className="py-2.5 px-3 text-xs lp-tabular whitespace-nowrap">
+                            <td className="py-2.5 pl-6 pr-3 text-left align-middle text-xs lp-tabular whitespace-nowrap">
                               <ComparisonSpan
                                 metric={item.comparison.mom}
                                 className="font-semibold"
@@ -1069,10 +1079,10 @@ export function DashboardClient({
                               <span className="text-[var(--lp-ink-muted)] mx-1.5">/</span>
                               <ComparisonSpan metric={item.comparison.yoy} />
                             </td>
-                            <td className="py-2.5 px-3">
+                            <td className="py-2.5 px-3 text-left align-middle">
                               {catMetric ? (
-                                <div className="flex items-center gap-3 min-w-[220px] lp-tabular">
-                                  <div className="flex-1 h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
+                                <div className="flex items-center gap-3 min-w-0 lp-tabular">
+                                  <div className="flex-1 min-w-[60px] h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
                                     <div
                                       className="h-full rounded-full"
                                       style={{
@@ -1084,14 +1094,14 @@ export function DashboardClient({
                                     />
                                   </div>
                                   <span
-                                    className={`text-xs font-semibold w-11 text-right ${toneTextClass(
+                                    className={`text-xs font-semibold w-12 text-right shrink-0 whitespace-nowrap ${toneTextClass(
                                       getBudgetAlertTone(catMetric.alertLevel),
                                     )}`}
                                   >
                                     {catMetric.usagePercent}%
                                   </span>
                                   <span
-                                    className={`text-xs w-[96px] text-right whitespace-nowrap ${
+                                    className={`text-xs min-w-[104px] text-right shrink-0 whitespace-nowrap ${
                                       overspent
                                         ? "font-semibold text-[var(--lp-danger-fg)]"
                                         : "text-[var(--lp-ink-secondary)]"
@@ -1105,18 +1115,18 @@ export function DashboardClient({
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-xs text-[var(--lp-ink-muted)]">
+                                <span className="text-xs text-[var(--lp-ink-muted)] whitespace-nowrap">
                                   未设预算
                                 </span>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                               <Link
                                 href={buildCategoryPurchasesHref(
                                   item.categoryId,
                                   summary.range,
                                 )}
-                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150"
+                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] whitespace-nowrap transition-colors duration-150"
                               >
                                 查看流水
                               </Link>
@@ -1138,19 +1148,27 @@ export function DashboardClient({
                     当前区间暂无已填写服务商的消费记录
                   </div>
                 ) : (
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <colgroup>
+                      <col className="w-[64px]" />
+                      <col className="w-[28%]" />
+                      <col />
+                      <col className="w-[156px]" />
+                      <col className="w-[104px]" />
+                      <col className="w-[104px]" />
+                    </colgroup>
                     <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
                       <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-                        <th className="py-2.5 px-3 w-12 whitespace-nowrap">排名</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">服务商</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">相对规模</th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">排名</th>
+                        <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">服务商</th>
+                        <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">相对规模</th>
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           合计（人民币）
                         </th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           占总支出
                         </th>
-                        <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           操作
                         </th>
                       </tr>
@@ -1169,15 +1187,18 @@ export function DashboardClient({
                         return (
                           <tr
                             key={row.provider}
-                            className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
                           >
-                            <td className="py-2.5 px-3 text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular">
+                            <td className="py-2.5 px-3 text-left align-middle text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular whitespace-nowrap">
                               {idx + 1}
                             </td>
-                            <td className="py-2.5 px-3 font-medium text-[var(--lp-ink-primary)] break-all">
+                            <td
+                              title={row.provider}
+                              className="py-2.5 px-3 text-left align-middle font-medium text-[var(--lp-ink-primary)] truncate"
+                            >
                               {row.provider}
                             </td>
-                            <td className="py-2.5 px-3 min-w-[160px]">
+                            <td className="py-2.5 px-3 text-left align-middle">
                               <div className="h-1.5 rounded-full bg-[var(--lp-surface-strong)] overflow-hidden">
                                 <div
                                   className="h-full rounded-full"
@@ -1191,19 +1212,19 @@ export function DashboardClient({
                                 />
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 text-right font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle font-semibold text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
                               {formatCentsToYuan(row.totalCents)}
                             </td>
-                            <td className="py-2.5 px-3 text-right text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                               {sharePct}%
                             </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                               <Link
                                 href={buildProviderPurchasesHref(
                                   row.provider,
                                   summary.range,
                                 )}
-                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150"
+                                className="inline-flex items-center h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] whitespace-nowrap transition-colors duration-150"
                               >
                                 查看流水
                               </Link>

@@ -20,6 +20,7 @@ import { formatCentsToYuan, getTodayDateString, type MonthlyTrendPoint } from "@
 import type { AnnualPayload } from "@/lib/queries";
 import type { ComparisonMetric } from "@/lib/stats";
 import { CategoryBadge } from "./CategoryBadge";
+import { useTheme } from "./ThemeProvider";
 
 export type AnnualChartMode = "total" | "stack";
 
@@ -103,7 +104,7 @@ function AnnualChartTooltip({
   if (!active || !datum) return null;
 
   return (
-    <div className="rounded-[10px] bg-[var(--lp-elevated)] px-3 py-2.5 lp-shadow-float border border-[var(--lp-hairline-strong)] text-xs lp-tabular space-y-1.5 min-w-[164px]">
+    <div className="lp-glass-overlay rounded-[12px] px-3 py-2.5 text-xs lp-tabular space-y-1.5 min-w-[164px]">
       <div className="font-semibold text-[var(--lp-ink-primary)]">
         {year} 年 {datum.shortLabel}
       </div>
@@ -137,7 +138,7 @@ function AnnualChartTooltip({
           {formatCentsToYuan(datum.subscriptionCents)}
         </span>
       </div>
-      <div className="pt-1 border-t border-[var(--lp-hairline)] text-xs text-[var(--lp-accent)] font-medium">
+      <div className="pt-1 border-t border-[var(--lp-hairline)] text-xs text-[var(--lp-accent-fg)] font-medium">
         点击柱子查看当月购物流水 →
       </div>
     </div>
@@ -151,6 +152,7 @@ export function AnnualClient({
 }) {
   const router = useRouter();
   const isClient = useIsClient();
+  const { themeOption } = useTheme();
   const [data, setData] = useState<AnnualPayload>(initialData);
   const [selectedYear, setSelectedYear] = useState<number>(initialData.summary.year);
   const [chartMode, setChartMode] = useState<AnnualChartMode>("total");
@@ -230,7 +232,7 @@ export function AnnualClient({
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1 bg-[var(--lp-surface)] p-1 rounded-[var(--lp-radius-md)]">
+        <div className="inline-flex items-center gap-1 bg-[var(--lp-surface)] border border-[var(--lp-glass-border)] p-1 rounded-[var(--lp-radius-md)] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
           <button
             type="button"
             onClick={() => void loadYear(selectedYear - 1)}
@@ -270,7 +272,7 @@ export function AnnualClient({
               type="button"
               onClick={() => void loadYear(currentYear)}
               disabled={loading}
-              className="ml-1 h-7 px-2.5 rounded-[var(--lp-radius-sm)] text-xs font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+              className="ml-1 h-7 px-2.5 rounded-[var(--lp-radius-sm)] text-xs font-semibold text-[var(--lp-accent-fg)] bg-[var(--lp-accent-soft)] hover:bg-[var(--lp-accent-soft-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
               回到今年
             </button>
@@ -287,20 +289,20 @@ export function AnnualClient({
         </div>
       )}
 
-      {/* Borderless 4-Column Annual KPI Strip */}
+      {/* Layered Glass 4-Column Annual KPI Strip */}
       <section
         aria-label="年度核心支出指标"
-        className={`shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 py-4 border-b border-[var(--lp-hairline)] transition-opacity duration-150 ${
+        className={`shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 py-2.5 transition-opacity duration-150 ${
           loading ? "opacity-60" : "opacity-100"
         }`}
       >
         {/* Col 1: Hero Total Annual Spend */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             全年总支出
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[30px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.totalCents)}
             </span>
             {yoy.changePercent !== null && (
@@ -317,12 +319,12 @@ export function AnnualClient({
         </div>
 
         {/* Col 2: Annual Purchases */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             全年购物支出
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.purchaseTotalCents)}
             </span>
             {summary.totalCents > 0 && (
@@ -337,12 +339,12 @@ export function AnnualClient({
         </div>
 
         {/* Col 3: Annual Subscriptions */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             订阅全年实付
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.subscriptionPaidTotalCents)}
             </span>
             {summary.totalCents > 0 && (
@@ -357,12 +359,12 @@ export function AnnualClient({
         </div>
 
         {/* Col 4: Monthly Average */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             月均支出（按 12 个月）
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(Math.round(summary.totalCents / 12))}
             </span>
           </div>
@@ -373,10 +375,10 @@ export function AnnualClient({
       </section>
 
       {/* Scrollable Annual Body inside Fixed Viewport Frame */}
-      <div className="flex-1 min-h-0 lg:overflow-y-auto pt-4 space-y-5">
-      {/* Full-Width #F5F7FA 12-Month Bar Chart */}
+      <div className="flex-1 min-h-0 lg:overflow-y-auto pt-3 space-y-4">
+      {/* Full-Width Glass 12-Month Bar Chart */}
       <section aria-label="12 个月支出分布">
-        <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
@@ -385,7 +387,7 @@ export function AnnualClient({
               {peakMonth ? (
                 <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
                   年度峰值{" "}
-                  <strong className="font-semibold text-[var(--lp-accent)]">
+                  <strong className="font-semibold text-[var(--lp-accent-fg)]">
                     {formatAnnualMonthLabel(peakMonth.month)}
                   </strong>{" "}
                   · {formatCentsToYuan(peakMonth.totalCents)}
@@ -405,7 +407,8 @@ export function AnnualClient({
                 <div className="hidden sm:inline-flex items-center gap-3 text-xs text-[var(--lp-ink-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="w-2 h-2 rounded-[2px] bg-[var(--lp-accent)]"
+                      className="w-2 h-2 rounded-[2px]"
+                      style={{ background: themeOption.chartPrimary }}
                       aria-hidden="true"
                     />
                     购物
@@ -429,9 +432,9 @@ export function AnnualClient({
                   type="button"
                   aria-pressed={chartMode === "total"}
                   onClick={() => setChartMode("total")}
-                  className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                  className={`h-[26px] px-2.5 rounded-[6px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                     chartMode === "total"
-                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                       : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
                   }`}
                 >
@@ -441,9 +444,9 @@ export function AnnualClient({
                   type="button"
                   aria-pressed={chartMode === "stack"}
                   onClick={() => setChartMode("stack")}
-                  className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                  className={`h-[26px] px-2.5 rounded-[6px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                     chartMode === "stack"
-                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                       : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
                   }`}
                 >
@@ -458,7 +461,7 @@ export function AnnualClient({
               <span>{summary.year} 年暂无支出记录</span>
               <Link
                 href="/purchases?new=1"
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[var(--lp-radius-sm)] text-xs font-medium bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] transition-colors duration-150"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[var(--lp-radius-sm)] text-xs font-medium lp-btn-primary"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>记一笔购物</span>
@@ -473,15 +476,27 @@ export function AnnualClient({
                     margin={{ top: 10, right: 6, left: 6, bottom: 0 }}
                     barCategoryGap="22%"
                   >
+                    <defs>
+                      <linearGradient
+                        id="lp-annual-peak-grad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop offset="0%" stopColor={themeOption.chartPrimary} />
+                        <stop offset="100%" stopColor={themeOption.chartSecondary} />
+                      </linearGradient>
+                    </defs>
                     <XAxis
                       dataKey="shortLabel"
-                      tick={{ fill: "#475569", fontSize: 12 }}
+                      tick={{ fill: themeOption.chartAxisTick, fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                       dy={6}
                     />
                     <Tooltip
-                      cursor={{ fill: "rgba(15, 23, 42, 0.04)", radius: 6 }}
+                      cursor={{ fill: themeOption.chartCursor, radius: 6 }}
                       content={<AnnualChartTooltip year={summary.year} />}
                     />
                     {chartMode === "total" ? (
@@ -500,9 +515,9 @@ export function AnnualClient({
                               key={entry.month}
                               fill={
                                 isPeak
-                                  ? "var(--lp-accent)"
+                                  ? "url(#lp-annual-peak-grad)"
                                   : entry.totalCents > 0
-                                    ? "var(--lp-bar-muted)"
+                                    ? themeOption.chartBarSoft
                                     : "var(--lp-surface-strong)"
                               }
                             />
@@ -525,7 +540,11 @@ export function AnnualClient({
                             return (
                               <Cell
                                 key={entry.month}
-                                fill={isPeak ? "var(--lp-accent)" : "var(--lp-bar-muted)"}
+                                fill={
+                                  isPeak
+                                    ? "url(#lp-annual-peak-grad)"
+                                    : themeOption.chartStackMuted
+                                }
                               />
                             );
                           })}
@@ -534,7 +553,7 @@ export function AnnualClient({
                           dataKey="subscriptionYuan"
                           name="订阅支出"
                           stackId="annual"
-                          fill="var(--lp-sub-accent)"
+                          fill={themeOption.chartSubPrimary}
                           radius={[6, 6, 0, 0]}
                           maxBarSize={48}
                           isAnimationActive={false}
@@ -555,10 +574,10 @@ export function AnnualClient({
         </div>
       </section>
 
-      {/* Two-Column Cool-Gray Ranking Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Two-Column Glass Ranking Panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Left: Category Ranking */}
-        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+        <section className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
               年度分类支出排名
@@ -624,7 +643,7 @@ export function AnnualClient({
         </section>
 
         {/* Right: Provider Top 20 */}
-        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+        <section className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
               服务商支出 Top 20
@@ -704,11 +723,11 @@ export function AnnualClient({
         </div>
 
         {summary.topPurchases.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[var(--lp-ink-muted)] border-t border-[var(--lp-hairline)]">
+          <div className="lp-glass-table rounded-[var(--lp-radius-lg)] py-10 text-center text-xs text-[var(--lp-ink-muted)]">
             本年暂无购物记录
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
+          <div className="lp-glass-table rounded-[var(--lp-radius-lg)] w-full overflow-x-auto">
             <table className="w-full table-fixed text-left border-collapse">
               <colgroup>
                 <col className="w-[64px]" />
@@ -719,7 +738,7 @@ export function AnnualClient({
                 <col className="w-[120px]" />
                 <col className="w-[140px]" />
               </colgroup>
-              <thead>
+              <thead className="lp-glass-thead">
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] tracking-[0.01em] border-b border-[var(--lp-hairline-strong)]">
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">排名</th>
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">商品名称</th>
@@ -734,7 +753,7 @@ export function AnnualClient({
                 {summary.topPurchases.map((item, idx) => (
                   <tr
                     key={item.id}
-                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                    className="h-12 border-b border-[var(--lp-hairline)] last:border-b-0 hover:bg-[var(--lp-table-row-hover)] transition-colors duration-150 text-[13.5px]"
                   >
                     <td className="py-2.5 px-3 text-left align-middle text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular whitespace-nowrap">
                       #{idx + 1}

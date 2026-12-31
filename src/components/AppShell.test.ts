@@ -36,7 +36,7 @@ describe("AppShell and CategoryBadge", () => {
     ]);
   });
 
-  it("renders single-row topbar, primary CTA, minimal footer, and reminder dot when dueSoonCount > 0", () => {
+  it("renders 64px topbar with elongated nav capsule, liquid glass indicator, theme switcher, and no duplicate quick-add CTA", () => {
     mockPathname = "/";
     const html = renderToStaticMarkup(
       React.createElement(
@@ -48,14 +48,24 @@ describe("AppShell and CategoryBadge", () => {
 
     expect(html).toContain("简账");
     expect(html).toContain("CNY");
+    expect(html).toContain("h-16");
+    expect(html).toContain("h-[44px]");
+    expect(html).toContain("h-[36px] min-w-[96px] px-5");
+    expect(html).toContain("text-[14px]");
+    expect(html).toContain('data-nav-liquid-indicator="true"');
+    expect(html).toContain("lp-nav-liquid-indicator");
     expect(html).toContain("总览");
     expect(html).toContain("购物流水");
     expect(html).toContain("订阅管理");
     expect(html).toContain("续费日历");
     expect(html).toContain("年度汇总");
-    expect(html).toContain("记一笔");
+    // Topbar must NOT render global "+ 记一笔" (page headers own primary CTAs)
+    expect(html).not.toContain("记一笔");
     expect(html).toContain('aria-label="快速搜索流水"');
     expect(html).toContain('title="快速搜索流水"');
+    expect(html).toContain('aria-label="切换外观主题"');
+    expect(html).toContain('aria-label="切换至晨曦冰雾主题"');
+    expect(html).toContain('aria-label="切换至钛金流光主题"');
     expect(html).toContain('href="/settings"');
     expect(html).toContain("7 天内有 3 项订阅提醒");
     expect(html).toContain("本机离线存储 · ./data/finance.db · 整数分精确记账 (CNY ¥)");

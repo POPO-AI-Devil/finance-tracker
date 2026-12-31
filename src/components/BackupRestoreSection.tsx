@@ -279,11 +279,11 @@ export function BackupRestoreSection({
   return (
     <div className="space-y-6">
       {/* Local SQLite Path, Status & Action Bar */}
-      <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+      <section className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+              <Database className="w-4 h-4 text-[var(--lp-accent-fg)]" aria-hidden="true" />
               <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
                 本地 SQLite 存储与快照恢复
               </h2>
@@ -299,7 +299,7 @@ export function BackupRestoreSection({
               type="button"
               onClick={handleCreateSnapshot}
               disabled={creating}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
             >
               <HardDriveDownload className="w-4 h-4" aria-hidden="true" />
               <span>{creating ? "备份中…" : "立即备份"}</span>
@@ -310,7 +310,7 @@ export function BackupRestoreSection({
               onClick={handleExport}
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
             >
-              <FileJson className="w-4 h-4 text-[var(--lp-accent)]" aria-hidden="true" />
+              <FileJson className="w-4 h-4 text-[var(--lp-accent-fg)]" aria-hidden="true" />
               <span>导出 JSON</span>
             </button>
 
@@ -478,11 +478,11 @@ export function BackupRestoreSection({
         </div>
 
         {snapshots.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)]">
+          <div className="lp-glass-table py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-lg)]">
             暂无快照。点击上方「立即备份」即可创建并校验第一份 SQLite 快照。
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
+          <div className="lp-glass-table rounded-[var(--lp-radius-lg)] w-full overflow-x-auto">
             <table className="w-full table-fixed text-left border-collapse">
               <colgroup>
                 <col className="w-[30%]" />
@@ -491,7 +491,7 @@ export function BackupRestoreSection({
                 <col />
                 <col className="w-[144px]" />
               </colgroup>
-              <thead>
+              <thead className="lp-glass-thead">
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">快照文件</th>
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">生成时间</th>
@@ -504,7 +504,7 @@ export function BackupRestoreSection({
                 {snapshots.map((snap) => (
                   <tr
                     key={snap.filename}
-                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                    className="h-12 border-b border-[var(--lp-hairline)] last:border-b-0 hover:bg-[var(--lp-table-row-hover)] transition-colors duration-150 text-xs"
                   >
                     <td
                       title={snap.filename}
@@ -572,7 +572,7 @@ export function BackupRestoreSection({
                         <a
                           href={`/api/backups/${encodeURIComponent(snap.filename)}`}
                           download
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] whitespace-nowrap transition-colors duration-150"
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-accent-fg)] bg-[var(--lp-accent-soft)] hover:bg-[var(--lp-accent-soft-hover)] whitespace-nowrap transition-colors duration-150"
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>下载</span>

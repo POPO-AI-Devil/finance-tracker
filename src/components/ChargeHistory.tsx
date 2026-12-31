@@ -188,7 +188,7 @@ function ChargeRowEditor({
           disabled={busy}
           className={`ml-auto inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
             isPending
-              ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] hover:bg-[#dfe8fd]"
+              ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] hover:bg-[var(--lp-accent-soft-hover)]"
               : "bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)]"
           }`}
         >

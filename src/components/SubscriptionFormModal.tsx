@@ -130,7 +130,7 @@ export function SubscriptionFormModal({
             type="submit"
             form="subscription-drawer-form"
             disabled={submitting}
-            className="h-[34px] px-4 text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+            className="h-[34px] px-4 text-[13px] font-medium lp-btn-primary rounded-[var(--lp-radius-sm)] disabled:opacity-50 cursor-pointer"
           >
             {submitting ? "保存中..." : isEditing ? "保存修改" : "确认添加"}
           </button>
@@ -368,7 +368,7 @@ export function SubscriptionFormModal({
               <button
                 type="button"
                 onClick={onRecalcNextBillingDate}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent)] hover:underline whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent-fg)] hover:underline whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" aria-hidden="true" />
                 <span>自动推算</span>

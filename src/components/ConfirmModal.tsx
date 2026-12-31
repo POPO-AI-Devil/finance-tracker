@@ -50,7 +50,7 @@ export function ConfirmModal({
 
   const modalTree = (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(15,23,42,0.28)] backdrop-blur-[1px] p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(15,23,42,0.26)] backdrop-blur-[4px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -62,7 +62,7 @@ export function ConfirmModal({
     >
       <div
         ref={dialogRef}
-        className="bg-[var(--lp-elevated)] rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline-strong)] lp-shadow-float w-full max-w-md p-6 space-y-4"
+        className="lp-glass-overlay rounded-[var(--lp-radius-lg)] w-full max-w-md p-6 space-y-4"
       >
         <h3
           id={titleId}

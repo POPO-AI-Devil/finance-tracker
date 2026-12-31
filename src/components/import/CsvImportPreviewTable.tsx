@@ -124,7 +124,7 @@ export function CsvImportPreviewTable({
                   type="button"
                   disabled={safeRefundPage <= 1}
                   onClick={() => setRefundPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-0.5 rounded border border-sky-200 bg-white disabled:opacity-40"
+                  className="px-2 py-0.5 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
                 >
                   上一页
                 </button>
@@ -135,14 +135,14 @@ export function CsvImportPreviewTable({
                   type="button"
                   disabled={safeRefundPage >= refundTotalPages}
                   onClick={() => setRefundPage((p) => Math.min(refundTotalPages, p + 1))}
-                  className="px-2 py-0.5 rounded border border-sky-200 bg-white disabled:opacity-40"
+                  className="px-2 py-0.5 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
                 >
                   下一页
                 </button>
               </div>
             )}
           </div>
-          <div className="max-h-36 overflow-y-auto divide-y divide-sky-100 rounded-lg bg-white border border-sky-200/70 px-3 text-xs">
+          <div className="max-h-36 overflow-y-auto divide-y divide-[var(--lp-hairline)] rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] px-3 text-xs">
             {pageRefunds.map((item) => (
               <div key={item.rowNumber} className="py-1.5 flex items-center justify-between gap-3">
                 <span className="text-slate-700 truncate">
@@ -177,8 +177,8 @@ export function CsvImportPreviewTable({
               }}
               className={`px-3 py-1 rounded-full font-medium border transition-colors ${
                 filter === key
-                  ? "bg-slate-900 text-white border-slate-900"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  ? "lp-btn-primary border-transparent"
+                  : "bg-[var(--lp-canvas)] text-[var(--lp-ink-secondary)] border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)]"
               }`}
             >
               {label}
@@ -192,7 +192,7 @@ export function CsvImportPreviewTable({
               type="checkbox"
               checked={allDuplicatesChecked}
               onChange={(e) => onToggleAllDuplicates(e.target.checked)}
-              className="rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
+              className="rounded accent-[var(--lp-accent)]"
             />
             <span>全部强制导入疑似重复（{preview.summary.duplicateCount} 条）</span>
           </label>
@@ -200,7 +200,7 @@ export function CsvImportPreviewTable({
       </div>
 
       {/* Rows Table */}
-      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+      <div className="lp-glass-table overflow-x-auto rounded-[var(--lp-radius-md)]">
         <table className="w-full table-fixed text-left text-xs border-collapse">
           <colgroup>
             <col className="w-[64px]" />
@@ -211,7 +211,7 @@ export function CsvImportPreviewTable({
             <col className="w-[116px]" />
             <col />
           </colgroup>
-          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+          <thead className="lp-glass-thead text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
             <tr>
               <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">行号</th>
               <th className="py-2.5 px-3 text-left align-middle font-medium whitespace-nowrap">状态</th>
@@ -233,7 +233,7 @@ export function CsvImportPreviewTable({
               pageErrors.map((errItem) => {
                 const detail = previewByRowNumber.get(errItem.rowNumber);
                 return (
-                  <tr key={errItem.rowNumber} className="h-11 hover:bg-slate-50/70">
+                  <tr key={errItem.rowNumber} className="h-11 hover:bg-[var(--lp-table-row-hover)]">
                     <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-500 whitespace-nowrap">
                       #{errItem.rowNumber}
                     </td>
@@ -289,7 +289,7 @@ export function CsvImportPreviewTable({
                           ? `校验通过（${cycleLabel(row.billingCycle, row.intervalMonths)} · 下次 ${row.nextBillingDate}）`
                           : "校验通过";
                 return (
-                  <tr key={row.rowNumber} className="h-11 hover:bg-slate-50/70">
+                  <tr key={row.rowNumber} className="h-11 hover:bg-[var(--lp-table-row-hover)]">
                     <td className="py-2.5 px-3 text-left align-middle font-mono text-slate-500 whitespace-nowrap">
                       #{row.rowNumber}
                     </td>
@@ -303,7 +303,7 @@ export function CsvImportPreviewTable({
                               checked={rowForced}
                               disabled={forceImportAllDuplicates && preview.rowsTruncated}
                               onChange={() => onToggleForceRow(row.rowNumber)}
-                              className="rounded border-amber-400 text-indigo-600 focus:ring-indigo-500"
+                              className="rounded accent-[var(--lp-accent)]"
                             />
                             <span>强制</span>
                           </label>
@@ -367,7 +367,7 @@ export function CsvImportPreviewTable({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40"
+              className="px-2.5 py-1 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
             >
               上一页
             </button>
@@ -375,7 +375,7 @@ export function CsvImportPreviewTable({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40"
+              className="px-2.5 py-1 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
             >
               下一页
             </button>

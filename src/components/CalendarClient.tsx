@@ -324,7 +324,7 @@ export function CalendarClient({
         >
           <Link
             href={`/calendar?month=${prevMonth}`}
-            className="h-8 px-2.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[12.5px] font-medium text-[var(--lp-ink-primary)] inline-flex items-center gap-1 transition-colors duration-150"
+            className="h-8 px-2.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] text-[12.5px] font-medium text-[var(--lp-ink-primary)] inline-flex items-center gap-1 transition-colors duration-150"
           >
             <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>上月</span>
@@ -336,7 +336,7 @@ export function CalendarClient({
 
           <Link
             href={`/calendar?month=${nextMonth}`}
-            className="h-8 px-2.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[12.5px] font-medium text-[var(--lp-ink-primary)] inline-flex items-center gap-1 transition-colors duration-150"
+            className="h-8 px-2.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] text-[12.5px] font-medium text-[var(--lp-ink-primary)] inline-flex items-center gap-1 transition-colors duration-150"
           >
             <span>下月</span>
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -345,10 +345,10 @@ export function CalendarClient({
           <Link
             href="/calendar"
             aria-current={isCurrentMonth ? "page" : undefined}
-            className={`ml-1 h-8 px-3 rounded-[var(--lp-radius-sm)] text-[12.5px] font-medium inline-flex items-center transition-colors duration-150 ${
+            className={`ml-1 h-8 px-3 rounded-[var(--lp-radius-sm)] border text-[12.5px] font-medium inline-flex items-center transition-colors duration-150 ${
               isCurrentMonth
-                ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold"
-                : "bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                ? "bg-[var(--lp-accent-soft)] border-[var(--lp-accent)]/20 text-[var(--lp-accent-fg)] font-semibold"
+                : "bg-[var(--lp-surface)] border-[var(--lp-glass-border)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
             }`}
           >
             本月
@@ -357,7 +357,7 @@ export function CalendarClient({
       </div>
 
       {/* Top Monthly Charge Health Surface */}
-      <div className="shrink-0 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-[18px] py-3.5 space-y-2.5">
+      <div className="lp-glass-card shrink-0 rounded-[var(--lp-radius-lg)] px-[18px] py-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
@@ -441,17 +441,17 @@ export function CalendarClient({
         </div>
       </div>
 
-      {/* Hairline 7-Column Calendar Grid (Equal-Height Viewport Fill) */}
+      {/* Hairline 7-Column Frosted Glass Calendar Grid (Equal-Height Viewport Fill) */}
       <div className="flex-1 min-h-0 w-full overflow-x-auto flex flex-col">
         <div
           data-calendar-grid="full-height"
-          className="flex-1 min-h-0 min-w-[700px] flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline-strong)] overflow-hidden"
+          className="lp-glass-table flex-1 min-h-0 min-w-[700px] flex flex-col rounded-[var(--lp-radius-lg)] overflow-hidden"
         >
           <div className="grid grid-cols-7 shrink-0">
             {WEEKDAY_HEADERS.map((dayLabel, idx) => (
               <div
                 key={dayLabel}
-                className={`py-2 px-2 text-center text-xs font-semibold text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] border-b border-[var(--lp-hairline-strong)] ${
+                className={`lp-glass-thead py-2 px-2 text-center text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)] ${
                   idx < 6 ? "border-r border-[var(--lp-hairline)]" : ""
                 }`}
               >
@@ -475,7 +475,7 @@ export function CalendarClient({
                 return (
                   <div
                     key={cell.key}
-                    className={`min-h-[76px] lg:min-h-0 bg-[#fafbfc] ${borderClasses}`}
+                    className={`min-h-[76px] lg:min-h-0 bg-[var(--lp-calendar-empty)] ${borderClasses}`}
                     aria-hidden="true"
                   />
                 );
@@ -487,7 +487,7 @@ export function CalendarClient({
               return (
                 <div
                   key={cell.key}
-                  className={`min-h-[76px] min-w-0 lg:min-h-0 p-1.5 xl:p-2 bg-[var(--lp-canvas)] ${borderClasses} flex flex-col gap-1 overflow-hidden`}
+                  className={`min-h-[76px] min-w-0 lg:min-h-0 p-1.5 xl:p-2 bg-transparent ${borderClasses} flex flex-col gap-1 overflow-hidden`}
                 >
                   <time
                     dateTime={cell.date}
@@ -549,7 +549,7 @@ export function CalendarClient({
           <div className="w-full flex items-center justify-between gap-3">
             <Link
               href="/subscriptions"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent)] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent-fg)] hover:underline"
             >
               <span>前往订阅管理</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -664,7 +664,7 @@ export function CalendarClient({
                       type="button"
                       disabled={updatingChargeId === activePeriodCharge.id}
                       onClick={() => void handleUpdateChargeStatus(activePeriodCharge, "paid")}
-                      className="h-8 px-3 rounded-[var(--lp-radius-sm)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                      className="h-8 px-3 rounded-[var(--lp-radius-sm)] lp-btn-primary text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>确认已付</span>
@@ -791,7 +791,7 @@ export function CalendarClient({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleUpdateChargeStatus(row, "paid")}
-                                className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] text-[var(--lp-accent)] text-xs font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                                className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent-soft)] hover:bg-[var(--lp-accent-soft-hover)] text-[var(--lp-accent-fg)] text-xs font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                               >
                                 {busy ? "…" : "确认已付"}
                               </button>

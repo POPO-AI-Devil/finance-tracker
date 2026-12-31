@@ -25,6 +25,9 @@ function parseInitialSettingsTab(raw?: string): SettingsTab {
   if (normalized === "backup" || normalized === "backups" || normalized === "storage") {
     return "backup";
   }
+  if (normalized === "appearance" || normalized === "theme" || normalized === "themes") {
+    return "appearance";
+  }
   return "categories";
 }
 

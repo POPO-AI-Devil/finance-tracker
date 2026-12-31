@@ -30,6 +30,7 @@ import { formatCentsToYuan, isDashboardEmpty } from "@/lib/finance";
 import type { DashboardPayload } from "@/lib/queries";
 import type { ComparisonMetric, DashboardPreset } from "@/lib/stats";
 import { CategoryBadge } from "./CategoryBadge";
+import { useTheme } from "./ThemeProvider";
 
 const PRESET_OPTIONS: ReadonlyArray<{
   id: Exclude<DashboardPreset, "custom">;
@@ -119,7 +120,7 @@ function TrendTooltipContent({
   }
 
   return (
-    <div className="rounded-[10px] bg-[var(--lp-elevated)] px-3 py-2.5 lp-shadow-float border border-[var(--lp-hairline-strong)] text-xs lp-tabular space-y-1.5 min-w-[156px]">
+    <div className="lp-glass-overlay rounded-[12px] px-3 py-2.5 text-xs lp-tabular space-y-1.5 min-w-[156px]">
       <div className="font-semibold text-[var(--lp-ink-primary)]">
         {granularity === "day" ? "日期" : "月份"} · {datum.label}
       </div>
@@ -163,6 +164,7 @@ export function DashboardClient({
   initialData: DashboardPayload;
 }) {
   const isClient = useIsClient();
+  const { themeOption } = useTheme();
   const [data, setData] = useState<DashboardPayload>(initialData);
   const [activePreset, setActivePreset] = useState<DashboardPreset>(
     initialData.summary.range.preset,
@@ -283,43 +285,55 @@ export function DashboardClient({
           )}
         </div>
 
-        <div
-          role="group"
-          aria-label="统计时间区间"
-          className="inline-flex items-center gap-[2px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-md)] flex-wrap"
-        >
-          {PRESET_OPTIONS.map((opt) => {
-            const active = !customOpen && activePreset === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={loading}
-                aria-pressed={active}
-                onClick={() => handleSelectPreset(opt.id)}
-                className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
-                  active
-                    ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                    : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            disabled={loading}
-            aria-pressed={customOpen || activePreset === "custom"}
-            onClick={() => setCustomOpen((prev) => !prev)}
-            className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
-              customOpen || activePreset === "custom"
-                ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
-            }`}
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div
+            role="group"
+            aria-label="统计时间区间"
+            className="inline-flex items-center gap-[2px] bg-[var(--lp-surface)] border border-[var(--lp-glass-border)] p-[3px] rounded-[var(--lp-radius-md)] flex-wrap shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
           >
-            自定义
-          </button>
+            {PRESET_OPTIONS.map((opt) => {
+              const active = !customOpen && activePreset === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={loading}
+                  aria-pressed={active}
+                  onClick={() => handleSelectPreset(opt.id)}
+                  className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+                    active
+                      ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                      : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              disabled={loading}
+              aria-pressed={customOpen || activePreset === "custom"}
+              onClick={() => setCustomOpen((prev) => !prev)}
+              className={`h-7 px-2.5 rounded-[7px] text-[12.5px] whitespace-nowrap transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+                customOpen || activePreset === "custom"
+                  ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                  : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
+              }`}
+            >
+              自定义
+            </button>
+          </div>
+
+          {!dashboardEmpty && (
+            <Link
+              href="/purchases?new=1"
+              className="h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] lp-btn-primary text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
+              <span>记一笔</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -327,7 +341,7 @@ export function DashboardClient({
       {customOpen && (
         <form
           onSubmit={handleApplyCustom}
-          className="shrink-0 mb-2.5 px-3.5 py-2 rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] flex flex-wrap items-center justify-between gap-2.5 text-xs"
+          className="lp-glass-card shrink-0 mb-2.5 px-3.5 py-2 rounded-[var(--lp-radius-md)] flex flex-wrap items-center justify-between gap-2.5 text-xs"
         >
           <span className="font-medium text-[var(--lp-ink-secondary)]">
             自定义起止日期
@@ -351,7 +365,7 @@ export function DashboardClient({
             <button
               type="submit"
               disabled={loading}
-              className="h-[30px] px-3 rounded-[var(--lp-radius-xs)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] font-medium transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+              className="h-[30px] px-3 rounded-[var(--lp-radius-xs)] lp-btn-primary font-medium disabled:opacity-50 cursor-pointer"
             >
               应用
             </button>
@@ -401,18 +415,18 @@ export function DashboardClient({
         </div>
       )}
 
-      {/* 3. Borderless 4-Column Core KPI Strip */}
+      {/* 3. Layered Glass 4-Column Core KPI Strip */}
       <section
         aria-label="核心支出指标"
-        className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-3.5 border-b border-[var(--lp-hairline)]"
+        className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 py-2"
       >
         {/* Col 1: Total Spend Hero */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             本期总支出
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[30px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.totalCents)}
             </span>
             <ComparisonSpan
@@ -428,12 +442,12 @@ export function DashboardClient({
         </div>
 
         {/* Col 2: Purchase Spend */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             购物支出
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.purchaseTotalCents)}
             </span>
             <span className="text-xs font-semibold text-[var(--lp-ink-secondary)] lp-tabular">
@@ -447,12 +461,12 @@ export function DashboardClient({
         </div>
 
         {/* Col 3: Subscription Spend (incl. Estimated) */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             订阅支出（含预计）
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(summary.subscriptionTotalCents)}
             </span>
             <span className="text-xs font-semibold text-[var(--lp-ink-secondary)] lp-tabular">
@@ -468,7 +482,7 @@ export function DashboardClient({
 
         {/* Col 4: Budget Remaining / Overspent OR Active Monthly Subscriptions */}
         {summary.budget && activeBudgetMetric ? (
-          <div className="flex flex-col gap-1 min-w-0">
+          <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
             <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
               {activePreset === "this_month" ? "本月" : "本期"}预算
               {activeBudgetMetric.remainingCents < 0 ? "超支" : "剩余"}（
@@ -476,7 +490,7 @@ export function DashboardClient({
             </span>
             <div className="flex items-baseline gap-2.5 flex-wrap">
               <span
-                className={`text-[28px] leading-[1.2] font-medium tracking-[-0.025em] lp-tabular ${
+                className={`text-[26px] leading-[1.2] font-medium tracking-[-0.025em] lp-tabular ${
                   activeBudgetMetric.remainingCents < 0
                     ? "text-[var(--lp-danger-fg)]"
                     : "text-[var(--lp-ink-primary)]"
@@ -501,12 +515,12 @@ export function DashboardClient({
             </span>
           </div>
         ) : (
-          <div className="flex flex-col gap-1 min-w-0">
+          <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
             <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
               在用订阅月均折算
             </span>
             <div className="flex items-baseline gap-1 flex-wrap">
-              <span className="text-[28px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+              <span className="text-[26px] leading-[1.2] font-medium tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
                 {formatCentsToYuan(activeMonthlyTotalCents)}
               </span>
               <span className="text-[13px] font-normal text-[var(--lp-ink-muted)]">
@@ -521,9 +535,9 @@ export function DashboardClient({
       </section>
 
       {dashboardEmpty ? (
-        <section className="flex-1 min-h-0 mt-4 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-8 py-12 text-center flex items-center justify-center">
+        <section className="lp-glass-card flex-1 min-h-0 mt-3 rounded-[var(--lp-radius-lg)] px-8 py-12 text-center flex items-center justify-center">
           <div className="mx-auto max-w-md flex flex-col items-center gap-4">
-            <div className="w-11 h-11 rounded-[var(--lp-radius-md)] bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] flex items-center justify-center">
+            <div className="w-11 h-11 rounded-[var(--lp-radius-md)] bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] flex items-center justify-center">
               <Wallet className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
@@ -537,14 +551,14 @@ export function DashboardClient({
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <Link
                 href="/purchases?new=1"
-                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] lp-btn-primary text-[13px] font-medium inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 <span>记第一笔</span>
               </Link>
               <Link
                 href="/subscriptions?new=1"
-                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                className="h-[34px] px-4 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-glass-border)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>新增订阅</span>
@@ -554,13 +568,13 @@ export function DashboardClient({
         </section>
       ) : (
         <>
-          {/* 4. 1.55fr : 1fr Cool-Gray Dual Core Analytics Panels */}
+          {/* 4. 1.55fr : 1fr Frosted Glass Dual Core Analytics Panels */}
           <section
             aria-label="支出趋势与预算健康度"
-            className="shrink-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-5 py-3.5"
+            className="shrink-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-4 py-2.5"
           >
             {/* Left Panel: Spending Trend Bar Chart */}
-            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-col justify-between min-w-0">
+            <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-5 py-3.5 flex flex-col justify-between min-w-0">
               <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
@@ -569,7 +583,7 @@ export function DashboardClient({
                   {peakBucket && (
                     <span className="text-xs text-[var(--lp-ink-secondary)] lp-tabular">
                       峰值 {peakBucket.point.label} ·{" "}
-                      <span className="font-medium text-[var(--lp-accent)]">
+                      <span className="font-semibold text-[var(--lp-accent-fg)]">
                         {formatCentsToYuan(peakBucket.point.totalCents)}
                       </span>
                     </span>
@@ -581,7 +595,8 @@ export function DashboardClient({
                     <div className="hidden sm:inline-flex items-center gap-2.5 text-xs text-[var(--lp-ink-secondary)]">
                       <span className="inline-flex items-center gap-1">
                         <span
-                          className="w-2 h-2 rounded-[2px] bg-[var(--lp-bar-selected)]"
+                          className="w-2 h-2 rounded-[2px]"
+                          style={{ background: themeOption.chartPrimary }}
                           aria-hidden="true"
                         />
                         购物
@@ -605,9 +620,9 @@ export function DashboardClient({
                       type="button"
                       aria-pressed={chartMode === "total"}
                       onClick={() => setChartMode("total")}
-                      className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`h-[26px] px-2.5 rounded-[6px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         chartMode === "total"
-                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                           : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
                       }`}
                     >
@@ -617,9 +632,9 @@ export function DashboardClient({
                       type="button"
                       aria-pressed={chartMode === "stack"}
                       onClick={() => setChartMode("stack")}
-                      className={`h-[26px] px-2.5 rounded-[4px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`h-[26px] px-2.5 rounded-[6px] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         chartMode === "stack"
-                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold"
+                          ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                           : "font-medium text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)]"
                       }`}
                     >
@@ -630,18 +645,18 @@ export function DashboardClient({
               </div>
 
               {!hasAnyTrendData ? (
-                <div className="h-[156px] xl:h-[172px] flex flex-col items-center justify-center gap-2.5 text-[13px] text-[var(--lp-ink-muted)]">
+                <div className="h-[156px] xl:h-[168px] flex flex-col items-center justify-center gap-2.5 text-[13px] text-[var(--lp-ink-muted)]">
                   <span>当前时间范围暂无支出记录</span>
                   <Link
                     href="/purchases?new=1"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--lp-accent)] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--lp-accent-fg)] hover:underline"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>记一笔购物</span>
                   </Link>
                 </div>
               ) : (
-                <div className="h-[156px] xl:h-[172px] w-full min-w-0">
+                <div className="h-[156px] xl:h-[168px] w-full min-w-0">
                   {isClient ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
@@ -649,16 +664,28 @@ export function DashboardClient({
                         margin={{ top: 10, right: 6, left: 6, bottom: 0 }}
                         barCategoryGap={trendChartData.length > 16 ? "18%" : "24%"}
                       >
+                        <defs>
+                          <linearGradient
+                            id="lp-dashboard-peak-grad"
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop offset="0%" stopColor={themeOption.chartPrimary} />
+                            <stop offset="100%" stopColor={themeOption.chartSecondary} />
+                          </linearGradient>
+                        </defs>
                         <XAxis
                           dataKey="label"
-                          tick={{ fill: "#526075", fontSize: 12 }}
+                          tick={{ fill: themeOption.chartAxisTick, fontSize: 12 }}
                           axisLine={false}
                           tickLine={false}
                           interval="preserveStartEnd"
                           minTickGap={14}
                         />
                         <Tooltip
-                          cursor={{ fill: "rgba(15, 23, 42, 0.04)", radius: 6 }}
+                          cursor={{ fill: themeOption.chartCursor, radius: 6 }}
                           content={
                             <TrendTooltipContent granularity={summary.trendGranularity} />
                           }
@@ -675,8 +702,8 @@ export function DashboardClient({
                                 key={entry.key}
                                 fill={
                                   peakBucket?.index === idx
-                                    ? "#2457e6"
-                                    : "#dce1ea"
+                                    ? "url(#lp-dashboard-peak-grad)"
+                                    : themeOption.chartBarSoft
                                 }
                               />
                             ))}
@@ -695,8 +722,8 @@ export function DashboardClient({
                                   key={entry.key}
                                   fill={
                                     peakBucket?.index === idx
-                                      ? "#2457e6"
-                                      : "#9aa6ba"
+                                      ? "url(#lp-dashboard-peak-grad)"
+                                      : themeOption.chartStackMuted
                                   }
                                 />
                               ))}
@@ -713,8 +740,8 @@ export function DashboardClient({
                                   key={entry.key}
                                   fill={
                                     peakBucket?.index === idx
-                                      ? "#0d9488"
-                                      : "#0f766e"
+                                      ? themeOption.chartSubPeak
+                                      : themeOption.chartSubPrimary
                                   }
                                 />
                               ))}
@@ -728,7 +755,7 @@ export function DashboardClient({
                       {trendChartData.slice(0, 12).map((point) => (
                         <div
                           key={point.key}
-                          className="flex-1 bg-[var(--lp-bar-muted)] rounded-t-[6px]"
+                          className="flex-1 bg-[var(--lp-chart-bar-soft)] rounded-t-[6px]"
                           style={{ height: "28%" }}
                         />
                       ))}
@@ -739,7 +766,7 @@ export function DashboardClient({
             </div>
 
             {/* Right Panel: Monthly Budget Health */}
-            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-col justify-between min-w-0">
+            <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-5 py-3.5 flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3.5 flex-wrap">
                   <div className="flex items-baseline gap-2 flex-wrap min-w-0">
@@ -926,7 +953,7 @@ export function DashboardClient({
                 </span>
                 <Link
                   href="/settings#budgets"
-                  className="text-[12.5px] font-medium text-[var(--lp-accent)] hover:underline whitespace-nowrap shrink-0"
+                  className="text-[12.5px] font-medium text-[var(--lp-accent-fg)] hover:underline whitespace-nowrap shrink-0"
                 >
                   {summary.budget ? "调整预算 →" : "设置预算 →"}
                 </Link>
@@ -943,7 +970,7 @@ export function DashboardClient({
               <div
                 role="tablist"
                 aria-label="洞察维度切换"
-                className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-sm)]"
+                className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] border border-[var(--lp-glass-border)] p-[3px] rounded-[var(--lp-radius-sm)] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
               >
                 <button
                   type="button"
@@ -1008,7 +1035,7 @@ export function DashboardClient({
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden">
+            <div className="lp-glass-table flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] overflow-hidden">
             {/* Tab 1: Category Share & Budget Progress */}
             {insightTab === "categories" && (
               <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
@@ -1026,7 +1053,7 @@ export function DashboardClient({
                       <col />
                       <col className="w-[104px]" />
                     </colgroup>
-                    <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+                    <thead className="sticky top-0 z-10 lp-glass-thead">
                       <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                         <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">分类</th>
                         <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
@@ -1057,7 +1084,7 @@ export function DashboardClient({
                         return (
                           <tr
                             key={item.categoryId}
-                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-table-row-hover)] transition-colors duration-150 text-[13.5px]"
                           >
                             <td className="py-2.5 px-3 text-left align-middle whitespace-nowrap">
                               <CategoryBadge
@@ -1157,7 +1184,7 @@ export function DashboardClient({
                       <col className="w-[104px]" />
                       <col className="w-[104px]" />
                     </colgroup>
-                    <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+                    <thead className="sticky top-0 z-10 lp-glass-thead">
                       <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                         <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">排名</th>
                         <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">服务商</th>
@@ -1187,7 +1214,7 @@ export function DashboardClient({
                         return (
                           <tr
                             key={row.provider}
-                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-[13.5px]"
+                            className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-table-row-hover)] transition-colors duration-150 text-[13.5px]"
                           >
                             <td className="py-2.5 px-3 text-left align-middle text-xs font-semibold text-[var(--lp-ink-muted)] lp-tabular whitespace-nowrap">
                               {idx + 1}
@@ -1285,7 +1312,7 @@ export function DashboardClient({
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 space-y-2">
+                      <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-5 py-4 space-y-2">
                         <div className="flex items-center justify-between text-xs font-medium text-[var(--lp-ink-secondary)]">
                           <span className="inline-flex items-center gap-2">
                             <span
@@ -1315,7 +1342,7 @@ export function DashboardClient({
                         </div>
                       </div>
 
-                      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 space-y-2">
+                      <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-5 py-4 space-y-2">
                         <div className="flex items-center justify-between text-xs font-medium text-[var(--lp-ink-secondary)]">
                           <span className="inline-flex items-center gap-2">
                             <span

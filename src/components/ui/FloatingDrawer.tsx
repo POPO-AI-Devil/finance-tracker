@@ -96,7 +96,7 @@ export function FloatingDrawer({
   const drawerTree = (
     <>
       <div
-        className="fixed inset-0 z-40 bg-[rgba(15,23,42,0.18)] transition-opacity duration-200"
+        className="fixed inset-0 z-40 bg-[rgba(15,23,42,0.20)] backdrop-blur-[3px] transition-opacity duration-200"
         aria-hidden="true"
         onClick={() => {
           if (!closeDisabled) {
@@ -114,7 +114,7 @@ export function FloatingDrawer({
           width: resolvedWidth,
           maxWidth: "calc(100vw - 24px)",
         }}
-        className={`fixed top-3 right-3 bottom-3 z-50 flex flex-col overflow-hidden rounded-[var(--lp-radius-lg)] bg-[var(--lp-elevated)] lp-shadow-float ${className}`.trim()}
+        className={`lp-glass-overlay fixed top-3 right-3 bottom-3 z-50 flex flex-col overflow-hidden rounded-[var(--lp-radius-lg)] ${className}`.trim()}
       >
         <div className="shrink-0 flex items-start justify-between gap-3 px-[22px] pt-[18px] pb-[14px] border-b border-[var(--lp-hairline)]">
           <div className="min-w-0 flex-1">
@@ -151,7 +151,7 @@ export function FloatingDrawer({
         </div>
 
         {footer && (
-          <div className="shrink-0 px-[22px] py-3.5 border-t border-[var(--lp-hairline)] flex items-center justify-end gap-2 bg-[var(--lp-elevated)]">
+          <div className="shrink-0 px-[22px] py-3.5 border-t border-[var(--lp-hairline)] flex items-center justify-end gap-2 bg-[var(--lp-glass-thead)]">
             {footer}
           </div>
         )}

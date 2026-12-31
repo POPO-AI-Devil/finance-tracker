@@ -47,17 +47,17 @@ function BatchActionModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(15,23,42,0.26)] backdrop-blur-[4px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="batch-modal-title"
     >
       <div
         ref={dialogRef}
-        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden"
+        className="lp-glass-overlay rounded-[var(--lp-radius-lg)] w-full max-w-md overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 id="batch-modal-title" className="text-base font-semibold text-slate-900">
+        <div className="px-6 py-4 border-b border-[var(--lp-hairline)] flex items-center justify-between">
+          <h3 id="batch-modal-title" className="text-[16px] font-semibold text-[var(--lp-ink-primary)]">
             {isDelete ? `批量删除${entityLabel}` : `批量修改${entityLabel}分类`}
           </h3>
           <button
@@ -65,9 +65,9 @@ function BatchActionModalContent({
             onClick={onCancel}
             disabled={executing}
             aria-label="关闭弹窗"
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            className="w-7 h-7 rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-hover)] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -75,53 +75,53 @@ function BatchActionModalContent({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+              className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--lp-danger-fg)]"
             >
               {error}
             </div>
           )}
 
           {loadingPreview ? (
-            <div className="py-6 text-center text-sm text-slate-500">
+            <div className="py-6 text-center text-sm text-[var(--lp-ink-secondary)]">
               正在预览受影响的记录...
             </div>
           ) : preview ? (
             <>
               <div
-                className={`rounded-lg border p-4 space-y-2 text-sm ${
+                className={`rounded-[var(--lp-radius-md)] p-4 space-y-2 text-[13px] ${
                   isDelete
-                    ? "bg-rose-50/70 border-rose-200 text-rose-950"
-                    : "bg-indigo-50/70 border-indigo-200 text-indigo-950"
+                    ? "bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]"
+                    : "bg-[var(--lp-accent-soft)] text-[var(--lp-ink-primary)]"
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-medium">受影响条数</span>
-                  <span className="font-bold tabular-nums">{preview.affectedCount} 条</span>
+                  <span className="font-bold lp-tabular">{preview.affectedCount} 条</span>
                 </div>
-                <div className="flex items-center justify-between text-xs opacity-90">
+                <div className="flex items-center justify-between text-xs">
                   <span>涉及金额合计</span>
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-semibold lp-tabular">
                     {formatCentsToYuan(preview.totalAmountCents)}
                   </span>
                 </div>
 
                 {preview.action === "updateCategory" ? (
-                  <div className="pt-2 border-t border-indigo-200/70 text-xs space-y-1">
+                  <div className="pt-2 border-t border-[var(--lp-hairline)] text-xs space-y-1">
                     <div>
                       目标分类：<span className="font-semibold">{preview.targetCategoryName}</span>
                     </div>
-                    <div className="text-indigo-800">
+                    <div className="text-[var(--lp-ink-secondary)]">
                       其中 {preview.changedCount} 条将变更为新分类，{preview.unchangedCount} 条已是该分类
                     </div>
                   </div>
                 ) : (
-                  <div className="pt-2 border-t border-rose-200/70 text-xs space-y-1">
-                    <div className="flex items-center gap-1.5 font-medium text-rose-800">
+                  <div className="pt-2 border-t border-[var(--lp-danger-fg)]/15 text-xs space-y-1">
+                    <div className="flex items-center gap-1.5 font-medium">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>删除操作将在单个事务中执行，提交后不可恢复</span>
                     </div>
                     {preview.chargeCount > 0 && (
-                      <div className="text-rose-700">
+                      <div>
                         将同时级联删除 {preview.chargeCount} 条关联扣款历史记录
                       </div>
                     )}
@@ -130,7 +130,7 @@ function BatchActionModalContent({
               </div>
 
               {isDelete && (
-                <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer text-xs text-slate-700">
+                <label className="flex items-start gap-2.5 p-3 rounded-[var(--lp-radius-sm)] border border-[var(--lp-hairline-strong)] bg-[var(--lp-surface)] cursor-pointer text-xs text-[var(--lp-ink-primary)]">
                   <input
                     type="checkbox"
                     checked={deleteConfirmed}
@@ -138,7 +138,7 @@ function BatchActionModalContent({
                       setConfirmedPreviewKey(e.target.checked ? previewKey : null)
                     }
                     disabled={executing}
-                    className="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 accent-[var(--lp-danger-fg)]"
                   />
                   <span>
                     二次确认：我已核对受影响的 {preview.affectedCount} 条{entityLabel}
@@ -150,13 +150,13 @@ function BatchActionModalContent({
             </>
           ) : null}
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--lp-hairline)]">
             <button
               ref={cancelBtnRef}
               type="button"
               onClick={onCancel}
               disabled={executing}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+              className="h-9 px-3.5 text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               取消
             </button>
@@ -164,10 +164,10 @@ function BatchActionModalContent({
               type="button"
               onClick={onConfirm}
               disabled={!canConfirm}
-              className={`px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50 ${
+              className={`h-9 px-4 text-[13px] font-medium rounded-[var(--lp-radius-sm)] disabled:opacity-50 cursor-pointer ${
                 isDelete
-                  ? "bg-rose-600 hover:bg-rose-700"
-                  : "bg-indigo-600 hover:bg-indigo-700"
+                  ? "text-white bg-[var(--lp-danger-fg)] hover:bg-[#991b1b]"
+                  : "lp-btn-primary"
               }`}
             >
               {executing ? "处理中..." : isDelete ? "确认永久删除" : "确认修改"}

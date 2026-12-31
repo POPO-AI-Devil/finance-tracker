@@ -143,6 +143,7 @@ describe("SettingsClient", () => {
       "import",
       "notify",
       "backup",
+      "appearance",
     ]);
     expect(resolveSettingsTab(undefined)).toBe("categories");
     expect(resolveSettingsTab("categories")).toBe("categories");
@@ -152,11 +153,13 @@ describe("SettingsClient", () => {
     expect(resolveSettingsTab("notify")).toBe("notify");
     expect(resolveSettingsTab("backup")).toBe("backup");
     expect(resolveSettingsTab("storage")).toBe("backup");
+    expect(resolveSettingsTab("appearance")).toBe("appearance");
+    expect(resolveSettingsTab("theme")).toBe("appearance");
     expect(resolveSettingsTab(null, "#budgets")).toBe("categories");
     expect(resolveSettingsTab("unknown")).toBe("categories");
   });
 
-  it("renders 4-tab split layout with active tab marked aria-current and all sub-views wired", () => {
+  it("renders 5-tab split layout with active tab marked aria-current and appearance theme preview cards", () => {
     const html = renderToStaticMarkup(
       React.createElement(SettingsClient, {
         initialTab: "categories",
@@ -174,6 +177,11 @@ describe("SettingsClient", () => {
     expect(html).toContain("导入与导出");
     expect(html).toContain("提醒推送");
     expect(html).toContain("备份与存储");
+    expect(html).toContain("外观与主题");
+    expect(html).toContain("晨曦冰雾");
+    expect(html).toContain("钛金流光");
+    expect(html).toContain("Aurora Frost");
+    expect(html).toContain("Titanium Mist");
     expect(html).toContain("消费分类管理");
     expect(html).toContain("月度预算设置");
     expect(html).toContain("每月沿用默认值");

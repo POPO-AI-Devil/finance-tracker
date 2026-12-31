@@ -368,7 +368,7 @@ export function SubscriptionFormModal({
               <button
                 type="button"
                 onClick={onRecalcNextBillingDate}
-                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--lp-accent)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent)] hover:underline whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" aria-hidden="true" />
                 <span>自动推算</span>

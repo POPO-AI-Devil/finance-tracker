@@ -71,7 +71,7 @@ export function CsvImportResultView({
               </div>
               <div className="text-lg font-bold text-emerald-700 mt-0.5">{plannedImportCount} 条</div>
               {effectiveForceCount > 0 && (
-                <div className="text-[11px] text-amber-700 mt-0.5">
+                <div className="text-xs text-amber-700 mt-0.5">
                   含强制导入疑似重复 {effectiveForceCount} 条
                 </div>
               )}
@@ -84,7 +84,7 @@ export function CsvImportResultView({
                   (skipErrorRows ? preview.summary.errorCount : 0)}{" "}
                 条
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
+              <div className="text-xs text-slate-500 mt-0.5">
                 重复 {duplicateSkipped} · 退款 {preview.summary.refundCount}
                 {skipErrorRows && preview.summary.errorCount > 0
                   ? ` · 错误 ${preview.summary.errorCount}`
@@ -102,7 +102,7 @@ export function CsvImportResultView({
               >
                 {preview.summary.errorCount} 条
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
+              <div className="text-xs text-slate-500 mt-0.5">
                 {preview.summary.errorCount === 0
                   ? "无校验错误"
                   : skipErrorRows
@@ -200,7 +200,7 @@ export function CsvImportResultView({
           <div className="rounded-lg bg-white border border-slate-200 p-3">
             <div className="text-slate-500">跳过记录</div>
             <div className="text-lg font-bold text-slate-800 mt-0.5">{result.skippedCount} 条</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
+            <div className="text-xs text-slate-500 mt-0.5">
               重复 {result.duplicateSkippedCount} · 退款 {result.refundSkippedCount}
               {result.errorSkippedCount > 0 ? ` · 忽略错误 ${result.errorSkippedCount}` : ""}
             </div>

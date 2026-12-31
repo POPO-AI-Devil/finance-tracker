@@ -175,6 +175,11 @@ describe("AnnualClient", () => {
     expect(html).toContain("京东自营");
     expect(html).toContain("年度最贵 10 笔购物");
     expect(html).toContain("MacBook Pro 14");
+    expect(html).toContain("table-fixed");
+    expect(html).toContain(">服务商</th>");
+    expect(html).toContain(">渠道</th>");
+    expect(html).not.toContain("服务商 / 渠道");
+    expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
     expect(html).toContain("flex-1 min-h-0 lg:overflow-y-auto");
   });
 

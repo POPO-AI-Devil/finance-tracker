@@ -241,6 +241,31 @@ describe("Subscriptions UI components", () => {
     expect(html).toContain("核销/详情");
     expect(html).toContain('data-ledger-card="subscriptions"');
     expect(html).toContain("flex-1 min-h-0 flex flex-col");
+    expect(html).toContain("table-fixed");
+    expect(html).toContain("<colgroup>");
+    expect(html).not.toContain(">订阅服务</th>");
+
+    const headerOrder = [
+      "订阅名称",
+      "服务商",
+      "分类",
+      "计费周期",
+      "下次提醒日期",
+      "状态",
+      "周期金额",
+      "操作",
+    ];
+    let prevIdx = -1;
+    for (const label of headerOrder) {
+      const idx = html.indexOf(`>${label}</th>`);
+      expect(idx).toBeGreaterThan(prevIdx);
+      prevIdx = idx;
+    }
+
+    expect(html).toContain("flex-nowrap");
+    expect(html).toContain("truncate");
+    expect(html).toContain("月付");
+    expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
     expect(html).not.toContain("from-indigo-600");
     expect(html).not.toContain("bg-amber-50/85");
     expect(html).not.toContain('colSpan="8"');

@@ -154,5 +154,7 @@ describe("CalendarClient", () => {
     expect(html).toContain("¥68");
     expect(html).toContain('data-calendar-grid="full-height"');
     expect(html).toContain("grid-template-rows:repeat(5, minmax(0, 1fr))");
+    expect(html).toContain("shrink-0 whitespace-nowrap lp-tabular font-semibold");
+    expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
   });
 });

@@ -185,6 +185,8 @@ describe("SettingsClient", () => {
     expect(html).toContain("finance-backup-20261019-090001.db");
     expect(html).toContain('data-settings-scroll-pane="true"');
     expect(html).toContain("flex-1 min-w-0 min-h-0 lg:overflow-y-auto");
+    expect(html).toContain("table-fixed");
+    expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
   });
 
   it("activates requested initialTab for direct URL ?tab= navigation", () => {

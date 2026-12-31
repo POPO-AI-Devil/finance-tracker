@@ -89,29 +89,29 @@ function ChargeRowEditor({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <time className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular">
+          <time className="text-[13px] font-medium text-[var(--lp-ink-primary)] lp-tabular whitespace-nowrap">
             {row.dueDate}
           </time>
           <span
-            className={`inline-flex items-center h-[20px] px-2 rounded-full text-[11px] font-medium ${chargeStatusBadgeClass(row.status)}`}
+            className={`inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${chargeStatusBadgeClass(row.status)}`}
           >
             {STATUS_LABELS[row.status] ?? row.status}
           </span>
         </div>
 
-        <div className="text-right lp-tabular shrink-0">
+        <div className="text-right lp-tabular shrink-0 whitespace-nowrap">
           <span className="text-[13px] font-semibold text-[var(--lp-ink-primary)]">
             {formatCentsToYuan(row.amountCents)}
           </span>
           {row.currency !== "CNY" && (
-            <span className="ml-1.5 text-[11px] text-[var(--lp-ink-muted)]">
+            <span className="ml-1.5 text-xs text-[var(--lp-ink-muted)]">
               {row.currency} {formatOriginalAmount(row.originalAmountCents, row.currency)}
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5 flex-nowrap">
         <select
           aria-label="扣款状态"
           name="status"
@@ -120,7 +120,7 @@ function ChargeRowEditor({
             setStatus(e.target.value as Charge["status"]);
             setDirty(true);
           }}
-          className={controlClass}
+          className={`${controlClass} shrink-0`}
         >
           {Object.entries(STATUS_LABELS).map(([key, label]) => (
             <option key={key} value={key}>
@@ -140,7 +140,7 @@ function ChargeRowEditor({
             }
             setDirty(true);
           }}
-          className={controlClass}
+          className={`${controlClass} shrink-0`}
         >
           {CURRENCIES.map((code) => (
             <option key={code} value={code}>
@@ -150,7 +150,7 @@ function ChargeRowEditor({
         </select>
 
         {currency !== "CNY" && (
-          <label className="inline-flex items-center gap-1 text-[11.5px] text-[var(--lp-ink-secondary)]">
+          <label className="inline-flex items-center gap-1 text-xs text-[var(--lp-ink-secondary)] whitespace-nowrap shrink-0">
             <span>原币</span>
             <input
               required
@@ -162,12 +162,12 @@ function ChargeRowEditor({
                 setOriginalAmount(e.target.value);
                 setDirty(true);
               }}
-              className={`${controlClass} w-[70px] lp-tabular`}
+              className={`${controlClass} w-[62px] lp-tabular`}
             />
           </label>
         )}
 
-        <label className="inline-flex items-center gap-1 text-[11.5px] text-[var(--lp-ink-secondary)]">
+        <label className="inline-flex items-center gap-1 text-xs text-[var(--lp-ink-secondary)] whitespace-nowrap shrink-0">
           <span>实付 ¥</span>
           <input
             required
@@ -179,14 +179,14 @@ function ChargeRowEditor({
               setAmountYuan(e.target.value);
               setDirty(true);
             }}
-            className={`${controlClass} w-[76px] lp-tabular`}
+            className={`${controlClass} ${currency !== "CNY" ? "w-[68px]" : "w-[78px]"} lp-tabular`}
           />
         </label>
 
         <button
           type="submit"
           disabled={busy}
-          className={`ml-auto inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
+          className={`ml-auto inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 disabled:opacity-50 cursor-pointer ${
             isPending
               ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] hover:bg-[#dfe8fd]"
               : "bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)]"
@@ -194,7 +194,7 @@ function ChargeRowEditor({
         >
           {showSaved ? (
             <>
-              <Check className="w-3 h-3 text-[var(--lp-positive-fg)]" aria-hidden="true" />
+              <Check className="w-3 h-3 text-[var(--lp-positive-fg)] shrink-0" aria-hidden="true" />
               <span>已保存</span>
             </>
           ) : (
@@ -204,7 +204,9 @@ function ChargeRowEditor({
       </div>
 
       {row.note && (
-        <div className="text-[11.5px] text-[var(--lp-ink-muted)] truncate">{row.note}</div>
+        <div title={row.note} className="text-xs text-[var(--lp-ink-muted)] truncate">
+          {row.note}
+        </div>
       )}
       {error && (
         <div role="alert" className="text-xs font-medium text-[var(--lp-danger-fg)]">
@@ -295,7 +297,7 @@ export function ChargeHistory({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[11.5px] text-[var(--lp-ink-muted)] lp-tabular pb-1">
+      <div className="flex items-center justify-between text-xs text-[var(--lp-ink-muted)] lp-tabular pb-1">
         <span>共 {rows.length} 期扣款记录</span>
         {pendingCount > 0 ? (
           <span className="text-[var(--lp-warning-fg)] font-semibold">

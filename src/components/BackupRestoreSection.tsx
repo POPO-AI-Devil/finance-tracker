@@ -332,18 +332,22 @@ export function BackupRestoreSection({
         <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-canvas)] px-4 py-3 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           {dbPath && (
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">数据库路径</div>
-              <code className="font-mono text-[var(--lp-ink-primary)] break-all">{dbPath}</code>
+              <div className="text-xs text-[var(--lp-ink-muted)] mb-0.5">数据库路径</div>
+              <code className="font-mono text-[var(--lp-ink-primary)] block truncate" title={dbPath}>
+                {dbPath}
+              </code>
             </div>
           )}
           <div className="min-w-0">
-            <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">快照目录</div>
-            <code className="font-mono text-[var(--lp-ink-primary)] break-all">{backupsDir}</code>
+            <div className="text-xs text-[var(--lp-ink-muted)] mb-0.5">快照目录</div>
+            <code className="font-mono text-[var(--lp-ink-primary)] block truncate" title={backupsDir}>
+              {backupsDir}
+            </code>
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] text-[var(--lp-ink-muted)] mb-0.5">自动快照策略</div>
+            <div className="text-xs text-[var(--lp-ink-muted)] mb-0.5">自动快照策略</div>
             <span
-              className={`inline-flex items-center h-5 px-2 rounded-full text-[11px] font-medium ${
+              className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium whitespace-nowrap ${
                 autoBackupEnabled
                   ? "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]"
                   : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
@@ -479,43 +483,56 @@ export function BackupRestoreSection({
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full table-fixed text-left border-collapse">
+              <colgroup>
+                <col className="w-[30%]" />
+                <col className="w-[168px]" />
+                <col className="w-[92px]" />
+                <col />
+                <col className="w-[144px]" />
+              </colgroup>
               <thead>
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
-                  <th className="py-2.5 px-3 whitespace-nowrap">快照文件</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">生成时间</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">大小</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">完整性校验</th>
-                  <th className="py-2.5 px-3 text-right whitespace-nowrap">操作</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">快照文件</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">生成时间</th>
+                  <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">大小</th>
+                  <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">完整性校验</th>
+                  <th className="py-2.5 px-3 text-right align-middle whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody>
                 {snapshots.map((snap) => (
                   <tr
                     key={snap.filename}
-                    className="border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
                   >
-                    <td className="py-2.5 px-3 font-mono text-[var(--lp-ink-primary)]">
+                    <td
+                      title={snap.filename}
+                      className="py-2.5 px-3 text-left align-middle font-mono text-[var(--lp-ink-primary)] truncate"
+                    >
                       {snap.filename}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
+                      className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"
                       suppressHydrationWarning
                     >
                       {formatTimestamp(snap.createdAt)}
                     </td>
-                    <td className="py-2.5 px-3 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
                       {formatBytes(snap.sizeBytes)}
                     </td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 text-left align-middle">
                       {snap.verified ? (
-                        <div className="inline-flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]">
-                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] whitespace-nowrap shrink-0">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                             <span>通过</span>
                           </span>
                           {snap.counts && (
-                            <span className="text-[var(--lp-ink-secondary)] lp-tabular">
+                            <span
+                              title={`${snap.counts.categories} 分类 · ${snap.counts.purchases} 购物 · ${snap.counts.subscriptions} 订阅`}
+                              className="text-[var(--lp-ink-secondary)] lp-tabular truncate"
+                            >
                               {snap.counts.categories} 分类 · {snap.counts.purchases} 购物 ·{" "}
                               {snap.counts.subscriptions} 订阅
                             </span>
@@ -523,27 +540,27 @@ export function BackupRestoreSection({
                         </div>
                       ) : (
                         <div
-                          className="inline-flex items-center gap-1.5"
+                          className="flex items-center gap-1.5 min-w-0"
                           title={snap.error ?? "完整性校验失败"}
                         >
-                          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)]">
-                            <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] whitespace-nowrap shrink-0">
+                            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
                             <span>异常</span>
                           </span>
                           {snap.error && (
-                            <span className="text-[var(--lp-danger-fg)] truncate max-w-52">
+                            <span className="text-[var(--lp-danger-fg)] truncate">
                               {snap.error}
                             </span>
                           )}
                         </div>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           disabled={!snap.verified || restoring || previewing}
-                          className="h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                          className="h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] disabled:opacity-40 whitespace-nowrap transition-colors duration-150 cursor-pointer"
                           onClick={() => {
                             clearPendingRestore();
                             setSnapshotTarget(snap.filename);
@@ -555,9 +572,9 @@ export function BackupRestoreSection({
                         <a
                           href={`/api/backups/${encodeURIComponent(snap.filename)}`}
                           download
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150"
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] whitespace-nowrap transition-colors duration-150"
                         >
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>下载</span>
                         </a>
                       </div>

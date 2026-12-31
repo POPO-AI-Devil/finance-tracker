@@ -72,7 +72,7 @@ export function AppShell({
                 <TrendingUp className="w-3.5 h-3.5 stroke-[2.3]" />
               </span>
               <span>简账</span>
-              <span className="text-[11.5px] font-medium text-[var(--lp-ink-muted)] ml-0.5">
+              <span className="text-xs font-medium text-[var(--lp-ink-muted)] ml-0.5">
                 CNY
               </span>
             </Link>

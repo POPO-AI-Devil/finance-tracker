@@ -370,7 +370,7 @@ export function CsvImportSection({
         {/* Minimal LedgerPulse Segmented Step Indicator */}
         <ol
           aria-label="导入步骤"
-          className="inline-flex items-center gap-[2px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface-strong)] p-[3px] text-[11.5px]"
+          className="inline-flex items-center gap-[2px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface-strong)] p-[3px] text-xs"
         >
           {[
             { num: 1, label: "1. 上传与编码" },
@@ -380,7 +380,7 @@ export function CsvImportSection({
             <li
               key={item.num}
               aria-current={step === item.num ? "step" : undefined}
-              className={`h-6 px-2.5 rounded-[4px] inline-flex items-center whitespace-nowrap ${
+              className={`h-[26px] px-2.5 rounded-[4px] inline-flex items-center whitespace-nowrap ${
                 step === item.num
                   ? "bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                   : step > item.num

@@ -87,7 +87,7 @@ export function SubscriptionFiltersBar({
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`lp-tabular text-[11.5px] ${
+                  className={`lp-tabular text-xs ${
                     tab.highlight && !active
                       ? "text-[var(--lp-warning-fg)] font-semibold"
                       : active

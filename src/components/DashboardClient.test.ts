@@ -403,6 +403,8 @@ describe("DashboardClient SSR rendering", () => {
     expect(html).toContain("/purchases?categoryId=1&amp;month=2026-10");
     expect(html).toContain("flex-1 min-h-0 flex flex-col");
     expect(html).toContain("sticky top-0");
+    expect(html).toContain("table-fixed");
+    expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
   });
 
   it("falls back cleanly when no budget is configured", () => {

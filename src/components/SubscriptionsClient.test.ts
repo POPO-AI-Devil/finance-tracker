@@ -249,6 +249,7 @@ describe("Subscriptions UI components", () => {
       "订阅名称",
       "服务商",
       "分类",
+      "支付方式",
       "计费周期",
       "下次提醒日期",
       "状态",
@@ -264,6 +265,7 @@ describe("Subscriptions UI components", () => {
 
     expect(html).toContain("flex-nowrap");
     expect(html).toContain("truncate");
+    expect(html).toContain(">信用卡</td>");
     expect(html).toContain("月付");
     expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
     expect(html).not.toContain("from-indigo-600");

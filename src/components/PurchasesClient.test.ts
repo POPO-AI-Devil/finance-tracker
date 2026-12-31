@@ -99,6 +99,7 @@ describe("PurchasesClient flat table layout", () => {
       "商户",
       "分类",
       "渠道",
+      "支付方式",
       "备注",
       "实付金额",
       "操作",
@@ -110,12 +111,17 @@ describe("PurchasesClient flat table layout", () => {
       prevIdx = idx;
     }
 
-    // Long text uses single-line truncate + title attribute
+    // Long text uses single-line truncate + title attribute; merchantTitle is pure provider
     expect(html).toContain(`title="${LONG_NAME}"`);
-    expect(html).toContain(`title="${LONG_PROVIDER} · 信用卡"`);
+    expect(html).toContain(`title="${LONG_PROVIDER}"`);
+    expect(html).not.toContain(`title="${LONG_PROVIDER} · 信用卡"`);
     expect(html).toContain(`title="${LONG_NOTE}"`);
     expect(html).toContain("truncate");
     expect(html).toContain("¥28,999.00");
+    // Regression: provider="" with paymentMethod="微信" remains visible in 支付方式 column
+    expect(html).toContain('title="微信"');
+    expect(html).toContain(">微信</td>");
+    expect(html).toContain(">信用卡</td>");
     // Foreign currency detail stays in tooltip rather than stacking a second row
     expect(html).toContain("¥50.00（原币 USD 7.00）");
     // Fallback em-dash when provider/channel/note is empty

@@ -96,7 +96,9 @@ export function CsvImportMappingPanel({
                     {def.label}
                     {def.required && <span className="text-rose-600 ml-0.5">*</span>}
                   </span>
-                  {def.hint && <span className="ml-1 text-xs text-slate-400">({def.hint})</span>}
+                  {def.hint && (
+                    <span className="ml-1 text-xs text-[var(--lp-ink-muted)]">({def.hint})</span>
+                  )}
                   <select
                     aria-label={`映射字段 ${def.label}`}
                     value={value}

@@ -723,13 +723,14 @@ export function SubscriptionsClient({
             <colgroup>
               <col className="w-[40px]" />
               <col />
-              <col className="w-[15%]" />
-              <col className="w-[120px]" />
+              <col className="w-[13%]" />
+              <col className="w-[112px]" />
               <col className="w-[96px]" />
-              <col className="w-[16%]" />
-              <col className="w-[92px]" />
-              <col className="w-[132px]" />
-              <col className="w-[132px]" />
+              <col className="w-[88px]" />
+              <col className="w-[17%]" />
+              <col className="w-[84px]" />
+              <col className="w-[124px]" />
+              <col className="w-[128px]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
@@ -747,6 +748,7 @@ export function SubscriptionsClient({
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">订阅名称</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">服务商</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">分类</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">支付方式</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">计费周期</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">下次提醒日期</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">状态</th>
@@ -762,11 +764,7 @@ export function SubscriptionsClient({
                   const isActiveDrawer = detailId === item.id;
                   const reminderBadge = getSubscriptionReminderBadge(item);
                   const cycleText = cycleLabel(item.billingCycle, item.intervalMonths);
-                  const providerTitle = item.provider
-                    ? [item.provider, item.paymentMethod, !item.autoRenew ? "到期不续" : ""]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : undefined;
+                  const providerTitle = item.provider || undefined;
                   const amountTitleParts = [
                     `${formatCentsToYuan(item.amountCents)} · ${cycleText}`,
                     item.currency !== "CNY"
@@ -834,6 +832,13 @@ export function SubscriptionsClient({
                         <CategoryBadge name={item.categoryName} color={item.categoryColor} />
                       </td>
 
+                      <td
+                        title={item.paymentMethod || undefined}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
+                        {item.paymentMethod || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+
                       <td className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] whitespace-nowrap">
                         {cycleText}
                       </td>
@@ -860,8 +865,13 @@ export function SubscriptionsClient({
                             item.status === "active" &&
                             !item.expired &&
                             item.daysUntilNextBilling > 7 && (
-                              <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] whitespace-nowrap shrink-0">
-                                {item.daysUntilNextBilling}天后
+                              <span
+                                title={!item.autoRenew ? "到期不自动续费" : undefined}
+                                className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] whitespace-nowrap shrink-0"
+                              >
+                                {item.autoRenew
+                                  ? `${item.daysUntilNextBilling}天后`
+                                  : `${item.daysUntilNextBilling}天后 · 不续`}
                               </span>
                             )}
                         </div>

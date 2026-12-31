@@ -609,14 +609,15 @@ export function PurchasesClient({
           <table className="w-full table-fixed border-collapse text-left">
             <colgroup>
               <col className="w-[40px]" />
+              <col className="w-[108px]" />
+              <col className="w-[20%]" />
+              <col className="w-[12%]" />
               <col className="w-[112px]" />
-              <col className="w-[22%]" />
-              <col className="w-[14%]" />
-              <col className="w-[116px]" />
-              <col className="w-[112px]" />
+              <col className="w-[96px]" />
+              <col className="w-[96px]" />
               <col />
-              <col className="w-[132px]" />
-              <col className="w-[112px]" />
+              <col className="w-[124px]" />
+              <col className="w-[104px]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
@@ -636,6 +637,7 @@ export function PurchasesClient({
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">商户</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">分类</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">渠道</th>
+                <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">支付方式</th>
                 <th className="px-3 py-2.5 text-left align-middle whitespace-nowrap">备注</th>
                 <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">实付金额</th>
                 <th className="px-3 py-2.5 text-right align-middle whitespace-nowrap">操作</th>
@@ -645,11 +647,7 @@ export function PurchasesClient({
               <tbody>
                 {items.map((item) => {
                   const checked = batch.selectedIds.includes(item.id);
-                  const merchantTitle = item.provider
-                    ? item.paymentMethod
-                      ? `${item.provider} · ${item.paymentMethod}`
-                      : item.provider
-                    : undefined;
+                  const merchantTitle = item.provider || undefined;
                   const amountTitle =
                     item.currency !== "CNY"
                       ? `${formatCentsToYuan(item.amountCents)}（原币 ${item.currency} ${formatOriginalAmount(item.originalAmountCents, item.currency)}）`
@@ -699,6 +697,12 @@ export function PurchasesClient({
                         className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
                       >
                         {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+                      <td
+                        title={item.paymentMethod || undefined}
+                        className="px-3 py-2.5 text-left align-middle text-[var(--lp-ink-secondary)] truncate"
+                      >
+                        {item.paymentMethod || <span className="text-[var(--lp-ink-muted)]">—</span>}
                       </td>
                       <td
                         title={item.note || undefined}

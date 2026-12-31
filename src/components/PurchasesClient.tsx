@@ -34,7 +34,7 @@ import { BatchActionModal } from "./BatchActionModal";
 import { BatchToolbar } from "./BatchToolbar";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
-import { OPEN_NEW_PURCHASE_EVENT } from "./KeyboardShortcuts";
+import { OPEN_NEW_PURCHASE_EVENT } from "./AppShell";
 import { PaginationBar } from "./PaginationBar";
 import { emptyPayment } from "./PaymentFields";
 import { PurchaseFiltersBar } from "./PurchaseFiltersBar";
@@ -725,7 +725,7 @@ export function PurchasesClient({
                 ? "正在加载购物记录..."
                 : hasFilters
                   ? "没有符合当前筛选条件的购物记录"
-                  : "暂无购物记录，点击右上角「+ 记一笔」或按 N 开始记账"}
+                  : "暂无购物记录，点击右上角「+ 记一笔」开始记账"}
             </div>
           )}
         </div>

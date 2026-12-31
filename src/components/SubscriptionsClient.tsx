@@ -34,7 +34,6 @@ import { BatchActionModal } from "./BatchActionModal";
 import { BatchToolbar } from "./BatchToolbar";
 import { CategoryBadge } from "./CategoryBadge";
 import { ConfirmModal } from "./ConfirmModal";
-import { OPEN_NEW_SUBSCRIPTION_EVENT } from "./KeyboardShortcuts";
 import { emptyPayment } from "./PaymentFields";
 import {
   getSubscriptionReminderBadge,
@@ -264,14 +263,11 @@ export function SubscriptionsClient({
   }, []);
 
   useEffect(() => {
-    const handleOpenNew = () => openAddModal();
-    window.addEventListener(OPEN_NEW_SUBSCRIPTION_EVENT, handleOpenNew);
     return () => {
-      window.removeEventListener(OPEN_NEW_SUBSCRIPTION_EVENT, handleOpenNew);
       if (debounceRef.current) clearTimeout(debounceRef.current);
       abortRef.current?.abort();
     };
-  }, [openAddModal]);
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {

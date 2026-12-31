@@ -55,12 +55,19 @@ describe("AppShell and CategoryBadge", () => {
     expect(html).toContain("年度汇总");
     expect(html).toContain("记一笔");
     expect(html).toContain('aria-label="快速搜索流水"');
+    expect(html).toContain('title="快速搜索流水"');
     expect(html).toContain('href="/settings"');
-    expect(html).toContain('aria-label="键盘快捷键"');
     expect(html).toContain("7 天内有 3 项订阅提醒");
     expect(html).toContain("本机离线存储 · ./data/finance.db · 整数分精确记账 (CNY ¥)");
     expect(html).toContain("主内容区");
     expect(html).not.toContain("<aside");
+    expect(html).not.toContain('aria-label="键盘快捷键"');
+    expect(html).not.toContain("键盘快捷键");
+    expect(html).not.toContain("快捷键");
+    expect(html).not.toContain("Shift+N");
+    expect(html).not.toContain("<kbd");
+    expect(html).not.toContain("(/)");
+    expect(html).not.toContain("(?)");
   });
 
   it("hides reminder dot when dueSoonCount is 0 and marks settings active on /settings", () => {

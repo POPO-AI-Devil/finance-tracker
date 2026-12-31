@@ -3,11 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus, Search, Settings, TrendingUp } from "lucide-react";
-import {
-  KeyboardShortcuts,
-  OPEN_NEW_PURCHASE_EVENT,
-  TOGGLE_SHORTCUT_HELP_EVENT,
-} from "./KeyboardShortcuts";
+
+export const OPEN_NEW_PURCHASE_EVENT = "finance:open-new-purchase";
 
 export const APP_NAV_ITEMS = [
   { href: "/", label: "总览" },
@@ -36,7 +33,7 @@ export function AppShell({
 
   function handleQuickSearch() {
     const searchEl = document.querySelector<HTMLElement>(
-      '[data-shortcut-search="true"]',
+      '[data-quick-search="true"]',
     );
     if (searchEl) {
       searchEl.focus();
@@ -54,10 +51,6 @@ export function AppShell({
       return;
     }
     router.push("/purchases?new=1");
-  }
-
-  function handleToggleShortcutHelp() {
-    window.dispatchEvent(new CustomEvent(TOGGLE_SHORTCUT_HELP_EVENT));
   }
 
   return (
@@ -121,14 +114,11 @@ export function AppShell({
             <button
               type="button"
               onClick={handleQuickSearch}
-              title="快速搜索流水 (/)"
+              title="快速搜索流水"
               aria-label="快速搜索流水"
-              className="h-[34px] px-2.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] inline-flex items-center gap-1.5 text-[12.5px] font-medium transition-colors duration-150 cursor-pointer"
+              className="h-[34px] w-[34px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
             >
-              <Search className="w-3.5 h-3.5" />
-              <kbd className="font-mono text-[11px] leading-[1.3] text-[var(--lp-ink-muted)] bg-[var(--lp-canvas)] px-1.5 py-[1px] rounded-[4px]">
-                /
-              </kbd>
+              <Search className="w-[15px] h-[15px]" />
             </button>
 
             <Link
@@ -147,16 +137,6 @@ export function AppShell({
 
             <button
               type="button"
-              onClick={handleToggleShortcutHelp}
-              title="键盘快捷键 (?)"
-              aria-label="键盘快捷键"
-              className="h-[34px] w-[34px] rounded-[var(--lp-radius-sm)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] inline-flex items-center justify-center font-mono text-[12.5px] font-semibold transition-colors duration-150 cursor-pointer"
-            >
-              ?
-            </button>
-
-            <button
-              type="button"
               onClick={handleQuickAdd}
               className="h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] text-[var(--lp-ink-on-accent)] text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150 cursor-pointer"
             >
@@ -168,33 +148,14 @@ export function AppShell({
 
         <main className="flex-1 min-w-0 min-h-0 flex flex-col py-4">{children}</main>
 
-        <footer className="shrink-0 py-3 border-t border-[var(--lp-hairline)] flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 text-xs text-[var(--lp-ink-muted)]">
+        <footer className="shrink-0 py-3 border-t border-[var(--lp-hairline)] flex items-center justify-between gap-3 text-xs text-[var(--lp-ink-muted)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="truncate" title={dbPath}>
               本机离线存储 · {dbPath} · 整数分精确记账 (CNY ¥)
             </span>
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="hidden sm:inline">
-              快捷键 <span className="font-mono text-[var(--lp-ink-secondary)]">N</span> 记一笔 ·{" "}
-              <span className="font-mono text-[var(--lp-ink-secondary)]">Shift+N</span> 新订阅 ·{" "}
-              <span className="font-mono text-[var(--lp-ink-secondary)]">/</span> 搜索
-            </span>
-            <button
-              type="button"
-              onClick={handleToggleShortcutHelp}
-              className="inline-flex items-center gap-1 text-[var(--lp-ink-secondary)] hover:text-[var(--lp-ink-primary)] transition-colors cursor-pointer"
-            >
-              <span>快捷键</span>
-              <kbd className="font-mono text-[11px] bg-[var(--lp-surface)] px-1.5 py-[1px] rounded-[4px] text-[var(--lp-ink-primary)]">
-                ?
-              </kbd>
-            </button>
-          </div>
         </footer>
       </div>
-
-      <KeyboardShortcuts />
     </div>
   );
 }

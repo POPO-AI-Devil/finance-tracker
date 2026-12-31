@@ -177,6 +177,7 @@ export function CalendarClient({
     () => buildCalendarGridCells({ month, daysInMonth, offset }),
     [month, daysInMonth, offset],
   );
+  const weekRowCount = Math.max(1, Math.ceil(gridCells.length / 7));
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEventItem[]>();
@@ -305,9 +306,9 @@ export function CalendarClient({
     activePeriodCharge?.originalAmountCents ?? liveSelectedEvent?.originalAmountCents ?? 0;
 
   return (
-    <section className="space-y-4">
+    <section className="flex-1 min-h-0 flex flex-col gap-3.5">
       {/* Header & Lightweight Month Stepper */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 pt-1">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             续费日历
@@ -356,7 +357,7 @@ export function CalendarClient({
       </div>
 
       {/* Top Monthly Charge Health Surface */}
-      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-[18px] py-3.5 space-y-2.5">
+      <div className="shrink-0 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-[18px] py-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)]">
@@ -440,69 +441,91 @@ export function CalendarClient({
         </div>
       </div>
 
-      {/* Hairline 7-Column Calendar Grid */}
-      <div className="w-full overflow-x-auto">
-        <div className="grid min-w-[700px] grid-cols-7 border-t border-[var(--lp-hairline-strong)] border-l border-[var(--lp-hairline)]">
-          {WEEKDAY_HEADERS.map((dayLabel) => (
-            <div
-              key={dayLabel}
-              className="py-2.5 px-2 text-center text-xs font-semibold text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] border-r border-[var(--lp-hairline)] border-b border-[var(--lp-hairline-strong)]"
-            >
-              {dayLabel}
-            </div>
-          ))}
+      {/* Hairline 7-Column Calendar Grid (Equal-Height Viewport Fill) */}
+      <div className="flex-1 min-h-0 w-full overflow-x-auto flex flex-col">
+        <div
+          data-calendar-grid="full-height"
+          className="flex-1 min-h-0 min-w-[700px] flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline-strong)] overflow-hidden"
+        >
+          <div className="grid grid-cols-7 shrink-0">
+            {WEEKDAY_HEADERS.map((dayLabel, idx) => (
+              <div
+                key={dayLabel}
+                className={`py-2 px-2 text-center text-xs font-semibold text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] border-b border-[var(--lp-hairline-strong)] ${
+                  idx < 6 ? "border-r border-[var(--lp-hairline)]" : ""
+                }`}
+              >
+                {dayLabel}
+              </div>
+            ))}
+          </div>
 
-          {gridCells.map((cell) => {
-            if (cell.kind === "empty") {
+          <div
+            className="flex-1 min-h-0 grid grid-cols-7"
+            style={{ gridTemplateRows: `repeat(${weekRowCount}, minmax(0, 1fr))` }}
+          >
+            {gridCells.map((cell, idx) => {
+              const isLastCol = idx % 7 === 6;
+              const isLastRow = idx >= (weekRowCount - 1) * 7;
+              const borderClasses = `${isLastCol ? "" : "border-r border-[var(--lp-hairline)]"} ${
+                isLastRow ? "" : "border-b border-[var(--lp-hairline)]"
+              }`;
+
+              if (cell.kind === "empty") {
+                return (
+                  <div
+                    key={cell.key}
+                    className={`min-h-[76px] lg:min-h-0 bg-[#fafbfc] ${borderClasses}`}
+                    aria-hidden="true"
+                  />
+                );
+              }
+
+              const dayEvents = eventsByDate.get(cell.date) ?? [];
+              const isToday = cell.date === today;
+
               return (
                 <div
                   key={cell.key}
-                  className="min-h-[104px] bg-[#fafbfc] border-r border-b border-[var(--lp-hairline)]"
-                  aria-hidden="true"
-                />
-              );
-            }
-
-            const dayEvents = eventsByDate.get(cell.date) ?? [];
-            const isToday = cell.date === today;
-
-            return (
-              <div
-                key={cell.key}
-                className="min-h-[104px] p-2 bg-[var(--lp-canvas)] border-r border-b border-[var(--lp-hairline)] flex flex-col gap-1.5"
-              >
-                <time
-                  dateTime={cell.date}
-                  className={`w-6 h-6 inline-flex items-center justify-center rounded-full text-xs lp-tabular shrink-0 ${
-                    isToday
-                      ? "bg-[var(--lp-accent)] text-[var(--lp-ink-on-accent)] font-semibold"
-                      : "font-medium text-[var(--lp-ink-secondary)]"
-                  }`}
+                  className={`min-h-[76px] lg:min-h-0 p-1.5 xl:p-2 bg-[var(--lp-canvas)] ${borderClasses} flex flex-col gap-1 overflow-hidden`}
                 >
-                  {cell.day}
-                </time>
+                  <time
+                    dateTime={cell.date}
+                    className={`w-6 h-6 inline-flex items-center justify-center rounded-full text-xs lp-tabular shrink-0 ${
+                      isToday
+                        ? "bg-[var(--lp-accent)] text-[var(--lp-ink-on-accent)] font-semibold"
+                        : "font-medium text-[var(--lp-ink-secondary)]"
+                    }`}
+                  >
+                    {cell.day}
+                  </time>
 
-                {dayEvents.map((ev) => {
-                  const label = `${ev.subName} · ${CALENDAR_STATUS_LABELS[ev.status]} ${formatCentsToYuan(ev.amountCents)}`;
-                  return (
-                    <button
-                      key={ev.key}
-                      type="button"
-                      title={label}
-                      aria-label={label}
-                      onClick={() => handleOpenEvent(ev)}
-                      className={`w-full text-left px-2 py-1 rounded-[var(--lp-radius-xs)] text-[11.5px] font-medium flex items-center justify-between gap-1.5 transition-all duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
-                    >
-                      <span className="truncate">{ev.subName}</span>
-                      <span className="shrink-0 lp-tabular font-semibold">
-                        {formatCalendarPillAmount(ev.amountCents)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
+                  {dayEvents.length > 0 && (
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-1">
+                      {dayEvents.map((ev) => {
+                        const label = `${ev.subName} · ${CALENDAR_STATUS_LABELS[ev.status]} ${formatCentsToYuan(ev.amountCents)}`;
+                        return (
+                          <button
+                            key={ev.key}
+                            type="button"
+                            title={label}
+                            aria-label={label}
+                            onClick={() => handleOpenEvent(ev)}
+                            className={`w-full text-left px-2 py-1 rounded-[var(--lp-radius-xs)] text-[11.5px] font-medium flex items-center justify-between gap-1.5 transition-all duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
+                          >
+                            <span className="truncate">{ev.subName}</span>
+                            <span className="shrink-0 lp-tabular font-semibold">
+                              {formatCalendarPillAmount(ev.amountCents)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 

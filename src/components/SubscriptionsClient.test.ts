@@ -237,6 +237,8 @@ describe("Subscriptions UI components", () => {
     expect(html).toContain("shadow-[inset_3px_0_0_var(--lp-warning-fg)]");
     expect(html).toContain("2天后扣费");
     expect(html).toContain("核销/详情");
+    expect(html).toContain('data-ledger-card="subscriptions"');
+    expect(html).toContain("flex-1 min-h-0 flex flex-col");
     expect(html).not.toContain("from-indigo-600");
     expect(html).not.toContain("bg-amber-50/85");
     expect(html).not.toContain('colSpan="8"');

@@ -175,6 +175,7 @@ describe("AnnualClient", () => {
     expect(html).toContain("京东自营");
     expect(html).toContain("年度最贵 10 笔购物");
     expect(html).toContain("MacBook Pro 14");
+    expect(html).toContain("flex-1 min-h-0 lg:overflow-y-auto");
   });
 
   it("renders clean empty state when the year has no records", () => {

@@ -263,9 +263,9 @@ export function DashboardClient({
   const topProviderMaxCents = summary.providerBreakdown[0]?.totalCents ?? 0;
 
   return (
-    <div className="space-y-0">
+    <div className="flex-1 min-h-0 flex flex-col">
       {/* 1. Top Time Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-2.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0">
           <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             支出总览
@@ -327,7 +327,7 @@ export function DashboardClient({
       {customOpen && (
         <form
           onSubmit={handleApplyCustom}
-          className="mb-3 px-3.5 py-2 rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] flex flex-wrap items-center justify-between gap-2.5 text-xs"
+          className="shrink-0 mb-2.5 px-3.5 py-2 rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] flex flex-wrap items-center justify-between gap-2.5 text-xs"
         >
           <span className="font-medium text-[var(--lp-ink-secondary)]">
             自定义起止日期
@@ -369,7 +369,7 @@ export function DashboardClient({
       {error && (
         <div
           role="alert"
-          className="mb-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
+          className="shrink-0 mb-2.5 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
         >
           {error}
         </div>
@@ -380,7 +380,7 @@ export function DashboardClient({
         <div
           role="region"
           aria-label="7天内订阅提醒"
-          className="mb-1 rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] px-3.5 py-2 flex items-center justify-between gap-3 text-[12.5px]"
+          className="shrink-0 mb-1 rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] px-3.5 py-2 flex items-center justify-between gap-3 text-[12.5px]"
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-[15px] h-[15px] shrink-0" aria-hidden="true" />
@@ -404,7 +404,7 @@ export function DashboardClient({
       {/* 3. Borderless 4-Column Core KPI Strip */}
       <section
         aria-label="核心支出指标"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-4 border-b border-[var(--lp-hairline)]"
+        className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 py-3.5 border-b border-[var(--lp-hairline)]"
       >
         {/* Col 1: Total Spend Hero */}
         <div className="flex flex-col gap-1 min-w-0">
@@ -521,7 +521,7 @@ export function DashboardClient({
       </section>
 
       {dashboardEmpty ? (
-        <section className="mt-5 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-8 py-12 text-center">
+        <section className="flex-1 min-h-0 mt-4 rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-8 py-12 text-center flex items-center justify-center">
           <div className="mx-auto max-w-md flex flex-col items-center gap-4">
             <div className="w-11 h-11 rounded-[var(--lp-radius-md)] bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] flex items-center justify-center">
               <Wallet className="w-5 h-5" />
@@ -557,10 +557,10 @@ export function DashboardClient({
           {/* 4. 1.55fr : 1fr Cool-Gray Dual Core Analytics Panels */}
           <section
             aria-label="支出趋势与预算健康度"
-            className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-5 py-4"
+            className="shrink-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-5 py-3.5"
           >
             {/* Left Panel: Spending Trend Bar Chart */}
-            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 flex flex-col justify-between min-w-0">
+            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-col justify-between min-w-0">
               <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <h2 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
@@ -630,7 +630,7 @@ export function DashboardClient({
               </div>
 
               {!hasAnyTrendData ? (
-                <div className="h-[172px] flex flex-col items-center justify-center gap-2.5 text-[13px] text-[var(--lp-ink-muted)]">
+                <div className="h-[156px] xl:h-[172px] flex flex-col items-center justify-center gap-2.5 text-[13px] text-[var(--lp-ink-muted)]">
                   <span>当前时间范围暂无支出记录</span>
                   <Link
                     href="/purchases?new=1"
@@ -641,7 +641,7 @@ export function DashboardClient({
                   </Link>
                 </div>
               ) : (
-                <div className="h-[172px] w-full min-w-0">
+                <div className="h-[156px] xl:h-[172px] w-full min-w-0">
                   {isClient ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
@@ -739,7 +739,7 @@ export function DashboardClient({
             </div>
 
             {/* Right Panel: Monthly Budget Health */}
-            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-4 flex flex-col justify-between min-w-0">
+            <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3.5 flex-wrap">
                   <div className="flex items-baseline gap-2 flex-wrap min-w-0">
@@ -935,8 +935,11 @@ export function DashboardClient({
           </section>
 
           {/* 5. Bottom Borderless Insight Ledger (Tabbed) */}
-          <section aria-label="支出结构与明细洞察" className="pt-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+          <section
+            aria-label="支出结构与明细洞察"
+            className="flex-1 min-h-0 flex flex-col pt-0.5"
+          >
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 mb-2">
               <div
                 role="tablist"
                 aria-label="洞察维度切换"
@@ -1005,17 +1008,18 @@ export function DashboardClient({
               </div>
             </div>
 
+            <div className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden">
             {/* Tab 1: Category Share & Budget Progress */}
             {insightTab === "categories" && (
-              <div className="w-full overflow-x-auto">
+              <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
                 {summary.categoryBreakdown.length === 0 ? (
-                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                  <div className="flex-1 min-h-[120px] flex items-center justify-center py-8 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
                     {summary.range.label} 暂无分类支出记录
                   </div>
                 ) : (
                   <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                    <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+                      <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                         <th className="py-2.5 px-3 whitespace-nowrap">分类</th>
                         <th className="py-2.5 px-3 text-right whitespace-nowrap">
                           本期金额
@@ -1128,15 +1132,15 @@ export function DashboardClient({
 
             {/* Tab 2: Providers Top 10 */}
             {insightTab === "providers" && (
-              <div className="w-full overflow-x-auto">
+              <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
                 {summary.providerBreakdown.length === 0 ? (
-                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                  <div className="flex-1 min-h-[120px] flex items-center justify-center py-8 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
                     当前区间暂无已填写服务商的消费记录
                   </div>
                 ) : (
                   <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                    <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+                      <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                         <th className="py-2.5 px-3 w-12 whitespace-nowrap">排名</th>
                         <th className="py-2.5 px-3 whitespace-nowrap">服务商</th>
                         <th className="py-2.5 px-3 whitespace-nowrap">相对规模</th>
@@ -1215,9 +1219,9 @@ export function DashboardClient({
 
             {/* Tab 3: Purchase vs Subscription Composition */}
             {insightTab === "composition" && (
-              <div className="space-y-4 pt-1">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 flex flex-col">
                 {summary.totalCents === 0 ? (
-                  <div className="py-10 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
+                  <div className="flex-1 min-h-[120px] flex items-center justify-center py-8 text-center text-[13.5px] text-[var(--lp-ink-muted)]">
                     {summary.range.label} 暂无消费构成数据
                   </div>
                 ) : (
@@ -1330,6 +1334,7 @@ export function DashboardClient({
                 )}
               </div>
             )}
+            </div>
           </section>
         </>
       )}

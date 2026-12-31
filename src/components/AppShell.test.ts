@@ -78,6 +78,26 @@ describe("AppShell and CategoryBadge", () => {
     expect(html).toContain('aria-current="page"');
   });
 
+  it("uses 100% full-width fluid layout and fixed desktop viewport frame without narrow max-w cap", () => {
+    mockPathname = "/";
+    const html = renderToStaticMarkup(
+      React.createElement(
+        AppShell,
+        { dbPath: "./data/finance.db", dueSoonCount: 0 },
+        React.createElement("div", null, "内容"),
+      ),
+    );
+
+    expect(html).not.toContain("max-w-[1360px]");
+    expect(html).not.toContain("max-w-7xl");
+    expect(html).toContain('data-app-shell-frame="fixed"');
+    expect(html).toContain("lg:h-screen");
+    expect(html).toContain("lg:overflow-hidden");
+    expect(html).toContain("w-full px-6 flex-1 min-h-0 flex flex-col");
+    expect(html).toContain("flex-1 min-w-0 min-h-0 flex flex-col py-4");
+    expect(html).toContain("shrink-0 py-3 border-t");
+  });
+
   it("renders CategoryBadge as borderless soft-dot pill", () => {
     const html = renderToStaticMarkup(
       React.createElement(CategoryBadge, { name: "数码", color: "#3b82f6" }),

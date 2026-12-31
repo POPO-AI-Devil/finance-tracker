@@ -152,5 +152,7 @@ describe("CalendarClient", () => {
     expect(html).toContain("iCloud+ 2TB");
     expect(html).toContain("¥145");
     expect(html).toContain("¥68");
+    expect(html).toContain('data-calendar-grid="full-height"');
+    expect(html).toContain("grid-template-rows:repeat(5, minmax(0, 1fr))");
   });
 });

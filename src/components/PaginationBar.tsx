@@ -45,7 +45,7 @@ export function PaginationBar({
   const pageNumbers = getPageNumbers(page, totalPages);
 
   return (
-    <div className="pt-3.5 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--lp-ink-secondary)]">
+    <div className="shrink-0 px-4 py-2.5 border-t border-[var(--lp-hairline)] bg-[var(--lp-canvas)] flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--lp-ink-secondary)]">
       <div className="flex flex-wrap items-center gap-3">
         <span className="lp-tabular">
           显示第 <strong className="font-semibold text-[var(--lp-ink-primary)]">{startItem}</strong>–

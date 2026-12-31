@@ -56,7 +56,7 @@ describe("PurchaseFiltersBar, PurchaseFormModal, BatchToolbar, and PaginationBar
     ).toBe(4);
   });
 
-  it("renders collapsed single-row toolbar by default and preserves shortcut search hook", () => {
+  it("renders collapsed single-row toolbar by default and preserves quick search hook", () => {
     const html = renderToStaticMarkup(
       React.createElement(PurchaseFiltersBar, {
         filters: EMPTY_PURCHASE_FILTERS,
@@ -74,7 +74,9 @@ describe("PurchaseFiltersBar, PurchaseFormModal, BatchToolbar, and PaginationBar
       }),
     );
 
-    expect(html).toContain('data-shortcut-search="true"');
+    expect(html).toContain('data-quick-search="true"');
+    expect(html).toContain('placeholder="搜索商品名称..."');
+    expect(html).not.toContain("按 / 聚焦");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("更多筛选");
     expect(html).toContain("显示 1–20 / 20 条");

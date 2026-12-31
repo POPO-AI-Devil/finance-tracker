@@ -82,12 +82,12 @@ export function PurchaseFiltersBar({
             <input
               ref={searchInputRef}
               id="purchase-search"
-              data-shortcut-search="true"
+              data-quick-search="true"
               type="search"
               aria-label="按名称搜索购物记录"
               value={filters.search}
               onChange={(e) => onDebouncedChange({ search: e.target.value })}
-              placeholder="搜索商品名称... (按 / 聚焦)"
+              placeholder="搜索商品名称..."
               className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-transparent focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
             />
           </div>

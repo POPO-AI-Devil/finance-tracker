@@ -113,7 +113,7 @@ describe("Subscriptions UI components", () => {
     ).toContain("--lp-neutral-bg");
   });
 
-  it("renders single-row SubscriptionFiltersBar with segmented status pills and search shortcut", () => {
+  it("renders single-row SubscriptionFiltersBar with segmented status pills and quick search hook", () => {
     const html = renderToStaticMarkup(
       React.createElement(SubscriptionFiltersBar, {
         filters: EMPTY_SUBSCRIPTION_FILTERS,
@@ -128,7 +128,9 @@ describe("Subscriptions UI components", () => {
       }),
     );
 
-    expect(html).toContain('data-shortcut-search="true"');
+    expect(html).toContain('data-quick-search="true"');
+    expect(html).toContain('placeholder="搜索订阅名称..."');
+    expect(html).not.toContain("按 / 聚焦");
     expect(html).toContain("全部");
     expect(html).toContain("在用");
     expect(html).toContain("7天提醒");

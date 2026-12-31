@@ -30,17 +30,17 @@ export function BatchToolbar({
     <div
       role="region"
       aria-label={`批量操作${entityLabel}`}
-      className="shrink-0 bg-[var(--lp-accent-soft)] rounded-[var(--lp-radius-md)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-150"
+      className="lp-glass-card shrink-0 bg-[var(--lp-accent-soft)] rounded-[var(--lp-radius-md)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-150"
     >
       <div className="flex items-center gap-3 text-[13px]">
-        <span className="font-semibold text-[var(--lp-accent)] lp-tabular">
+        <span className="font-semibold text-[var(--lp-accent-fg)] lp-tabular">
           已选 {selectedCount} 项{entityLabel}
         </span>
         <button
           type="button"
           onClick={onClearSelection}
           disabled={disabled}
-          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent)] hover:underline disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--lp-accent-fg)] hover:underline disabled:opacity-50 cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
           <span>取消选择</span>
@@ -72,7 +72,7 @@ export function BatchToolbar({
             type="button"
             onClick={onUpdateCategory}
             disabled={disabled}
-            className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[var(--lp-radius-sm)] text-xs font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[var(--lp-radius-sm)] text-xs font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
           >
             <Tags className="w-3.5 h-3.5" />
             <span>批量修改分类</span>
@@ -83,7 +83,7 @@ export function BatchToolbar({
           type="button"
           onClick={onDelete}
           disabled={disabled}
-          className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[var(--lp-radius-sm)] text-xs font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[#fbe4e4] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[var(--lp-radius-sm)] text-xs font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[var(--lp-danger-bg-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>批量删除</span>

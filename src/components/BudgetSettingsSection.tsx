@@ -151,7 +151,7 @@ export function BudgetSettingsSection({
   return (
     <section
       id="budgets"
-      className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-5"
+      className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -351,7 +351,7 @@ export function BudgetSettingsSection({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -389,7 +389,7 @@ export function BudgetSettingsSection({
                           syncInputs(budgets, "override", item.month);
                         }
                       }}
-                      className="px-2 py-0.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] font-mono hover:bg-[var(--lp-accent-soft)] hover:text-[var(--lp-accent)] transition-colors duration-150 cursor-pointer"
+                      className="px-2 py-0.5 rounded-[var(--lp-radius-xs)] bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] font-mono hover:bg-[var(--lp-accent-soft)] hover:text-[var(--lp-accent-fg)] transition-colors duration-150 cursor-pointer"
                     >
                       {item.month}
                     </button>

@@ -56,7 +56,7 @@ function eventTypeLabel(log: NotificationLogItem): string {
 function EnvOverrideBadge({ active }: { active: boolean }) {
   if (!active) return null;
   return (
-    <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] whitespace-nowrap">
+    <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] whitespace-nowrap">
       环境变量优先
     </span>
   );
@@ -75,7 +75,7 @@ function SecretStatusBadge({
 }) {
   if (overriddenByEnv) {
     return (
-      <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] whitespace-nowrap">
+      <span className="ml-1.5 inline-flex items-center px-2 h-5 rounded-full text-xs font-medium bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] whitespace-nowrap">
         已设置（环境变量）
       </span>
     );
@@ -402,7 +402,7 @@ export function NotifySettingsSection({
   return (
     <div className="space-y-6">
       {/* Single-Line Scheduler Status Bar */}
-      <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
             提醒推送调度
@@ -485,7 +485,7 @@ export function NotifySettingsSection({
 
       <form onSubmit={handleSaveSettings} className="space-y-5">
         {/* Reminder Rules Panel */}
-        <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
+        <section className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-4">
           <h3 className="text-[13.5px] font-semibold text-[var(--lp-ink-primary)] m-0">
             提醒规则
           </h3>
@@ -555,7 +555,7 @@ export function NotifySettingsSection({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* ntfy */}
           <div
-            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
+            className={`lp-glass-card rounded-[var(--lp-radius-lg)] p-4 flex flex-col justify-between gap-4 ${
               settings.ntfy.tokenUnreadable && !env.ntfyToken
                 ? "ring-1 ring-[var(--lp-warning-fg)]"
                 : ""
@@ -688,7 +688,7 @@ export function NotifySettingsSection({
 
           {/* Telegram */}
           <div
-            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
+            className={`lp-glass-card rounded-[var(--lp-radius-lg)] p-4 flex flex-col justify-between gap-4 ${
               settings.telegram.botTokenUnreadable && !env.telegramBotToken
                 ? "ring-1 ring-[var(--lp-warning-fg)]"
                 : ""
@@ -800,7 +800,7 @@ export function NotifySettingsSection({
 
           {/* Email SMTP */}
           <div
-            className={`rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-4 flex flex-col justify-between gap-4 ${
+            className={`lp-glass-card rounded-[var(--lp-radius-lg)] p-4 flex flex-col justify-between gap-4 ${
               settings.email.passwordUnreadable && !env.emailPassword
                 ? "ring-1 ring-[var(--lp-warning-fg)]"
                 : ""
@@ -996,7 +996,7 @@ export function NotifySettingsSection({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4" aria-hidden="true" />
             <span>{saving ? "保存中…" : "保存推送设置"}</span>
@@ -1025,11 +1025,11 @@ export function NotifySettingsSection({
         </div>
 
         {logs.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)]">
+          <div className="lp-glass-table py-8 text-center text-xs text-[var(--lp-ink-muted)] rounded-[var(--lp-radius-lg)]">
             暂无发送记录。配置推送渠道后，可点击「发送测试消息」验证。
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
+          <div className="lp-glass-table rounded-[var(--lp-radius-lg)] w-full overflow-x-auto">
             <table className="w-full table-fixed text-left border-collapse">
               <colgroup>
                 <col className="w-[164px]" />
@@ -1039,7 +1039,7 @@ export function NotifySettingsSection({
                 <col className="w-[88px]" />
                 <col />
               </colgroup>
-              <thead>
+              <thead className="lp-glass-thead">
                 <tr className="text-xs font-semibold text-[var(--lp-ink-muted)] border-b border-[var(--lp-hairline-strong)]">
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">时间</th>
                   <th className="py-2.5 px-3 text-left align-middle whitespace-nowrap">渠道</th>
@@ -1053,7 +1053,7 @@ export function NotifySettingsSection({
                 {logs.map((log) => (
                   <tr
                     key={log.id}
-                    className="h-12 border-b border-[var(--lp-hairline)] hover:bg-[var(--lp-surface)] transition-colors duration-150 text-xs"
+                    className="h-12 border-b border-[var(--lp-hairline)] last:border-b-0 hover:bg-[var(--lp-table-row-hover)] transition-colors duration-150 text-xs"
                   >
                     <td
                       className="py-2.5 px-3 text-left align-middle text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap"

@@ -62,47 +62,47 @@ export function CsvImportResultView({
 
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-3 text-xs">
-          <h3 className="text-sm font-semibold text-slate-900">确认导入明细</h3>
+        <div className="rounded-[var(--lp-radius-md)] border border-[var(--lp-hairline-strong)] bg-[var(--lp-surface)] p-5 space-y-3 text-xs">
+          <h3 className="text-sm font-semibold text-[var(--lp-ink-primary)]">确认导入明细</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-lg bg-white border border-slate-200 p-3">
-              <div className="text-slate-500">
+            <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+              <div className="text-[var(--lp-ink-secondary)]">
                 即将导入（{preview.targetType === "subscription" ? "订阅" : "购物记录"}）
               </div>
-              <div className="text-lg font-bold text-emerald-700 mt-0.5">{plannedImportCount} 条</div>
+              <div className="text-lg font-bold text-[var(--lp-positive-fg)] mt-0.5">{plannedImportCount} 条</div>
               {effectiveForceCount > 0 && (
-                <div className="text-xs text-amber-700 mt-0.5">
+                <div className="text-xs text-[var(--lp-warning-fg)] mt-0.5">
                   含强制导入疑似重复 {effectiveForceCount} 条
                 </div>
               )}
             </div>
-            <div className="rounded-lg bg-white border border-slate-200 p-3">
-              <div className="text-slate-500">将跳过</div>
-              <div className="text-lg font-bold text-slate-800 mt-0.5">
+            <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+              <div className="text-[var(--lp-ink-secondary)]">将跳过</div>
+              <div className="text-lg font-bold text-[var(--lp-ink-primary)] mt-0.5">
                 {duplicateSkipped +
                   preview.summary.refundCount +
                   (skipErrorRows ? preview.summary.errorCount : 0)}{" "}
                 条
               </div>
-              <div className="text-xs text-slate-500 mt-0.5">
+              <div className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
                 重复 {duplicateSkipped} · 退款 {preview.summary.refundCount}
                 {skipErrorRows && preview.summary.errorCount > 0
                   ? ` · 错误 ${preview.summary.errorCount}`
                   : ""}
               </div>
             </div>
-            <div className="rounded-lg bg-white border border-slate-200 p-3">
-              <div className="text-slate-500">错误行</div>
+            <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+              <div className="text-[var(--lp-ink-secondary)]">错误行</div>
               <div
                 className={`text-lg font-bold mt-0.5 ${
                   preview.summary.errorCount > 0 && !skipErrorRows
-                    ? "text-rose-700"
-                    : "text-slate-800"
+                    ? "text-[var(--lp-danger-fg)]"
+                    : "text-[var(--lp-ink-primary)]"
                 }`}
               >
                 {preview.summary.errorCount} 条
               </div>
-              <div className="text-xs text-slate-500 mt-0.5">
+              <div className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
                 {preview.summary.errorCount === 0
                   ? "无校验错误"
                   : skipErrorRows
@@ -113,7 +113,7 @@ export function CsvImportResultView({
           </div>
 
           {toCreateCategories.length > 0 && (
-            <div className="text-slate-700">
+            <div className="text-[var(--lp-ink-primary)]">
               将新建分类：
               <span className="font-medium ml-1">
                 {toCreateCategories.map((c) => `「${c.name}」`).join("、")}
@@ -121,16 +121,16 @@ export function CsvImportResultView({
             </div>
           )}
 
-          <div className="flex items-start gap-2 rounded-lg bg-white border border-slate-200 p-3 text-slate-600">
-            <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3 text-[var(--lp-ink-secondary)]">
+            <ShieldCheck className="w-4 h-4 text-[var(--lp-accent-fg)] shrink-0 mt-0.5" />
             <span>
               导入前系统将自动创建一份 SQLite 备份快照，并在单个数据库事务中写入；任何一行失败都会整体回滚，不会产生部分导入。
             </span>
           </div>
 
           {preview.summary.errorCount > 0 && !skipErrorRows && (
-            <div className="flex items-start gap-2 rounded-lg bg-rose-50 border border-rose-200 p-3 text-rose-800">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-[var(--lp-radius-sm)] bg-[var(--lp-danger-bg)] p-3 text-[var(--lp-danger-fg)]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 当前存在 {preview.summary.errorCount} 条校验错误，直接执行导入将触发事务回滚并展示失败原因；你也可以返回上一步修改列映射或勾选「跳过错误行」。
               </span>
@@ -143,7 +143,7 @@ export function CsvImportResultView({
             type="button"
             disabled={executing}
             onClick={onBack}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+            className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] disabled:opacity-50 cursor-pointer"
           >
             返回上一步
           </button>
@@ -151,7 +151,7 @@ export function CsvImportResultView({
             type="button"
             disabled={executing}
             onClick={onConfirmExecute}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+            className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
           >
             {executing ? "备份并导入中..." : "确认并执行导入"}
           </button>
@@ -193,34 +193,34 @@ export function CsvImportResultView({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="rounded-lg bg-white border border-slate-200 p-3">
-            <div className="text-slate-500">成功导入</div>
-            <div className="text-lg font-bold text-emerald-700 mt-0.5">{result.importedCount} 条</div>
+          <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+            <div className="text-[var(--lp-ink-secondary)]">成功导入</div>
+            <div className="text-lg font-bold text-[var(--lp-positive-fg)] mt-0.5">{result.importedCount} 条</div>
           </div>
-          <div className="rounded-lg bg-white border border-slate-200 p-3">
-            <div className="text-slate-500">跳过记录</div>
-            <div className="text-lg font-bold text-slate-800 mt-0.5">{result.skippedCount} 条</div>
-            <div className="text-xs text-slate-500 mt-0.5">
+          <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+            <div className="text-[var(--lp-ink-secondary)]">跳过记录</div>
+            <div className="text-lg font-bold text-[var(--lp-ink-primary)] mt-0.5">{result.skippedCount} 条</div>
+            <div className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
               重复 {result.duplicateSkippedCount} · 退款 {result.refundSkippedCount}
               {result.errorSkippedCount > 0 ? ` · 忽略错误 ${result.errorSkippedCount}` : ""}
             </div>
           </div>
-          <div className="rounded-lg bg-white border border-slate-200 p-3">
-            <div className="text-slate-500">失败记录</div>
-            <div className="text-lg font-bold text-rose-700 mt-0.5">{result.failedCount} 条</div>
+          <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline)] p-3">
+            <div className="text-[var(--lp-ink-secondary)]">失败记录</div>
+            <div className="text-lg font-bold text-[var(--lp-danger-fg)] mt-0.5">{result.failedCount} 条</div>
           </div>
         </div>
 
         {result.createdCategories.length > 0 && (
-          <div className="text-xs text-slate-700">
+          <div className="text-xs text-[var(--lp-ink-primary)]">
             本次新建分类：{result.createdCategories.map((c) => `「${c.name}」`).join("、")}
           </div>
         )}
 
         {result.preImportSnapshot && (
-          <div className="text-xs text-slate-600">
+          <div className="text-xs text-[var(--lp-ink-secondary)]">
             导入前备份快照：
-            <code className="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-slate-800">
+            <code className="ml-1 px-1.5 py-0.5 rounded bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] font-mono text-[var(--lp-ink-primary)]">
               {result.preImportSnapshot.filename}
             </code>
           </div>
@@ -228,15 +228,15 @@ export function CsvImportResultView({
 
         {result.failures.length > 0 && (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-rose-900">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--lp-danger-fg)]">
               <span>失败明细与原因（共 {result.failures.length} 条）：</span>
               {failTotalPages > 1 && (
-                <div className="flex items-center gap-2 font-normal text-rose-800">
+                <div className="flex items-center gap-2 font-normal text-[var(--lp-danger-fg)]">
                   <button
                     type="button"
                     disabled={safeFailPage <= 1}
                     onClick={() => setFailPage((p) => Math.max(1, p - 1))}
-                    className="px-2 py-0.5 rounded border border-rose-200 bg-white disabled:opacity-40"
+                    className="px-2 py-0.5 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
                   >
                     上一页
                   </button>
@@ -247,23 +247,23 @@ export function CsvImportResultView({
                     type="button"
                     disabled={safeFailPage >= failTotalPages}
                     onClick={() => setFailPage((p) => Math.min(failTotalPages, p + 1))}
-                    className="px-2 py-0.5 rounded border border-rose-200 bg-white disabled:opacity-40"
+                    className="px-2 py-0.5 rounded border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] disabled:opacity-40"
                   >
                     下一页
                   </button>
                 </div>
               )}
             </div>
-            <div className="max-h-56 overflow-y-auto rounded-lg bg-white border border-rose-200 divide-y divide-rose-100 text-xs">
+            <div className="max-h-56 overflow-y-auto rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] divide-y divide-[var(--lp-hairline)] text-xs">
               {pageFailures.map((item) => (
                 <div
                   key={`${item.rowNumber}-${item.name}`}
                   className="px-3 py-2 flex items-start justify-between gap-3"
                 >
-                  <span className="font-medium text-slate-800 shrink-0">
+                  <span className="font-medium text-[var(--lp-ink-primary)] shrink-0">
                     第 {item.rowNumber} 行 · {item.name}
                   </span>
-                  <span className="text-rose-700 text-right">{item.reason}</span>
+                  <span className="text-[var(--lp-danger-fg)] text-right">{item.reason}</span>
                 </div>
               ))}
             </div>
@@ -276,7 +276,7 @@ export function CsvImportResultView({
           <button
             type="button"
             onClick={onBack}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50"
+            className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] hover:bg-[var(--lp-surface-hover)] cursor-pointer"
           >
             返回修改映射
           </button>
@@ -284,7 +284,7 @@ export function CsvImportResultView({
         <button
           type="button"
           onClick={onReset}
-          className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
+          className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary cursor-pointer"
         >
           {result.ok ? "继续导入其他 CSV" : "重新上传文件"}
         </button>

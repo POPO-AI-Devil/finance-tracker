@@ -126,6 +126,10 @@ describe("PurchasesClient flat table layout", () => {
     expect(html).toContain("¥50.00（原币 USD 7.00）");
     // Fallback em-dash when provider/channel/note is empty
     expect(html).toContain("—");
+    // Page header keeps CSV export and exactly one primary "+ 记一笔" button
+    expect(html).toContain("导出 CSV");
+    const quickAddButtonMatches = html.match(/<span>记一笔<\/span>/g) ?? [];
+    expect(quickAddButtonMatches).toHaveLength(1);
     // Zero sub-12px font utility classes
     expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
   });

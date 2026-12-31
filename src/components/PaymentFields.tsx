@@ -6,7 +6,7 @@ export type PaymentForm = typeof emptyPayment;
 
 const providers = ["OpenAI", "Anthropic", "Google", "Microsoft", "Apple", "阿里云", "腾讯云", "AWS", "Cloudflare", "GitHub"];
 const methods = ["支付宝", "微信", "信用卡", "借记卡", "PayPal", "Apple Pay", "其他"];
-const control = "block mt-1 w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const control = "block mt-1 w-full h-10 px-3 text-sm border border-[var(--lp-hairline-strong)] rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]";
 
 export function ProviderFilter({ values, value, onChange }: {
   values: string[];
@@ -15,7 +15,7 @@ export function ProviderFilter({ values, value, onChange }: {
 }) {
   return (
     <select aria-label="按服务商筛选" value={value} onChange={e => onChange(e.target.value)}
-      className="h-9 max-w-48 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+      className="h-9 max-w-48 rounded-[var(--lp-radius-sm)] border border-[var(--lp-glass-border)] bg-[var(--lp-surface)] text-[var(--lp-ink-primary)] px-3 text-sm">
       <option value="">全部服务商</option>
       {values.map(name => <option key={name}>{name}</option>)}
     </select>

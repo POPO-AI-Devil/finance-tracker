@@ -9,7 +9,7 @@ import type {
 } from "@/lib/subscription-filters";
 
 const selectClass =
-  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] border-0 transition-colors duration-150 cursor-pointer";
+  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer";
 
 export function SubscriptionFiltersBar({
   filters,
@@ -62,14 +62,14 @@ export function SubscriptionFiltersBar({
             value={filters.search}
             onChange={(e) => onDebouncedSearchChange(e.target.value)}
             placeholder="搜索订阅名称..."
-            className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-transparent focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
+            className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-[var(--lp-glass-border)] focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
           />
         </div>
 
         <div
           role="group"
           aria-label="按状态筛选订阅"
-          className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] p-[3px] rounded-[var(--lp-radius-sm)] overflow-x-auto max-w-full"
+          className="inline-flex items-center gap-[3px] bg-[var(--lp-surface)] border border-[var(--lp-glass-border)] p-[3px] rounded-[var(--lp-radius-sm)] overflow-x-auto max-w-full shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
         >
           {statusTabs.map((tab) => {
             const active = filters.status === tab.key;

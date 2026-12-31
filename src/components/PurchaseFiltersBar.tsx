@@ -24,7 +24,7 @@ export function countActiveAdvancedPurchaseFilters(
 }
 
 const primarySelectClass =
-  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] border-0 transition-colors duration-150 cursor-pointer";
+  "h-[34px] max-w-44 px-3 text-[13px] font-medium bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer";
 
 const advancedInputClass =
   "h-[30px] px-2.5 text-[12.5px] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]";
@@ -88,7 +88,7 @@ export function PurchaseFiltersBar({
               value={filters.search}
               onChange={(e) => onDebouncedChange({ search: e.target.value })}
               placeholder="搜索商品名称..."
-              className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-transparent focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
+              className="w-full h-[34px] pl-8 pr-3 text-[13px] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] focus:bg-[var(--lp-canvas)] border border-[var(--lp-glass-border)] focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)] rounded-[var(--lp-radius-sm)] text-[var(--lp-ink-primary)] placeholder:text-[var(--lp-ink-muted)] transition-colors duration-150 focus:outline-none"
             />
           </div>
 
@@ -127,10 +127,10 @@ export function PurchaseFiltersBar({
             aria-expanded={expanded}
             aria-controls="purchase-advanced-filters"
             onClick={() => setUserExpanded((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] border text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
               expanded || advancedCount > 0
-                ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold"
-                : "bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)]"
+                ? "bg-[var(--lp-accent-soft)] border-[var(--lp-accent)]/20 text-[var(--lp-accent-fg)] font-semibold"
+                : "bg-[var(--lp-surface)] border-[var(--lp-glass-border)] hover:bg-[var(--lp-surface-hover)] text-[var(--lp-ink-primary)]"
             }`}
           >
             <Filter className="w-3.5 h-3.5" aria-hidden="true" />
@@ -160,11 +160,11 @@ export function PurchaseFiltersBar({
         )}
       </div>
 
-      {/* Row 2: Collapsible cool-gray advanced filters */}
+      {/* Row 2: Collapsible glass advanced filters */}
       {expanded && (
         <div
           id="purchase-advanced-filters"
-          className="bg-[var(--lp-surface)] rounded-[var(--lp-radius-md)] px-3.5 py-3 flex flex-wrap items-center gap-2.5"
+          className="lp-glass-card rounded-[var(--lp-radius-md)] px-3.5 py-3 flex flex-wrap items-center gap-2.5"
         >
           <label className="inline-flex items-center gap-1.5 text-xs text-[var(--lp-ink-secondary)]">
             <span className="shrink-0">服务商</span>

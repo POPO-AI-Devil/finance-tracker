@@ -41,31 +41,31 @@ export function CsvImportMappingPanel({
   return (
     <div className="space-y-4">
       {/* File & Source Info Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] border border-[var(--lp-hairline-strong)] px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-mono font-medium text-slate-800">{filename}</span>
+          <span className="font-mono font-medium text-[var(--lp-ink-primary)]">{filename}</span>
           <span
             className={`px-2 py-0.5 rounded-full font-medium ${
               preview.sourceType === "generic"
-                ? "bg-amber-100 text-amber-800"
-                : "bg-indigo-100 text-indigo-800"
+                ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]"
+                : "bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)]"
             }`}
           >
             {sourceLabel(preview.sourceType)}
           </span>
-          <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+          <span className="px-2 py-0.5 rounded bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-secondary)]">
             识别编码：{encodingLabel(preview.detectedEncoding)}
           </span>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-slate-600">
+        <label className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
           <span>文件编码：</span>
           <select
             aria-label="选择 CSV 文件编码"
             value={encoding}
             disabled={loading}
             onChange={(e) => onEncodingChange(e.target.value as CsvEncodingOption)}
-            className="h-8 px-2.5 rounded-md border border-slate-300 bg-white text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="h-8 px-2.5 rounded-[var(--lp-radius-xs)] border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)] text-xs focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
           >
             <option value="auto">自动检测</option>
             <option value="utf-8">UTF-8</option>
@@ -76,11 +76,11 @@ export function CsvImportMappingPanel({
 
       {/* Column Mapping for Generic CSV */}
       {preview.sourceType === "generic" ? (
-        <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+        <div className="rounded-[var(--lp-radius-md)] border border-[var(--lp-hairline-strong)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">列映射到系统字段</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h3 className="text-sm font-semibold text-[var(--lp-ink-primary)]">列映射到系统字段</h3>
+              <p className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
                 「名称」「日期」与「金额 / 实付人民币」为必填；外币交易需同时映射「币种」和「原币金额」。
               </p>
             </div>
@@ -92,9 +92,9 @@ export function CsvImportMappingPanel({
               const value = typeof current === "number" ? String(current) : "";
               return (
                 <label key={def.field} className="block text-xs">
-                  <span className="font-medium text-slate-700">
+                  <span className="font-medium text-[var(--lp-ink-secondary)]">
                     {def.label}
-                    {def.required && <span className="text-rose-600 ml-0.5">*</span>}
+                    {def.required && <span className="text-[var(--lp-danger-fg)] ml-0.5">*</span>}
                   </span>
                   {def.hint && (
                     <span className="ml-1 text-xs text-[var(--lp-ink-muted)]">({def.hint})</span>
@@ -107,7 +107,7 @@ export function CsvImportMappingPanel({
                       const next = e.target.value === "" ? null : Number(e.target.value);
                       onMappingChange(def.field, next);
                     }}
-                    className="mt-1 w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="mt-1 w-full h-9 px-2.5 rounded-[var(--lp-radius-sm)] border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] text-xs text-[var(--lp-ink-primary)] focus:outline-none focus:border-[var(--lp-accent)] focus:ring-2 focus:ring-[var(--lp-accent-ring)]"
                   >
                     <option value="">不导入</option>
                     {preview.headers.map((header, idx) => {
@@ -127,7 +127,7 @@ export function CsvImportMappingPanel({
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-indigo-200/70 bg-indigo-50/40 px-4 py-3 text-xs text-indigo-900">
+        <div className="rounded-[var(--lp-radius-sm)] bg-[var(--lp-accent-soft)] px-4 py-3 text-xs text-[var(--lp-ink-primary)]">
           已按本工具标准导出表头自动完成列映射（共 {preview.headers.length} 列）。
           {preview.targetType === "subscription" &&
             " 订阅 CSV 仅导入订阅记录本身，扣款历史将在后续由系统自动生成。"}
@@ -136,13 +136,13 @@ export function CsvImportMappingPanel({
 
       {/* Unmatched Categories Resolution */}
       {preview.unmatchedCategories.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3">
+        <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-warning-bg)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[var(--lp-ink-primary)]">
                 未匹配分类处理（{preview.unmatchedCategories.length} 个）
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-[var(--lp-ink-secondary)] mt-0.5">
                 以下分类名称在当前系统中不存在，可选择在导入时自动新建或归入「其他」。
               </p>
             </div>
@@ -151,7 +151,7 @@ export function CsvImportMappingPanel({
                 type="button"
                 disabled={loading}
                 onClick={() => onBulkCategoryAction("fallback")}
-                className="px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"
+                className="px-2.5 py-1 rounded-[var(--lp-radius-xs)] text-xs font-medium bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-hover)] cursor-pointer"
               >
                 全部归入「其他」
               </button>
@@ -159,7 +159,7 @@ export function CsvImportMappingPanel({
                 type="button"
                 disabled={loading}
                 onClick={() => onBulkCategoryAction("create")}
-                className="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+                className="px-2.5 py-1 rounded-[var(--lp-radius-xs)] text-xs font-medium lp-btn-primary cursor-pointer"
               >
                 全部新建分类
               </button>
@@ -170,14 +170,14 @@ export function CsvImportMappingPanel({
             {preview.unmatchedCategories.map((cat, idx) => (
               <div
                 key={`${idx}-${cat.name}`}
-                className="flex items-center justify-between gap-3 rounded-lg bg-white border border-amber-200/80 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-3 rounded-[var(--lp-radius-sm)] bg-[var(--lp-canvas)] border border-[var(--lp-hairline-strong)] px-3 py-2 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-800 truncate">{cat.name}</div>
-                  <div className="text-xs text-slate-500">
+                  <div className="font-medium text-[var(--lp-ink-primary)] truncate">{cat.name}</div>
+                  <div className="text-xs text-[var(--lp-ink-secondary)]">
                     共 {cat.count} 条记录
                     {!cat.validForCreate && cat.validationError && (
-                      <span className="ml-1 text-rose-600">· {cat.validationError}</span>
+                      <span className="ml-1 text-[var(--lp-danger-fg)]">· {cat.validationError}</span>
                     )}
                   </div>
                 </div>
@@ -186,7 +186,7 @@ export function CsvImportMappingPanel({
                   value={cat.action}
                   disabled={loading}
                   onChange={(e) => onCategoryActionChange(cat.name, e.target.value as CategoryAction)}
-                  className="h-8 px-2 rounded-md border border-slate-300 bg-white text-xs text-slate-800 shrink-0"
+                  className="h-8 px-2 rounded-[var(--lp-radius-xs)] border border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] text-xs text-[var(--lp-ink-primary)] shrink-0"
                 >
                   <option value="fallback">归入「其他」</option>
                   <option value="create" disabled={!cat.validForCreate}>

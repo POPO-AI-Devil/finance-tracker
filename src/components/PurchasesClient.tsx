@@ -526,7 +526,7 @@ export function PurchasesClient({
               type="button"
               disabled
               title={filterValidationError}
-              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] opacity-50 cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-muted)] bg-[var(--lp-surface)] border border-[var(--lp-glass-border)] opacity-50 cursor-not-allowed"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>导出 CSV</span>
@@ -535,7 +535,7 @@ export function PurchasesClient({
             <a
               href={exportUrl}
               download
-              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] transition-colors duration-150"
             >
               <Download className="w-3.5 h-3.5 text-[var(--lp-ink-secondary)]" aria-hidden="true" />
               <span>导出 CSV</span>
@@ -544,7 +544,7 @@ export function PurchasesClient({
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
             <span>记一笔</span>
@@ -600,10 +600,10 @@ export function PurchasesClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      {/* Full-Height Ledger Card with Sticky Pagination */}
+      {/* Full-Height Frosted Glass Ledger Card with Sticky Pagination */}
       <div
         data-ledger-card="purchases"
-        className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
+        className="lp-glass-table flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] overflow-hidden"
       >
         <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
           <table className="w-full table-fixed border-collapse text-left">
@@ -619,7 +619,7 @@ export function PurchasesClient({
               <col className="w-[124px]" />
               <col className="w-[104px]" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+            <thead className="sticky top-0 z-10 lp-glass-thead">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                 <th className="pl-3 pr-2 py-2.5 text-left align-middle">
                   <input
@@ -659,7 +659,7 @@ export function PurchasesClient({
                       className={`h-12 border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
                         checked
                           ? "bg-[var(--lp-accent-soft)]"
-                          : "hover:bg-[var(--lp-surface)]"
+                          : "hover:bg-[var(--lp-table-row-hover)]"
                       }`}
                     >
                       <td

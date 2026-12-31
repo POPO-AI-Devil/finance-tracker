@@ -355,7 +355,7 @@ export function CsvImportSection({
   }
 
   return (
-    <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-5">
+    <section className="lp-glass-card rounded-[var(--lp-radius-lg)] p-5 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
@@ -407,7 +407,7 @@ export function CsvImportSection({
       {step === 1 && (
         <div className="rounded-[var(--lp-radius-md)] border border-dashed border-[var(--lp-hairline-strong)] bg-[var(--lp-canvas)] p-8 text-center space-y-4">
           <div className="flex justify-center">
-            <label className="inline-flex items-center gap-2 h-9 px-5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer">
+            <label className="inline-flex items-center gap-2 h-9 px-5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary cursor-pointer">
               <Upload className="w-4 h-4" aria-hidden="true" />
               <span>{loading ? "解析中…" : "选择 CSV 文件"}</span>
               <input
@@ -503,7 +503,7 @@ export function CsvImportSection({
                 setError(null);
                 setStep(3);
               }}
-              className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+              className="h-9 px-4 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
             >
               下一步：确认导入
             </button>

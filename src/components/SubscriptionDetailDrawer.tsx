@@ -110,7 +110,7 @@ export function SubscriptionDetailDrawer({
             type="button"
             onClick={() => onDelete(subscription)}
             disabled={closeDisabled || togglingStatus}
-            className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[#fbe4e4] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[var(--lp-danger-bg-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>删除</span>
@@ -131,7 +131,7 @@ export function SubscriptionDetailDrawer({
               type="button"
               onClick={() => onEdit(subscription)}
               disabled={closeDisabled}
-              className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary disabled:opacity-50 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
               <span>编辑订阅</span>

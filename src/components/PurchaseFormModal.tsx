@@ -108,7 +108,7 @@ export function PurchaseFormModal({
                 ? "带出上一笔的分类、渠道、服务商、币种、支付方式（日期默认今天）"
                 : "暂无上一笔记录"
             }
-            className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] transition-colors duration-150 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-semibold text-[var(--lp-accent-fg)] bg-[var(--lp-accent-soft)] hover:bg-[var(--lp-accent-soft-hover)] transition-colors duration-150 disabled:opacity-40 cursor-pointer"
           >
             <Copy className="w-3 h-3" aria-hidden="true" />
             <span>复制上一笔</span>
@@ -122,7 +122,7 @@ export function PurchaseFormModal({
               type="button"
               onClick={onDelete}
               disabled={effectiveCloseDisabled}
-              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[#fbe4e4] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-semibold text-[var(--lp-danger-fg)] bg-[var(--lp-danger-bg)] hover:bg-[var(--lp-danger-bg-hover)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>删除</span>
@@ -146,7 +146,7 @@ export function PurchaseFormModal({
                 type="button"
                 disabled={submitting}
                 onClick={() => onSubmit(true)}
-                className="h-[34px] px-3.5 text-[13px] font-semibold text-[var(--lp-accent)] bg-[var(--lp-accent-soft)] hover:bg-[#dfe8fd] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                className="h-[34px] px-3.5 text-[13px] font-semibold text-[var(--lp-accent-fg)] bg-[var(--lp-accent-soft)] hover:bg-[var(--lp-accent-soft-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? "保存中..." : "保存并继续"}
               </button>
@@ -156,7 +156,7 @@ export function PurchaseFormModal({
               type="submit"
               form="purchase-drawer-form"
               disabled={submitting}
-              className="h-[34px] px-4 text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] rounded-[var(--lp-radius-sm)] transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+              className="h-[34px] px-4 text-[13px] font-medium lp-btn-primary rounded-[var(--lp-radius-sm)] disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "保存中..." : isEditing ? "保存修改" : "确认添加"}
             </button>
@@ -361,7 +361,7 @@ export function PurchaseFormModal({
                   onClick={() => setForm((f) => ({ ...f, channel: ch }))}
                   className={`h-[26px] px-2.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer ${
                     active
-                      ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold"
+                      ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] font-semibold"
                       : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] hover:bg-[var(--lp-surface-hover)] hover:text-[var(--lp-ink-primary)]"
                   }`}
                 >

@@ -587,7 +587,7 @@ export function SubscriptionsClient({
           <a
             href={exportUrl}
             download
-            className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] border border-[var(--lp-glass-border)] transition-colors duration-150"
           >
             <Download className="w-3.5 h-3.5 text-[var(--lp-ink-secondary)]" aria-hidden="true" />
             <span className="lp-tabular">导出 CSV（{items.length} 条）</span>
@@ -595,7 +595,7 @@ export function SubscriptionsClient({
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
             <span>新增订阅</span>
@@ -603,18 +603,18 @@ export function SubscriptionsClient({
         </div>
       </div>
 
-      {/* Borderless 3-Column Core KPI Strip */}
+      {/* Layered Glass 3-Column Core KPI Strip */}
       <section
         aria-label="订阅核心指标"
-        className="shrink-0 grid grid-cols-1 md:grid-cols-3 gap-6 pt-0.5 pb-4 border-b border-[var(--lp-hairline)]"
+        className="shrink-0 grid grid-cols-1 md:grid-cols-3 gap-3.5"
       >
         {/* Hero KPI */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             在用月均折算
           </span>
           <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-[30px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[28px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {formatCentsToYuan(activeMonthlyTotalCents)}
             </span>
             <span className="text-[13px] font-normal text-[var(--lp-ink-muted)]">/ 月</span>
@@ -625,12 +625,12 @@ export function SubscriptionsClient({
         </div>
 
         {/* Status Distribution KPI */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             订阅状态分布
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="text-[28px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
+            <span className="text-[26px] font-medium leading-[1.2] tracking-[-0.025em] text-[var(--lp-ink-primary)] lp-tabular">
               {activeCount} 项在用
             </span>
           </div>
@@ -640,13 +640,13 @@ export function SubscriptionsClient({
         </div>
 
         {/* 7-Day Reminders KPI */}
-        <div className="flex flex-col gap-1 min-w-0">
+        <div className="lp-glass-card rounded-[var(--lp-radius-lg)] px-4 py-3 flex flex-col gap-1 min-w-0">
           <span className="text-xs font-medium text-[var(--lp-ink-muted)]">
             7 天内提醒
           </span>
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <span
-              className={`text-[28px] font-medium leading-[1.2] tracking-[-0.025em] lp-tabular ${
+              className={`text-[26px] font-medium leading-[1.2] tracking-[-0.025em] lp-tabular ${
                 dueSoonCount > 0
                   ? "text-[var(--lp-danger-fg)]"
                   : "text-[var(--lp-ink-primary)]"
@@ -713,10 +713,10 @@ export function SubscriptionsClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      {/* Full-Height Subscription Ledger Card (No colspan=8 expanded rows) */}
+      {/* Full-Height Frosted Glass Subscription Ledger Card (No colspan=8 expanded rows) */}
       <div
         data-ledger-card="subscriptions"
-        className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
+        className="lp-glass-table flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] overflow-hidden"
       >
         <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
           <table className="w-full table-fixed border-collapse text-left">
@@ -732,7 +732,7 @@ export function SubscriptionsClient({
               <col className="w-[124px]" />
               <col className="w-[128px]" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+            <thead className="sticky top-0 z-10 lp-glass-thead">
               <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
                 <th className="pl-3 pr-2 py-2.5 text-left align-middle">
                   <input
@@ -782,7 +782,7 @@ export function SubscriptionsClient({
                       className={`h-[50px] border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
                         checked || isActiveDrawer
                           ? "bg-[var(--lp-accent-soft)]"
-                          : "hover:bg-[var(--lp-surface)]"
+                          : "hover:bg-[var(--lp-table-row-hover)]"
                       }`}
                     >
                       <td
@@ -904,7 +904,7 @@ export function SubscriptionsClient({
                             onClick={() => openDetailDrawer(item)}
                             className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                               item.dueSoon
-                                ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold hover:bg-[#dfe8fd]"
+                                ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent-fg)] font-semibold hover:bg-[var(--lp-accent-soft-hover)]"
                                 : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] font-medium hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)]"
                             }`}
                           >
@@ -942,7 +942,7 @@ export function SubscriptionsClient({
                   <button
                     type="button"
                     onClick={openAddModal}
-                    className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium lp-btn-primary cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
                     <span>新增订阅</span>

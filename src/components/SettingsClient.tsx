@@ -215,9 +215,9 @@ export function SettingsClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-4">
       {/* Compact Page Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+      <div className="shrink-0 flex flex-wrap items-baseline justify-between gap-3 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             分类与设置
@@ -229,10 +229,10 @@ export function SettingsClient({
       </div>
 
       {/* 180px Left Secondary Navigation + Right Single Focused Workspace */}
-      <div className="grid grid-cols-1 md:grid-cols-[180px_minmax(0,1fr)] gap-6 lg:gap-7 pt-1 items-start">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-6 lg:gap-7 pt-0.5 lg:overflow-hidden">
         <nav
           aria-label="设置分组"
-          className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0 md:sticky md:top-4"
+          className="shrink-0 flex md:flex-col md:w-[180px] gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0"
         >
           {SETTINGS_TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -254,7 +254,10 @@ export function SettingsClient({
           })}
         </nav>
 
-        <div className="min-w-0">
+        <div
+          data-settings-scroll-pane="true"
+          className="flex-1 min-w-0 min-h-0 lg:overflow-y-auto pb-2"
+        >
           {/* Tab 1: 分类与预算 */}
           <div className={activeTab === "categories" ? "space-y-6" : "hidden"}>
             <section className="space-y-4">

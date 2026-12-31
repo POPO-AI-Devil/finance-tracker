@@ -61,8 +61,11 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)]">
-      <div className="w-full max-w-[1360px] mx-auto px-6 xl:px-7 flex-1 flex flex-col">
+    <div
+      data-app-shell-frame="fixed"
+      className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[var(--lp-canvas)] text-[var(--lp-ink-primary)]"
+    >
+      <div className="w-full px-6 flex-1 min-h-0 flex flex-col">
         <header className="h-14 shrink-0 flex items-center justify-between gap-4 border-b border-[var(--lp-hairline)]">
           <div className="flex items-center gap-5 min-w-0">
             <Link
@@ -163,9 +166,9 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 py-4 pb-8">{children}</main>
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col py-4">{children}</main>
 
-        <footer className="mt-auto py-3.5 border-t border-[var(--lp-hairline)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--lp-ink-muted)]">
+        <footer className="shrink-0 py-3 border-t border-[var(--lp-hairline)] flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 text-xs text-[var(--lp-ink-muted)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="truncate" title={dbPath}>
               本机离线存储 · {dbPath} · 整数分精确记账 (CNY ¥)

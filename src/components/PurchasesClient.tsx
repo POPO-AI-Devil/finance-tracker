@@ -501,9 +501,9 @@ export function PurchasesClient({
       : `显示 ${startItem}–${endItem} / ${pageData.totalCount} 条`;
 
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3.5">
       {/* Compact LedgerPulse Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-[18px] font-semibold leading-[26px] tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             购物流水
@@ -553,25 +553,27 @@ export function PurchasesClient({
       </div>
 
       {/* Double-layer Filter Bar */}
-      <PurchaseFiltersBar
-        filters={filters}
-        categories={categories}
-        availableMonths={availableMonths}
-        providers={providers}
-        paymentMethods={paymentMethods}
-        hasFilters={hasFilters}
-        validationError={filterValidationError}
-        displaySummary={displaySummary}
-        searchInputRef={searchInputRef}
-        onImmediateChange={(patch) => updateFilters(patch, "immediate", true)}
-        onDebouncedChange={(patch) => updateFilters(patch, "debounced", true)}
-        onReset={() => updateFilters(EMPTY_PURCHASE_FILTERS, "immediate", true)}
-      />
+      <div className="shrink-0">
+        <PurchaseFiltersBar
+          filters={filters}
+          categories={categories}
+          availableMonths={availableMonths}
+          providers={providers}
+          paymentMethods={paymentMethods}
+          hasFilters={hasFilters}
+          validationError={filterValidationError}
+          displaySummary={displaySummary}
+          searchInputRef={searchInputRef}
+          onImmediateChange={(patch) => updateFilters(patch, "immediate", true)}
+          onDebouncedChange={(patch) => updateFilters(patch, "debounced", true)}
+          onReset={() => updateFilters(EMPTY_PURCHASE_FILTERS, "immediate", true)}
+        />
+      </div>
 
       {listNotice && (
         <div
           role="status"
-          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
+          className="shrink-0 rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
         >
           {listNotice}
         </div>
@@ -579,7 +581,7 @@ export function PurchasesClient({
       {listError && (
         <div
           role="alert"
-          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
+          className="shrink-0 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
         >
           {listError}
         </div>
@@ -598,147 +600,149 @@ export function PurchasesClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      {/* Borderless Ledger Table */}
-      <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-              <th className="pl-3 pr-2 py-2.5 w-10">
-                <input
-                  ref={selectAllCheckboxRef}
-                  type="checkbox"
-                  aria-label="全选当前页购物记录"
-                  checked={allVisibleSelected}
-                  onChange={() => batch.toggleAll(visibleIds)}
-                  disabled={items.length === 0}
-                  className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
-                />
-              </th>
-              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">日期</th>
-              <th className="px-3 py-2.5 whitespace-nowrap">商品与商户</th>
-              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
-              <th className="px-3 py-2.5 w-[96px] whitespace-nowrap">渠道</th>
-              <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">实付金额</th>
-              <th className="px-3 py-2.5 whitespace-nowrap">备注</th>
-              <th className="px-3 py-2.5 w-[104px] text-right whitespace-nowrap">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  className="px-4 py-14 text-center text-[13.5px] text-[var(--lp-ink-secondary)] border-b border-[var(--lp-hairline)]"
-                >
-                  {loadingList
-                    ? "正在加载购物记录..."
-                    : hasFilters
-                      ? "没有符合当前筛选条件的购物记录"
-                      : "暂无购物记录，点击右上角「+ 记一笔」或按 N 开始记账"}
-                </td>
+      {/* Full-Height Ledger Card with Sticky Pagination */}
+      <div
+        data-ledger-card="purchases"
+        className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
+      >
+        <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
+          <table className="w-full border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+              <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                <th className="pl-3 pr-2 py-2.5 w-10">
+                  <input
+                    ref={selectAllCheckboxRef}
+                    type="checkbox"
+                    aria-label="全选当前页购物记录"
+                    checked={allVisibleSelected}
+                    onChange={() => batch.toggleAll(visibleIds)}
+                    disabled={items.length === 0}
+                    className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
+                  />
+                </th>
+                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">日期</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">商品与商户</th>
+                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
+                <th className="px-3 py-2.5 w-[96px] whitespace-nowrap">渠道</th>
+                <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">实付金额</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">备注</th>
+                <th className="px-3 py-2.5 w-[104px] text-right whitespace-nowrap">操作</th>
               </tr>
-            ) : (
-              items.map((item) => {
-                const checked = batch.selectedIds.includes(item.id);
-                const metaLine = [item.provider, item.paymentMethod].filter(Boolean).join(" · ");
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => openEditModal(item)}
-                    className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
-                      checked
-                        ? "bg-[var(--lp-accent-soft)]"
-                        : "hover:bg-[var(--lp-surface)]"
-                    }`}
-                  >
-                    <td
-                      className="pl-3 pr-2 py-2.5"
-                      onClick={(e) => e.stopPropagation()}
+            </thead>
+            {items.length > 0 && (
+              <tbody>
+                {items.map((item) => {
+                  const checked = batch.selectedIds.includes(item.id);
+                  const metaLine = [item.provider, item.paymentMethod].filter(Boolean).join(" · ");
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => openEditModal(item)}
+                      className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                        checked
+                          ? "bg-[var(--lp-accent-soft)]"
+                          : "hover:bg-[var(--lp-surface)]"
+                      }`}
                     >
-                      <input
-                        type="checkbox"
-                        aria-label={`选择 ${item.name}`}
-                        checked={checked}
-                        onChange={() => batch.toggleOne(item.id)}
-                        className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
-                      />
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
-                      {item.purchaseDate}
-                    </td>
-                    <td className="px-3 py-2.5 min-w-[180px]">
-                      <div className="font-medium text-[var(--lp-ink-primary)] leading-snug">
-                        {item.name}
-                      </div>
-                      {metaLine && (
-                        <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 break-all leading-snug">
-                          {metaLine}
+                      <td
+                        className="pl-3 pr-2 py-2.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${item.name}`}
+                          checked={checked}
+                          onChange={() => batch.toggleOne(item.id)}
+                          className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
+                        />
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] lp-tabular whitespace-nowrap">
+                        {item.purchaseDate}
+                      </td>
+                      <td className="px-3 py-2.5 min-w-[180px]">
+                        <div className="font-medium text-[var(--lp-ink-primary)] leading-snug">
+                          {item.name}
                         </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] whitespace-nowrap">
-                      {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
-                    </td>
-                    <td className="px-3 py-2.5 text-right lp-tabular whitespace-nowrap">
-                      <div className="font-semibold text-[var(--lp-ink-primary)]">
-                        {formatCentsToYuan(item.amountCents)}
-                      </div>
-                      {item.currency !== "CNY" && (
-                        <div className="text-[11.5px] font-normal text-[var(--lp-ink-muted)] mt-0.5">
-                          {item.currency}{" "}
-                          {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                        {metaLine && (
+                          <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 break-all leading-snug">
+                            {metaLine}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <CategoryBadge name={item.categoryName} color={item.categoryColor} />
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] whitespace-nowrap">
+                        {item.channel || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right lp-tabular whitespace-nowrap">
+                        <div className="font-semibold text-[var(--lp-ink-primary)]">
+                          {formatCentsToYuan(item.amountCents)}
                         </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] max-w-[220px] truncate">
-                      {item.note || <span className="text-[var(--lp-ink-muted)]">—</span>}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-right whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          aria-label={`编辑 ${item.name}`}
-                          className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer"
-                        >
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(item)}
-                          aria-label={`删除 ${item.name}`}
-                          className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
+                        {item.currency !== "CNY" && (
+                          <div className="text-[11.5px] font-normal text-[var(--lp-ink-muted)] mt-0.5">
+                            {item.currency}{" "}
+                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--lp-ink-secondary)] max-w-[220px] xl:max-w-[360px] 2xl:max-w-[460px] truncate">
+                        {item.note || <span className="text-[var(--lp-ink-muted)]">—</span>}
+                      </td>
+                      <td
+                        className="px-3 py-2.5 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            aria-label={`编辑 ${item.name}`}
+                            className="h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs font-medium text-[var(--lp-ink-secondary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)] transition-colors duration-150 cursor-pointer"
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            aria-label={`删除 ${item.name}`}
+                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-danger-fg)] hover:bg-[var(--lp-danger-bg)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
             )}
-          </tbody>
-        </table>
-      </div>
+          </table>
 
-      {/* Borderless Pagination */}
-      <PaginationBar
-        page={pageData.page}
-        pageSize={pageData.pageSize}
-        totalCount={pageData.totalCount}
-        totalPages={pageData.totalPages}
-        loading={loadingList}
-        onPageChange={(nextPage) => updateFilters({ page: nextPage }, "immediate", false)}
-        onPageSizeChange={(nextPageSize) =>
-          updateFilters({ pageSize: nextPageSize, page: 1 }, "immediate", false)
-        }
-      />
+          {items.length === 0 && (
+            <div className="flex-1 min-h-[160px] flex items-center justify-center px-4 py-12 text-center text-[13.5px] text-[var(--lp-ink-secondary)]">
+              {loadingList
+                ? "正在加载购物记录..."
+                : hasFilters
+                  ? "没有符合当前筛选条件的购物记录"
+                  : "暂无购物记录，点击右上角「+ 记一笔」或按 N 开始记账"}
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Bottom Pagination */}
+        <PaginationBar
+          page={pageData.page}
+          pageSize={pageData.pageSize}
+          totalCount={pageData.totalCount}
+          totalPages={pageData.totalPages}
+          loading={loadingList}
+          onPageChange={(nextPage) => updateFilters({ page: nextPage }, "immediate", false)}
+          onPageSizeChange={(nextPageSize) =>
+            updateFilters({ pageSize: nextPageSize, page: 1 }, "immediate", false)
+          }
+        />
+      </div>
 
       {/* Right Floating Entry / Edit Drawer */}
       <PurchaseFormModal

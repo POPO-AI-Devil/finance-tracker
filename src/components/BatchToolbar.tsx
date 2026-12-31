@@ -30,7 +30,7 @@ export function BatchToolbar({
     <div
       role="region"
       aria-label={`批量操作${entityLabel}`}
-      className="bg-[var(--lp-accent-soft)] rounded-[var(--lp-radius-md)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-150"
+      className="shrink-0 bg-[var(--lp-accent-soft)] rounded-[var(--lp-radius-md)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-150"
     >
       <div className="flex items-center gap-3 text-[13px]">
         <span className="font-semibold text-[var(--lp-accent)] lp-tabular">

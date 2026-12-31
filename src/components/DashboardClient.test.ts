@@ -401,6 +401,8 @@ describe("DashboardClient SSR rendering", () => {
     expect(html).toContain("购订构成对比");
     expect(html).toContain("数码");
     expect(html).toContain("/purchases?categoryId=1&amp;month=2026-10");
+    expect(html).toContain("flex-1 min-h-0 flex flex-col");
+    expect(html).toContain("sticky top-0");
   });
 
   it("falls back cleanly when no budget is configured", () => {

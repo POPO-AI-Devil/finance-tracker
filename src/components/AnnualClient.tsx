@@ -213,9 +213,9 @@ export function AnnualClient({
   }
 
   return (
-    <div className="space-y-0">
+    <div className="flex-1 min-h-0 flex flex-col">
       {/* Header & Year Stepper */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 pt-1 pb-2">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h1 className="text-[18px] leading-[26px] font-semibold tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             {summary.year} 年度汇总
@@ -281,7 +281,7 @@ export function AnnualClient({
       {error && (
         <div
           role="alert"
-          className="mt-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-4 py-2.5 text-xs font-medium"
+          className="shrink-0 mt-3 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-4 py-2.5 text-xs font-medium"
         >
           {error}
         </div>
@@ -290,7 +290,7 @@ export function AnnualClient({
       {/* Borderless 4-Column Annual KPI Strip */}
       <section
         aria-label="年度核心支出指标"
-        className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 py-5 border-b border-[var(--lp-hairline)] transition-opacity duration-150 ${
+        className={`shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 py-4 border-b border-[var(--lp-hairline)] transition-opacity duration-150 ${
           loading ? "opacity-60" : "opacity-100"
         }`}
       >
@@ -372,8 +372,10 @@ export function AnnualClient({
         </div>
       </section>
 
+      {/* Scrollable Annual Body inside Fixed Viewport Frame */}
+      <div className="flex-1 min-h-0 lg:overflow-y-auto pt-4 space-y-5">
       {/* Full-Width #F5F7FA 12-Month Bar Chart */}
-      <section className="py-5" aria-label="12 个月支出分布">
+      <section aria-label="12 个月支出分布">
         <div className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex flex-wrap items-baseline gap-2.5">
@@ -554,7 +556,7 @@ export function AnnualClient({
       </section>
 
       {/* Two-Column Cool-Gray Ranking Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Left: Category Ranking */}
         <section className="rounded-[var(--lp-radius-lg)] bg-[var(--lp-surface)] p-5 space-y-4">
           <div className="flex items-baseline justify-between gap-3">
@@ -675,7 +677,7 @@ export function AnnualClient({
       </div>
 
       {/* Bottom Borderless Top 10 Most Expensive Purchases Ledger */}
-      <section className="pt-2 space-y-3" aria-label="年度最贵 10 笔购物">
+      <section className="pt-1 pb-2 space-y-3" aria-label="年度最贵 10 笔购物">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-2.5">
             <h2 className="text-[14px] font-semibold text-[var(--lp-ink-primary)] m-0">
@@ -740,6 +742,7 @@ export function AnnualClient({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

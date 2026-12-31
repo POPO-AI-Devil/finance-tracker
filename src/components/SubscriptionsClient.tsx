@@ -575,9 +575,9 @@ export function SubscriptionsClient({
   const exportUrl = buildExtendedSubscriptionsExportUrl(filters);
 
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3.5">
       {/* Compact LedgerPulse Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 pt-1 pb-2 border-b border-[var(--lp-hairline)]">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-[18px] font-semibold leading-[26px] tracking-[-0.015em] text-[var(--lp-ink-primary)] m-0">
             订阅管理
@@ -610,7 +610,7 @@ export function SubscriptionsClient({
       {/* Borderless 3-Column Core KPI Strip */}
       <section
         aria-label="订阅核心指标"
-        className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1 pb-5 border-b border-[var(--lp-hairline)]"
+        className="shrink-0 grid grid-cols-1 md:grid-cols-3 gap-6 pt-0.5 pb-4 border-b border-[var(--lp-hairline)]"
       >
         {/* Hero KPI */}
         <div className="flex flex-col gap-1 min-w-0">
@@ -673,22 +673,24 @@ export function SubscriptionsClient({
       </section>
 
       {/* Single-row Minimalist Filter Bar */}
-      <SubscriptionFiltersBar
-        filters={filters}
-        categories={categories}
-        providers={providers}
-        counts={counts}
-        hasFilters={hasFilters}
-        searchInputRef={searchInputRef}
-        onImmediateChange={updateFiltersImmediate}
-        onDebouncedSearchChange={updateSearchDebounced}
-        onReset={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
-      />
+      <div className="shrink-0">
+        <SubscriptionFiltersBar
+          filters={filters}
+          categories={categories}
+          providers={providers}
+          counts={counts}
+          hasFilters={hasFilters}
+          searchInputRef={searchInputRef}
+          onImmediateChange={updateFiltersImmediate}
+          onDebouncedSearchChange={updateSearchDebounced}
+          onReset={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
+        />
+      </div>
 
       {notice && (
         <div
           role="status"
-          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
+          className="shrink-0 rounded-[var(--lp-radius-md)] bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] px-3.5 py-2 text-[13px] font-medium"
         >
           {notice}
         </div>
@@ -696,7 +698,7 @@ export function SubscriptionsClient({
       {error && (
         <div
           role="alert"
-          className="rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
+          className="shrink-0 rounded-[var(--lp-radius-md)] bg-[var(--lp-danger-bg)] text-[var(--lp-danger-fg)] px-3.5 py-2.5 text-[13px] font-medium"
         >
           {error}
         </div>
@@ -715,241 +717,243 @@ export function SubscriptionsClient({
         disabled={batch.executing || batch.loadingPreview}
       />
 
-      {/* Borderless Subscription Ledger Table (No colspan=8 expanded rows) */}
-      <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-[var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
-              <th className="pl-3 pr-2 py-2.5 w-10">
-                <input
-                  ref={selectAllCheckboxRef}
-                  type="checkbox"
-                  aria-label="全选当前筛选订阅"
-                  checked={allVisibleSelected}
-                  onChange={() => batch.toggleAll(visibleIds)}
-                  disabled={items.length === 0}
-                  className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
-                />
-              </th>
-              <th className="px-3 py-2.5 min-w-[200px] whitespace-nowrap">订阅服务</th>
-              <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
-              <th className="px-3 py-2.5 w-[164px] whitespace-nowrap">周期金额</th>
-              <th className="px-3 py-2.5 w-[190px] whitespace-nowrap">下次提醒日期</th>
-              <th className="px-3 py-2.5 w-[88px] whitespace-nowrap">状态</th>
-              <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={7}
-                  className="px-4 py-14 text-center border-b border-[var(--lp-hairline)]"
-                >
-                  {!hasFilters ? (
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="space-y-1">
-                        <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
-                          还没有订阅记录
-                        </p>
-                        <p className="text-xs text-[var(--lp-ink-muted)]">
-                          添加会员、云服务或周期扣费项目，自动汇总月均花费与 7 天提醒
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={openAddModal}
-                        className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
-                        <span>新增订阅</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="space-y-1">
-                        <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
-                          没有符合当前筛选条件的订阅记录
-                        </p>
-                        <p className="text-xs text-[var(--lp-ink-muted)]">
-                          尝试调整名称、分类、服务商或状态筛选条件，或清除筛选查看全部订阅
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
-                        className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>清除筛选</span>
-                      </button>
-                    </div>
-                  )}
-                </td>
+      {/* Full-Height Subscription Ledger Card (No colspan=8 expanded rows) */}
+      <div
+        data-ledger-card="subscriptions"
+        className="flex-1 min-h-0 flex flex-col rounded-[var(--lp-radius-lg)] border border-[var(--lp-hairline)] bg-[var(--lp-canvas)] overflow-hidden"
+      >
+        <div className="flex-1 min-h-0 w-full overflow-auto flex flex-col">
+          <table className="w-full border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-[var(--lp-canvas)]">
+              <tr className="shadow-[inset_0_-1px_0_var(--lp-hairline-strong)] text-xs font-semibold tracking-[0.01em] text-[var(--lp-ink-muted)]">
+                <th className="pl-3 pr-2 py-2.5 w-10">
+                  <input
+                    ref={selectAllCheckboxRef}
+                    type="checkbox"
+                    aria-label="全选当前筛选订阅"
+                    checked={allVisibleSelected}
+                    onChange={() => batch.toggleAll(visibleIds)}
+                    disabled={items.length === 0}
+                    className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
+                  />
+                </th>
+                <th className="px-3 py-2.5 min-w-[200px] whitespace-nowrap">订阅服务</th>
+                <th className="px-3 py-2.5 w-[108px] whitespace-nowrap">分类</th>
+                <th className="px-3 py-2.5 w-[164px] whitespace-nowrap">周期金额</th>
+                <th className="px-3 py-2.5 w-[190px] whitespace-nowrap">下次提醒日期</th>
+                <th className="px-3 py-2.5 w-[88px] whitespace-nowrap">状态</th>
+                <th className="px-3 py-2.5 w-[132px] text-right whitespace-nowrap">操作</th>
               </tr>
-            ) : (
-              items.map((item) => {
-                const isCancelled = item.status === "cancelled";
-                const checked = batch.selectedIds.includes(item.id);
-                const isActiveDrawer = detailId === item.id;
-                const reminderBadge = getSubscriptionReminderBadge(item);
-                const metaParts = [
-                  item.provider,
-                  item.paymentMethod,
-                  !item.autoRenew ? "到期不续" : "",
-                ].filter(Boolean);
+            </thead>
+            {items.length > 0 && (
+              <tbody>
+                {items.map((item) => {
+                  const isCancelled = item.status === "cancelled";
+                  const checked = batch.selectedIds.includes(item.id);
+                  const isActiveDrawer = detailId === item.id;
+                  const reminderBadge = getSubscriptionReminderBadge(item);
+                  const metaParts = [
+                    item.provider,
+                    item.paymentMethod,
+                    !item.autoRenew ? "到期不续" : "",
+                  ].filter(Boolean);
 
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => openDetailDrawer(item)}
-                    className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
-                      checked || isActiveDrawer
-                        ? "bg-[var(--lp-accent-soft)]"
-                        : "hover:bg-[var(--lp-surface)]"
-                    }`}
-                  >
-                    <td
-                      className={`pl-3 pr-2 py-3 ${
-                        item.dueSoon ? "shadow-[inset_3px_0_0_var(--lp-warning-fg)]" : ""
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => openDetailDrawer(item)}
+                      className={`border-b border-[var(--lp-hairline)] text-[13.5px] transition-colors duration-150 cursor-pointer ${
+                        checked || isActiveDrawer
+                          ? "bg-[var(--lp-accent-soft)]"
+                          : "hover:bg-[var(--lp-surface)]"
                       }`}
-                      onClick={(e) => e.stopPropagation()}
                     >
-                      <input
-                        type="checkbox"
-                        aria-label={`选择 ${item.name}`}
-                        checked={checked}
-                        onChange={() => batch.toggleOne(item.id)}
-                        className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
-                      />
-                    </td>
+                      <td
+                        className={`pl-3 pr-2 py-3 ${
+                          item.dueSoon ? "shadow-[inset_3px_0_0_var(--lp-warning-fg)]" : ""
+                        }`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${item.name}`}
+                          checked={checked}
+                          onChange={() => batch.toggleOne(item.id)}
+                          className="w-[15px] h-[15px] accent-[var(--lp-accent)] cursor-pointer align-middle"
+                        />
+                      </td>
 
-                    <td className="px-3 py-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          aria-hidden="true"
-                          className="w-7 h-7 rounded-[7px] bg-[var(--lp-surface-strong)] text-[var(--lp-ink-primary)] text-[11.5px] font-semibold inline-flex items-center justify-center shrink-0"
-                        >
-                          {getSubscriptionInitials(item.name, item.provider)}
-                        </span>
-                        <div className="min-w-0">
-                          <div
-                            className={`font-medium leading-snug ${
-                              isCancelled
-                                ? "line-through text-[var(--lp-ink-muted)]"
-                                : "text-[var(--lp-ink-primary)]"
-                            }`}
-                          >
-                            {item.name}
-                          </div>
-                          {metaParts.length > 0 && (
-                            <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 leading-snug break-all">
-                              {metaParts.join(" · ")}
-                            </div>
-                          )}
-                          {item.note && (
-                            <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5 truncate max-w-[260px]">
-                              {item.note}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <CategoryBadge name={item.categoryName} color={item.categoryColor} />
-                    </td>
-
-                    <td className="px-3 py-3 lp-tabular whitespace-nowrap">
-                      <div className="font-semibold text-[var(--lp-ink-primary)]">
-                        {formatCentsToYuan(item.amountCents)}
-                        <span className="text-xs font-normal text-[var(--lp-ink-muted)] ml-1">
-                          · {cycleLabel(item.billingCycle, item.intervalMonths)}
-                        </span>
-                      </div>
-                      {item.currency !== "CNY" ? (
-                        <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
-                          {item.currency}{" "}
-                          {formatOriginalAmount(item.originalAmountCents, item.currency)}
-                        </div>
-                      ) : item.billingCycle !== "monthly" ? (
-                        <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
-                          折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
-                        </div>
-                      ) : null}
-                    </td>
-
-                    <td className="px-3 py-3 whitespace-nowrap lp-tabular">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-medium text-[var(--lp-ink-primary)]">
-                          {item.reminderKind === "trial" && item.trialEndDate
-                            ? item.trialEndDate
-                            : item.nextBillingDate}
-                        </span>
-                        {reminderBadge && (
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`inline-flex items-center h-[21px] px-2 rounded-full text-[11.5px] font-medium ${
-                              reminderBadge.tone === "warning"
-                                ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] font-semibold"
-                                : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
-                            }`}
+                            aria-hidden="true"
+                            className="w-7 h-7 rounded-[7px] bg-[var(--lp-surface-strong)] text-[var(--lp-ink-primary)] text-[11.5px] font-semibold inline-flex items-center justify-center shrink-0"
                           >
-                            {reminderBadge.text}
+                            {getSubscriptionInitials(item.name, item.provider)}
                           </span>
-                        )}
-                        {!reminderBadge &&
-                          item.status === "active" &&
-                          !item.expired &&
-                          item.daysUntilNextBilling > 7 && (
-                            <span className="text-xs text-[var(--lp-ink-muted)]">
-                              {item.daysUntilNextBilling}天后
+                          <div className="min-w-0">
+                            <div
+                              className={`font-medium leading-snug ${
+                                isCancelled
+                                  ? "line-through text-[var(--lp-ink-muted)]"
+                                  : "text-[var(--lp-ink-primary)]"
+                              }`}
+                            >
+                              {item.name}
+                            </div>
+                            {metaParts.length > 0 && (
+                              <div className="text-xs text-[var(--lp-ink-muted)] mt-0.5 leading-snug break-all">
+                                {metaParts.join(" · ")}
+                              </div>
+                            )}
+                            {item.note && (
+                              <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5 truncate max-w-[260px] xl:max-w-[420px]">
+                                {item.note}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <CategoryBadge name={item.categoryName} color={item.categoryColor} />
+                      </td>
+
+                      <td className="px-3 py-3 lp-tabular whitespace-nowrap">
+                        <div className="font-semibold text-[var(--lp-ink-primary)]">
+                          {formatCentsToYuan(item.amountCents)}
+                          <span className="text-xs font-normal text-[var(--lp-ink-muted)] ml-1">
+                            · {cycleLabel(item.billingCycle, item.intervalMonths)}
+                          </span>
+                        </div>
+                        {item.currency !== "CNY" ? (
+                          <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
+                            {item.currency}{" "}
+                            {formatOriginalAmount(item.originalAmountCents, item.currency)}
+                          </div>
+                        ) : item.billingCycle !== "monthly" ? (
+                          <div className="text-[11.5px] text-[var(--lp-ink-muted)] mt-0.5">
+                            折合 {formatCentsToYuan(item.monthlyEquivalentCents)} / 月
+                          </div>
+                        ) : null}
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap lp-tabular">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-medium text-[var(--lp-ink-primary)]">
+                            {item.reminderKind === "trial" && item.trialEndDate
+                              ? item.trialEndDate
+                              : item.nextBillingDate}
+                          </span>
+                          {reminderBadge && (
+                            <span
+                              className={`inline-flex items-center h-[21px] px-2 rounded-full text-[11.5px] font-medium ${
+                                reminderBadge.tone === "warning"
+                                  ? "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] font-semibold"
+                                  : "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]"
+                              }`}
+                            >
+                              {reminderBadge.text}
                             </span>
                           )}
-                      </div>
-                    </td>
+                          {!reminderBadge &&
+                            item.status === "active" &&
+                            !item.expired &&
+                            item.daysUntilNextBilling > 7 && (
+                              <span className="text-xs text-[var(--lp-ink-muted)]">
+                                {item.daysUntilNextBilling}天后
+                              </span>
+                            )}
+                        </div>
+                      </td>
 
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium ${getSubscriptionStatusPillClass(item)}`}
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-medium ${getSubscriptionStatusPillClass(item)}`}
+                        >
+                          {item.inTrial && item.status === "active"
+                            ? "试用中"
+                            : subscriptionStatusLabel(item)}
+                        </span>
+                      </td>
+
+                      <td
+                        className="px-3 py-3 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {item.inTrial && item.status === "active"
-                          ? "试用中"
-                          : subscriptionStatusLabel(item)}
-                      </span>
-                    </td>
-
-                    <td
-                      className="px-3 py-3 text-right whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openDetailDrawer(item)}
-                          className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs transition-colors duration-150 cursor-pointer ${
-                            item.dueSoon
-                              ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold hover:bg-[#dfe8fd]"
-                              : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] font-medium hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)]"
-                          }`}
-                        >
-                          核销/详情
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          aria-label={`编辑 ${item.name}`}
-                          className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openDetailDrawer(item)}
+                            className={`h-[26px] px-2.5 rounded-[var(--lp-radius-xs)] text-xs transition-colors duration-150 cursor-pointer ${
+                              item.dueSoon
+                                ? "bg-[var(--lp-accent-soft)] text-[var(--lp-accent)] font-semibold hover:bg-[#dfe8fd]"
+                                : "bg-[var(--lp-surface)] text-[var(--lp-ink-secondary)] font-medium hover:bg-[var(--lp-surface-strong)] hover:text-[var(--lp-ink-primary)]"
+                            }`}
+                          >
+                            核销/详情
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            aria-label={`编辑 ${item.name}`}
+                            className="w-[26px] h-[26px] rounded-[var(--lp-radius-xs)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink-primary)] hover:bg-[var(--lp-surface-strong)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
             )}
-          </tbody>
-        </table>
+          </table>
+
+          {items.length === 0 && (
+            <div className="flex-1 min-h-[160px] flex items-center justify-center px-4 py-12 text-center">
+              {!hasFilters ? (
+                <div className="flex flex-col items-center gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
+                      还没有订阅记录
+                    </p>
+                    <p className="text-xs text-[var(--lp-ink-muted)]">
+                      添加会员、云服务或周期扣费项目，自动汇总月均花费与 7 天提醒
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddModal}
+                    className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-on-accent)] bg-[var(--lp-accent)] hover:bg-[var(--lp-accent-hover)] transition-colors duration-150 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
+                    <span>新增订阅</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[13.5px] font-medium text-[var(--lp-ink-primary)]">
+                      没有符合当前筛选条件的订阅记录
+                    </p>
+                    <p className="text-xs text-[var(--lp-ink-muted)]">
+                      尝试调整名称、分类、服务商或状态筛选条件，或清除筛选查看全部订阅
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateFiltersImmediate(EMPTY_SUBSCRIPTION_FILTERS)}
+                    className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-[var(--lp-radius-sm)] text-[13px] font-medium text-[var(--lp-ink-primary)] bg-[var(--lp-surface)] hover:bg-[var(--lp-surface-hover)] transition-colors duration-150 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>清除筛选</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Right Floating Subscription Detail + Charge Reconciliation Drawer */}

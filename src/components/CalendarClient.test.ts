@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -14,7 +16,10 @@ import {
   buildCalendarGridCells,
   CalendarClient,
   computeCalendarHealthSegments,
+  eventDotClass,
+  eventPillClass,
   formatCalendarPillAmount,
+  statusBadgeClass,
   type CalendarEventItem,
 } from "./CalendarClient";
 
@@ -156,5 +161,105 @@ describe("CalendarClient", () => {
     expect(html).toContain("grid-template-rows:repeat(5, minmax(0, 1fr))");
     expect(html).toContain("shrink-0 whitespace-nowrap lp-tabular font-semibold");
     expect(html).not.toMatch(/text-\[1[01](?:\.\d+)?px\]/);
+
+    // Progress bar, legend swatches, and calendar pills stay 100% synchronized across all 3 states
+    expect(html).toContain('data-progress-status="paid"');
+    expect(html).toContain('data-progress-status="pending"');
+    expect(html).toContain('data-progress-status="estimated"');
+    expect(html).toContain('data-legend-status="paid"');
+    expect(html).toContain('data-legend-status="pending"');
+    expect(html).toContain('data-legend-status="estimated"');
+    expect(html).toContain('data-event-status="paid"');
+    expect(html).toContain('data-event-status="pending"');
+    expect(html).toContain('data-event-status="estimated"');
+    expect(html).toContain("bg-[var(--lp-cal-paid-bar)]");
+    expect(html).toContain("bg-[var(--lp-cal-pending-bar)]");
+    expect(html).toContain("bg-[var(--lp-cal-estimated-bar)]");
+    expect(html).toContain("w-1.5 h-1.5 rounded-full shrink-0");
+    // Estimated renewal pills must never regress to dull neutral gray
+    expect(html).not.toContain("lp-neutral-bg");
+  });
+
+  it("assigns distinct semantic color tokens, 3px left bar, and hairline border to paid, pending, and estimated states", () => {
+    const paidPill = eventPillClass("paid");
+    const pendingPill = eventPillClass("pending");
+    const estimatedPill = eventPillClass("estimated");
+
+    expect(paidPill).toContain("--lp-cal-paid-bg");
+    expect(paidPill).toContain("--lp-cal-paid-fg");
+    expect(paidPill).toContain("--lp-cal-paid-border");
+    expect(paidPill).toContain("--lp-cal-paid-bar");
+    expect(paidPill).toContain("border-l-[3px]");
+    expect(paidPill).toContain("border ");
+
+    expect(pendingPill).toContain("--lp-cal-pending-bg");
+    expect(pendingPill).toContain("--lp-cal-pending-fg");
+    expect(pendingPill).toContain("--lp-cal-pending-border");
+    expect(pendingPill).toContain("--lp-cal-pending-bar");
+    expect(pendingPill).toContain("border-l-[3px]");
+    expect(pendingPill).toContain("border ");
+
+    expect(estimatedPill).toContain("--lp-cal-estimated-bg");
+    expect(estimatedPill).toContain("--lp-cal-estimated-fg");
+    expect(estimatedPill).toContain("--lp-cal-estimated-border");
+    expect(estimatedPill).toContain("--lp-cal-estimated-bar");
+    expect(estimatedPill).toContain("border-l-[3px]");
+    expect(estimatedPill).toContain("border ");
+    expect(estimatedPill).not.toContain("lp-neutral-bg");
+    expect(estimatedPill).not.toContain("lp-neutral-fg");
+
+    expect(new Set([paidPill, pendingPill, estimatedPill]).size).toBe(3);
+
+    expect(eventDotClass("paid")).toContain("--lp-cal-paid-bar");
+    expect(eventDotClass("pending")).toContain("--lp-cal-pending-bar");
+    expect(eventDotClass("estimated")).toContain("--lp-cal-estimated-bar");
+
+    expect(statusBadgeClass("paid")).toContain("--lp-cal-paid-bg");
+    expect(statusBadgeClass("pending")).toContain("--lp-cal-pending-bg");
+    expect(statusBadgeClass("estimated")).toContain("--lp-cal-estimated-bg");
+    expect(statusBadgeClass("estimated")).not.toContain("lp-neutral-bg");
+    expect(statusBadgeClass("skipped")).toContain("--lp-neutral-bg");
+  });
+
+  it("defines calendar 3-state tokens for both aurora and titanium themes in globals.css", () => {
+    const cssPath = path.resolve(process.cwd(), "src/app/globals.css");
+    const css = fs.readFileSync(cssPath, "utf8");
+
+    const auroraStart = css.indexOf('[data-theme="aurora"]');
+    const titaniumStart = css.indexOf('[data-theme="titanium"]');
+    const htmlStart = css.indexOf("html {");
+    expect(auroraStart).toBeGreaterThan(-1);
+    expect(titaniumStart).toBeGreaterThan(auroraStart);
+    expect(htmlStart).toBeGreaterThan(titaniumStart);
+
+    const auroraBlock = css.slice(auroraStart, titaniumStart);
+    const titaniumBlock = css.slice(titaniumStart, htmlStart);
+
+    const requiredCalendarTokens = [
+      "--lp-cal-paid-bar:",
+      "--lp-cal-paid-bg:",
+      "--lp-cal-paid-bg-hover:",
+      "--lp-cal-paid-border:",
+      "--lp-cal-paid-fg:",
+      "--lp-cal-pending-bar:",
+      "--lp-cal-pending-bg:",
+      "--lp-cal-pending-bg-hover:",
+      "--lp-cal-pending-border:",
+      "--lp-cal-pending-fg:",
+      "--lp-cal-estimated-bar:",
+      "--lp-cal-estimated-bg:",
+      "--lp-cal-estimated-bg-hover:",
+      "--lp-cal-estimated-border:",
+      "--lp-cal-estimated-fg:",
+    ];
+
+    for (const token of requiredCalendarTokens) {
+      expect(auroraBlock).toContain(token);
+      expect(titaniumBlock).toContain(token);
+    }
+
+    // Both aurora and titanium use distinct vibrant blue/indigo for estimated (never neutral gray)
+    expect(auroraBlock).toContain("--lp-cal-estimated-bar: #2563eb;");
+    expect(titaniumBlock).toContain("--lp-cal-estimated-bar: #4f46e5;");
   });
 });

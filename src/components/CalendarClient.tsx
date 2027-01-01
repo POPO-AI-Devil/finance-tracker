@@ -72,25 +72,38 @@ const CHARGE_STATUS_LABELS: Record<Charge["status"], string> = {
   skipped: "跳过",
 };
 
-function eventPillClass(status: CalendarEventStatus): string {
+export function eventPillClass(status: CalendarEventStatus): string {
   switch (status) {
     case "paid":
-      return "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)] hover:brightness-95";
+      return "bg-[var(--lp-cal-paid-bg)] hover:bg-[var(--lp-cal-paid-bg-hover)] text-[var(--lp-cal-paid-fg)] border border-[color:var(--lp-cal-paid-border)] border-l-[3px] border-l-[color:var(--lp-cal-paid-bar)]";
     case "pending":
-      return "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)] hover:brightness-95";
+      return "bg-[var(--lp-cal-pending-bg)] hover:bg-[var(--lp-cal-pending-bg-hover)] text-[var(--lp-cal-pending-fg)] border border-[color:var(--lp-cal-pending-border)] border-l-[3px] border-l-[color:var(--lp-cal-pending-bar)]";
     case "estimated":
-      return "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] hover:bg-[var(--lp-surface-strong)]";
+      return "bg-[var(--lp-cal-estimated-bg)] hover:bg-[var(--lp-cal-estimated-bg-hover)] text-[var(--lp-cal-estimated-fg)] border border-[color:var(--lp-cal-estimated-border)] border-l-[3px] border-l-[color:var(--lp-cal-estimated-bar)]";
   }
 }
 
-function statusBadgeClass(status: CalendarEventStatus | Charge["status"]): string {
+export function eventDotClass(status: CalendarEventStatus): string {
   switch (status) {
     case "paid":
-      return "bg-[var(--lp-positive-bg)] text-[var(--lp-positive-fg)]";
+      return "bg-[var(--lp-cal-paid-bar)]";
     case "pending":
-      return "bg-[var(--lp-warning-bg)] text-[var(--lp-warning-fg)]";
+      return "bg-[var(--lp-cal-pending-bar)]";
+    case "estimated":
+      return "bg-[var(--lp-cal-estimated-bar)]";
+  }
+}
+
+export function statusBadgeClass(status: CalendarEventStatus | Charge["status"]): string {
+  switch (status) {
+    case "paid":
+      return "bg-[var(--lp-cal-paid-bg)] text-[var(--lp-cal-paid-fg)] border border-[color:var(--lp-cal-paid-border)]";
+    case "pending":
+      return "bg-[var(--lp-cal-pending-bg)] text-[var(--lp-cal-pending-fg)] border border-[color:var(--lp-cal-pending-border)]";
+    case "estimated":
+      return "bg-[var(--lp-cal-estimated-bg)] text-[var(--lp-cal-estimated-fg)] border border-[color:var(--lp-cal-estimated-border)]";
     default:
-      return "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)]";
+      return "bg-[var(--lp-neutral-bg)] text-[var(--lp-neutral-fg)] border border-[color:var(--lp-hairline-strong)]";
   }
 }
 
@@ -383,19 +396,22 @@ export function CalendarClient({
         >
           {healthSegments.paidPct > 0 && (
             <div
-              className="h-full bg-[var(--lp-sub-accent)] transition-[width] duration-200"
+              data-progress-status="paid"
+              className="h-full bg-[var(--lp-cal-paid-bar)] transition-[width] duration-200"
               style={{ width: `${healthSegments.paidPct}%` }}
             />
           )}
           {healthSegments.pendingPct > 0 && (
             <div
-              className="h-full bg-[var(--lp-warning-fg)] transition-[width] duration-200"
+              data-progress-status="pending"
+              className="h-full bg-[var(--lp-cal-pending-bar)] transition-[width] duration-200"
               style={{ width: `${healthSegments.pendingPct}%` }}
             />
           )}
           {healthSegments.estimatedPct > 0 && (
             <div
-              className="h-full bg-[var(--lp-accent)] transition-[width] duration-200"
+              data-progress-status="estimated"
+              className="h-full bg-[var(--lp-cal-estimated-bar)] transition-[width] duration-200"
               style={{ width: `${healthSegments.estimatedPct}%` }}
             />
           )}
@@ -405,7 +421,8 @@ export function CalendarClient({
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-[12.5px] lp-tabular">
           <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
             <span
-              className="w-2 h-2 rounded-[2px] bg-[var(--lp-sub-accent)] shrink-0"
+              data-legend-status="paid"
+              className="w-2 h-2 rounded-[2px] bg-[var(--lp-cal-paid-bar)] shrink-0"
               aria-hidden="true"
             />
             <span>已付</span>
@@ -417,7 +434,8 @@ export function CalendarClient({
 
           <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
             <span
-              className="w-2 h-2 rounded-[2px] bg-[var(--lp-warning-fg)] shrink-0"
+              data-legend-status="pending"
+              className="w-2 h-2 rounded-[2px] bg-[var(--lp-cal-pending-bar)] shrink-0"
               aria-hidden="true"
             />
             <span>待确认</span>
@@ -429,7 +447,8 @@ export function CalendarClient({
 
           <span className="inline-flex items-center gap-2 text-[var(--lp-ink-secondary)]">
             <span
-              className="w-2 h-2 rounded-[2px] bg-[var(--lp-accent)] shrink-0"
+              data-legend-status="estimated"
+              className="w-2 h-2 rounded-[2px] bg-[var(--lp-cal-estimated-bar)] shrink-0"
               aria-hidden="true"
             />
             <span>预计</span>
@@ -508,13 +527,20 @@ export function CalendarClient({
                           <button
                             key={ev.key}
                             type="button"
+                            data-event-status={ev.status}
                             title={label}
                             aria-label={label}
                             onClick={() => handleOpenEvent(ev)}
-                            className={`w-full min-w-0 overflow-hidden text-left px-2 py-1 rounded-[var(--lp-radius-xs)] text-xs font-medium flex items-center justify-between gap-1.5 transition-all duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
+                            className={`w-full min-w-0 overflow-hidden text-left pl-1.5 pr-2 py-[3px] leading-4 rounded-[var(--lp-radius-xs)] text-xs font-medium flex items-center justify-between gap-1.5 transition-colors duration-150 cursor-pointer ${eventPillClass(ev.status)}`}
                           >
-                            <span title={ev.subName} className="min-w-0 truncate">
-                              {ev.subName}
+                            <span className="min-w-0 flex items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${eventDotClass(ev.status)}`}
+                              />
+                              <span title={ev.subName} className="min-w-0 truncate">
+                                {ev.subName}
+                              </span>
                             </span>
                             <span className="shrink-0 whitespace-nowrap lp-tabular font-semibold">
                               {formatCalendarPillAmount(ev.amountCents)}
@@ -589,11 +615,20 @@ export function CalendarClient({
               </div>
 
               <span
-                className={`inline-flex items-center h-6 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${statusBadgeClass(displayedStatus)}`}
+                data-drawer-status={displayedStatus}
+                className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${statusBadgeClass(displayedStatus)}`}
               >
-                {displayedStatus === "estimated"
-                  ? "预计"
-                  : CHARGE_STATUS_LABELS[displayedStatus]}
+                {displayedStatus !== "skipped" && (
+                  <span
+                    aria-hidden="true"
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${eventDotClass(displayedStatus)}`}
+                  />
+                )}
+                <span>
+                  {displayedStatus === "estimated"
+                    ? "预计"
+                    : CHARGE_STATUS_LABELS[displayedStatus]}
+                </span>
               </span>
             </div>
 
@@ -703,7 +738,7 @@ export function CalendarClient({
               liveSelectedEvent.status === "estimated" && (
                 <div className="rounded-[var(--lp-radius-md)] bg-[var(--lp-surface)] px-3.5 py-3 text-xs text-[var(--lp-ink-secondary)] flex items-start gap-2.5 leading-relaxed">
                   <CalendarIcon
-                    className="w-4 h-4 text-[var(--lp-accent)] shrink-0 mt-0.5"
+                    className="w-4 h-4 text-[var(--lp-cal-estimated-bar)] shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <span>

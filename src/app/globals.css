@@ -74,6 +74,25 @@
   --lp-neutral-fg: #334155;
   --lp-sub-accent: #0c625b;
 
+  /* 7b. Calendar renewal status tokens (paid / pending / estimated — AA >= 4.5:1) */
+  --lp-cal-paid-bar: #059669;
+  --lp-cal-paid-bg: rgba(16, 185, 129, 0.14);
+  --lp-cal-paid-bg-hover: rgba(16, 185, 129, 0.22);
+  --lp-cal-paid-border: rgba(16, 185, 129, 0.28);
+  --lp-cal-paid-fg: #065f46;
+
+  --lp-cal-pending-bar: #d97706;
+  --lp-cal-pending-bg: rgba(245, 158, 11, 0.16);
+  --lp-cal-pending-bg-hover: rgba(245, 158, 11, 0.24);
+  --lp-cal-pending-border: rgba(245, 158, 11, 0.34);
+  --lp-cal-pending-fg: #92400e;
+
+  --lp-cal-estimated-bar: #2563eb;
+  --lp-cal-estimated-bg: rgba(37, 99, 235, 0.12);
+  --lp-cal-estimated-bg-hover: rgba(37, 99, 235, 0.20);
+  --lp-cal-estimated-border: rgba(37, 99, 235, 0.28);
+  --lp-cal-estimated-fg: #1e40af;
+
   /* 8. Typography */
   --lp-font-sans:
     "PingFang SC",
@@ -182,6 +201,25 @@
   --lp-neutral-bg: rgba(244, 244, 245, 0.90);
   --lp-neutral-fg: #3f3f46;
   --lp-sub-accent: #0c625b;
+
+  /* 7b. Calendar renewal status tokens (emerald / amber / refined indigo — AA >= 4.5:1) */
+  --lp-cal-paid-bar: #059669;
+  --lp-cal-paid-bg: rgba(16, 185, 129, 0.14);
+  --lp-cal-paid-bg-hover: rgba(16, 185, 129, 0.22);
+  --lp-cal-paid-border: rgba(16, 185, 129, 0.28);
+  --lp-cal-paid-fg: #065f46;
+
+  --lp-cal-pending-bar: #d97706;
+  --lp-cal-pending-bg: rgba(245, 158, 11, 0.16);
+  --lp-cal-pending-bg-hover: rgba(245, 158, 11, 0.24);
+  --lp-cal-pending-border: rgba(245, 158, 11, 0.34);
+  --lp-cal-pending-fg: #92400e;
+
+  --lp-cal-estimated-bar: #4f46e5;
+  --lp-cal-estimated-bg: rgba(79, 70, 229, 0.12);
+  --lp-cal-estimated-bg-hover: rgba(79, 70, 229, 0.20);
+  --lp-cal-estimated-border: rgba(79, 70, 229, 0.28);
+  --lp-cal-estimated-fg: #3730a3;
 
   /* Legacy aliases */
   --background: var(--lp-mesh-fallback);
@@ -359,6 +397,12 @@ body {
     --lp-elevated: #ffffff;
     --lp-calendar-empty: #f5f7fa;
     --lp-table-row-hover: #f4f6fa;
+    --lp-cal-paid-bg: #e6f7f0;
+    --lp-cal-paid-bg-hover: #d1f1e3;
+    --lp-cal-pending-bg: #fef3dc;
+    --lp-cal-pending-bg-hover: #fde6b8;
+    --lp-cal-estimated-bg: #e8f0fe;
+    --lp-cal-estimated-bg-hover: #d6e4fd;
   }
 
   [data-theme="titanium"] {
@@ -376,6 +420,12 @@ body {
     --lp-elevated: #ffffff;
     --lp-calendar-empty: #f5f5f4;
     --lp-table-row-hover: #f4f4f5;
+    --lp-cal-paid-bg: #e6f7f0;
+    --lp-cal-paid-bg-hover: #d1f1e3;
+    --lp-cal-pending-bg: #fef3dc;
+    --lp-cal-pending-bg-hover: #fde6b8;
+    --lp-cal-estimated-bg: #ecebfd;
+    --lp-cal-estimated-bg-hover: #dcdaf9;
   }
 
   .lp-glass-bar,
@@ -419,6 +469,15 @@ body {
     --lp-surface: #f1f5f9;
     --lp-surface-hover: #e2e8f0;
     --lp-elevated: #ffffff;
+    --lp-cal-paid-bg: #e6f7f0;
+    --lp-cal-paid-border: rgba(5, 150, 105, 0.60);
+    --lp-cal-paid-fg: #064e3b;
+    --lp-cal-pending-bg: #fef3dc;
+    --lp-cal-pending-border: rgba(217, 119, 6, 0.65);
+    --lp-cal-pending-fg: #78350f;
+    --lp-cal-estimated-bg: #e8f0fe;
+    --lp-cal-estimated-border: rgba(37, 99, 235, 0.60);
+    --lp-cal-estimated-fg: #1e3a8a;
   }
 
   [data-theme="titanium"] {
@@ -439,6 +498,15 @@ body {
     --lp-surface: #f4f4f5;
     --lp-surface-hover: #e4e4e7;
     --lp-elevated: #ffffff;
+    --lp-cal-paid-bg: #e6f7f0;
+    --lp-cal-paid-border: rgba(5, 150, 105, 0.60);
+    --lp-cal-paid-fg: #064e3b;
+    --lp-cal-pending-bg: #fef3dc;
+    --lp-cal-pending-border: rgba(217, 119, 6, 0.65);
+    --lp-cal-pending-fg: #78350f;
+    --lp-cal-estimated-bg: #ecebfd;
+    --lp-cal-estimated-border: rgba(79, 70, 229, 0.60);
+    --lp-cal-estimated-fg: #312e81;
   }
 
   .lp-glass-bar,
